@@ -9,6 +9,7 @@ use std::collections::HashMap;
 use serde::Serialize;
 
 use crate::datetime::RataTime;
+use crate::monitor::check::{Change, ItemStatus, Level, level_name};
 
 /// One kind of row, stored in its own `<CATEGORY>_YYYYMMDD.csv` files.
 pub trait Row: Sized {
@@ -390,6 +391,186 @@ impl Row for ServiceRow {
     }
 }
 
+/// One check's level for one item at a sample time (`check_YYYYMMDD.csv`).
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct CheckRow {
+    /// Sample time.
+    pub time: RataTime,
+    /// The check's `name`, or its metric's name.
+    pub check: String,
+    /// The metric, such as `disk.used_pct`.
+    pub metric: String,
+    /// The mount point, interface, or service; empty for host metrics.
+    pub item: String,
+    /// The level.
+    pub level: Level,
+    /// The value, in the metric's base unit; `None` if the item is missing.
+    pub value: Option<f64>,
+    /// The threshold that goes with the level.
+    pub threshold: Option<f64>,
+    /// What it is, for people: `/data disk 96.2% full (over 95%)`.
+    pub message: String,
+}
+
+impl CheckRow {
+    /// The row for an evaluated item.
+    pub fn new(time: RataTime, s: &ItemStatus) -> Self {
+        CheckRow {
+            time,
+            check: s.label.clone(),
+            metric: s.metric.name().to_string(),
+            item: s.item.clone(),
+            level: s.level,
+            value: s.value,
+            threshold: s.threshold.map(|t| t.value),
+            message: s.message.clone(),
+        }
+    }
+}
+
+fn num(v: Option<f64>) -> String {
+    opt(v.map(|v| crate::monitor::format::number(v, 3)))
+}
+
+fn level(f: &Fields<'_>, name: &str) -> Option<Option<Level>> {
+    match f.get(name)? {
+        "unknown" => Some(None),
+        s => Level::parse(s).map(Some),
+    }
+}
+
+impl Row for CheckRow {
+    const CATEGORY: &'static str = "check";
+    const HEADER: &'static [&'static str] = &[
+        "time",
+        "check",
+        "metric",
+        "item",
+        "level",
+        "value",
+        "threshold",
+        "message",
+    ];
+
+    fn time(&self) -> RataTime {
+        self.time
+    }
+
+    fn to_record(&self) -> Vec<String> {
+        vec![
+            self.time.to_string(),
+            self.check.clone(),
+            self.metric.clone(),
+            self.item.clone(),
+            self.level.as_str().to_string(),
+            num(self.value),
+            num(self.threshold),
+            self.message.clone(),
+        ]
+    }
+
+    fn from_fields(f: &Fields<'_>) -> Option<Self> {
+        Some(CheckRow {
+            time: f.time()?,
+            check: f.str("check")?,
+            metric: f.str("metric")?,
+            item: f.str("item")?,
+            level: level(f, "level")??,
+            value: f.opt("value"),
+            threshold: f.opt("threshold"),
+            message: f.str("message")?,
+        })
+    }
+}
+
+/// A level that changed (`alert_YYYYMMDD.csv`).
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct AlertRow {
+    /// Sample time.
+    pub time: RataTime,
+    /// The check's `name`, or its metric's name.
+    pub check: String,
+    /// The metric.
+    pub metric: String,
+    /// The mount point, interface, or service; empty for host metrics.
+    pub item: String,
+    /// The level before; `None` (`unknown`) for the first one after a start.
+    pub from: Option<Level>,
+    /// The new level.
+    pub to: Level,
+    /// The value; `None` if the item is missing.
+    pub value: Option<f64>,
+    /// The threshold that goes with the new level.
+    pub threshold: Option<f64>,
+    /// What it is, for people.
+    pub message: String,
+}
+
+impl AlertRow {
+    /// The row for a change.
+    pub fn new(time: RataTime, c: &Change) -> Self {
+        let s = &c.status;
+        AlertRow {
+            time,
+            check: s.label.clone(),
+            metric: s.metric.name().to_string(),
+            item: s.item.clone(),
+            from: c.from,
+            to: s.level,
+            value: s.value,
+            threshold: s.threshold.map(|t| t.value),
+            message: s.message.clone(),
+        }
+    }
+}
+
+impl Row for AlertRow {
+    const CATEGORY: &'static str = "alert";
+    const HEADER: &'static [&'static str] = &[
+        "time",
+        "check",
+        "metric",
+        "item",
+        "from",
+        "to",
+        "value",
+        "threshold",
+        "message",
+    ];
+
+    fn time(&self) -> RataTime {
+        self.time
+    }
+
+    fn to_record(&self) -> Vec<String> {
+        vec![
+            self.time.to_string(),
+            self.check.clone(),
+            self.metric.clone(),
+            self.item.clone(),
+            level_name(self.from).to_string(),
+            self.to.as_str().to_string(),
+            num(self.value),
+            num(self.threshold),
+            self.message.clone(),
+        ]
+    }
+
+    fn from_fields(f: &Fields<'_>) -> Option<Self> {
+        Some(AlertRow {
+            time: f.time()?,
+            check: f.str("check")?,
+            metric: f.str("metric")?,
+            item: f.str("item")?,
+            from: level(f, "from")?,
+            to: level(f, "to")??,
+            value: f.opt("value"),
+            threshold: f.opt("threshold"),
+            message: f.str("message")?,
+        })
+    }
+}
+
 /// Everything recorded at one sample time.
 #[derive(Debug, Clone, PartialEq, Serialize)]
 pub struct Sample {
@@ -457,6 +638,27 @@ mod tests {
             tx_dropped: None,
         });
         round_trip(ServiceRow::stopped(t(), "CACHE"));
+        round_trip(CheckRow {
+            time: t(),
+            check: "data disks".into(),
+            metric: "disk.used_pct".into(),
+            item: "/data".into(),
+            level: Level::Error,
+            value: Some(96.25),
+            threshold: Some(95.0),
+            message: "data disks: /data disk 96.2% full (over 95%)".into(),
+        });
+        round_trip(AlertRow {
+            time: t(),
+            check: "service.running".into(),
+            metric: "service.running".into(),
+            item: "WEB".into(),
+            from: None,
+            to: Level::Error,
+            value: Some(0.0),
+            threshold: Some(1.0),
+            message: "WEB not running".into(),
+        });
         round_trip(ServiceRow {
             time: t(),
             service: "WEB_API".into(),

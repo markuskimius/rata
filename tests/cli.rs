@@ -179,7 +179,7 @@ fn lifecycle() {
         .assert()
         .code(0)
         .stdout(predicate::str::is_match(r"(?s)WORKER\s+stopped.*WEB\s+stopped").unwrap());
-    env.rata(&["status"]).assert().code(3);
+    env.rata(&["status"]).assert().code(2);
     env.rata(&["stop"])
         .assert()
         .code(0)
@@ -205,8 +205,8 @@ fn named_services_only() {
     env.two_services();
     env.rata(&["start", "WORKER"]).assert().code(0);
     env.rata(&["status", "WORKER"]).assert().code(0);
-    env.rata(&["status", "WEB"]).assert().code(3);
-    env.rata(&["status"]).assert().code(3);
+    env.rata(&["status", "WEB"]).assert().code(2);
+    env.rata(&["status"]).assert().code(2);
 }
 
 #[test]
@@ -230,11 +230,11 @@ fn unknown_service_is_an_error() {
     env.two_services();
     env.rata(&["start", "nope"])
         .assert()
-        .code(2)
+        .code(3)
         .stderr(predicate::str::contains(
             "unknown service \"nope\" (configured: WEB, WORKER)",
         ));
-    env.rata(&["status"]).assert().code(3);
+    env.rata(&["status"]).assert().code(2);
 }
 
 #[test]
@@ -256,7 +256,7 @@ fn detects_and_stops_manual_start() {
         .code(0)
         .stdout(predicate::str::contains("stopped"));
     child.wait().unwrap();
-    env.rata(&["status", "WEB"]).assert().code(3);
+    env.rata(&["status", "WEB"]).assert().code(2);
 }
 
 #[test]
@@ -270,7 +270,7 @@ fn extra_arguments_do_not_match() {
     std::thread::sleep(std::time::Duration::from_millis(300));
     env.rata(&["status", "-v", "WEB"])
         .assert()
-        .code(3)
+        .code(2)
         .stdout(predicate::str::contains("near miss"));
     child.kill().unwrap();
     child.wait().unwrap();
@@ -288,7 +288,7 @@ fn forced_stop() {
         .assert()
         .code(0)
         .stdout(predicate::str::contains("stopped (forced)"));
-    env.rata(&["status"]).assert().code(3);
+    env.rata(&["status"]).assert().code(2);
 }
 
 #[test]
@@ -298,7 +298,7 @@ fn fast_failure() {
         "[[service]]\nname = \"CRASHY\"\nstart = {}\n",
         env.svc("crashy", &["--exit-now", "3"])
     ));
-    env.rata(&["start"]).assert().code(1).stderr(
+    env.rata(&["start"]).assert().code(3).stderr(
         predicate::str::contains("FAILED")
             .and(predicate::str::contains("exited within 500ms (code 3)")),
     );
@@ -310,7 +310,7 @@ fn missing_program() {
     env.write_config("[[service]]\nname = \"GHOST\"\nstart = \"${RATA}/no-such-program\"\n");
     env.rata(&["start"])
         .assert()
-        .code(1)
+        .code(3)
         .stderr(predicate::str::contains("program not found"));
 }
 
@@ -323,9 +323,9 @@ fn unmatched_psline() {
     ));
     env.rata(&["start"])
         .assert()
-        .code(1)
+        .code(3)
         .stderr(predicate::str::contains("no process matches its psline"));
-    env.rata(&["status"]).assert().code(3);
+    env.rata(&["status"]).assert().code(2);
 }
 
 #[test]
@@ -374,14 +374,14 @@ fn invalid_config() {
     env.write_config("[[service]]\nname = \"1bad\"\nstart = \"x\"\n");
     env.rata(&["check"])
         .assert()
-        .code(2)
+        .code(3)
         .stderr(predicate::str::contains(
             "service.toml:2:8: invalid service name \"1bad\"",
         ));
     env.write_config("[[service]]\nname = \"OK\"\nstart = \"x\"\npslin = \"y\"\n");
     env.rata(&["start"])
         .assert()
-        .code(2)
+        .code(3)
         .stderr(predicate::str::contains("unknown field `pslin`"));
 }
 
@@ -390,26 +390,26 @@ fn environment_errors() {
     let env = Env::new("envs");
     let mut c = Command::cargo_bin("rata").unwrap();
     c.env_remove("RATA").arg("start");
-    c.assert().code(2).stderr(predicate::str::contains(
+    c.assert().code(3).stderr(predicate::str::contains(
         "the RATA environment variable is not set",
     ));
 
     let mut c = Command::cargo_bin("rata").unwrap();
     c.env("RATA", "relative/dir").arg("status");
     c.assert()
-        .code(2)
+        .code(3)
         .stderr(predicate::str::contains("must be an absolute path"));
 
     let missing = env.root().join("nope");
     let mut c = Command::cargo_bin("rata").unwrap();
     c.env("RATA", &missing).arg("status");
     c.assert()
-        .code(2)
+        .code(3)
         .stderr(predicate::str::contains("does not exist"));
 
     env.rata(&["status"])
         .assert()
-        .code(2)
+        .code(3)
         .stderr(predicate::str::contains("config file not found"));
 }
 
@@ -422,10 +422,10 @@ fn lock_contention() {
     env.rata(&["start"])
         .env("RATA_LOCK_TIMEOUT", "1")
         .assert()
-        .code(2)
+        .code(3)
         .stderr(predicate::str::contains("another rata command is running"));
     // status does not take the lock.
-    env.rata(&["status"]).assert().code(3);
+    env.rata(&["status"]).assert().code(2);
 }
 
 #[test]
@@ -442,10 +442,10 @@ fn help_and_usage() {
         .stdout(predicate::str::contains(
             "Usage: rata stop [OPTIONS] [NAME]...",
         ));
-    env.rata(&["help", "nope"]).assert().code(2);
+    env.rata(&["help", "nope"]).assert().code(3);
     env.rata(&[])
         .assert()
-        .code(2)
+        .code(3)
         .stderr(predicate::str::contains("no command given"));
     env.rata(&["--version"])
         .assert()
@@ -515,7 +515,7 @@ fn explicit_start_and_stop() {
     );
     env.rata(&["start", "--all"]).assert().code(0);
     assert_eq!(env.pids("BATCH").len(), 1);
-    env.rata(&["stop", "--all", "MON"]).assert().code(2);
+    env.rata(&["stop", "--all", "MON"]).assert().code(3);
     env.rata(&["stop", "MON", "BATCH"]).assert().code(0);
 
     env.rata(&["check"])
@@ -556,7 +556,7 @@ fn init_sets_up_an_empty_directory() {
     let mut c = Command::cargo_bin("rata").unwrap();
     c.env("RATA", &root).arg("init");
     c.assert()
-        .code(2)
+        .code(3)
         .stderr(predicate::str::contains("is not empty (found work").and(
             predicate::str::contains("rata init only sets up a new, empty directory"),
         ));
@@ -574,14 +574,14 @@ fn init_sets_up_an_empty_directory() {
     let mut c = Command::cargo_bin("rata").unwrap();
     c.env_remove("RATA").arg("init");
     c.assert()
-        .code(2)
+        .code(3)
         .stderr(predicate::str::contains("rata init needs a directory"));
 
     // Relative DIR.
     let mut c = Command::cargo_bin("rata").unwrap();
     c.arg("init").arg("relative/dir");
     c.assert()
-        .code(2)
+        .code(3)
         .stderr(predicate::str::contains("DIR must be an absolute path"));
 }
 
@@ -733,7 +733,7 @@ fn monitor_rejects_arguments_and_bad_config() {
     let mut c = Command::new(rata_monitor());
     c.env("RATA", env.root()).arg("--bogus");
     c.assert()
-        .code(2)
+        .code(3)
         .stderr(predicate::str::contains("unexpected argument"));
     let mut c = Command::new(rata_monitor());
     c.arg("--version");
@@ -743,13 +743,13 @@ fn monitor_rejects_arguments_and_bad_config() {
     std::fs::write(env.root().join("work/cfg/monitor.toml"), "interval = 1\n").unwrap();
     let mut c = Command::new(rata_monitor());
     c.env("RATA", env.root()).timeout(Duration::from_secs(10));
-    c.assert().code(2).stderr(predicate::str::contains(
+    c.assert().code(3).stderr(predicate::str::contains(
         "interval must be between 5 and 3600",
     ));
     env.write_config("");
     env.rata(&["check"])
         .assert()
-        .code(2)
+        .code(3)
         .stderr(predicate::str::contains("monitor.toml:1:12"));
 }
 
@@ -757,15 +757,15 @@ fn monitor_rejects_arguments_and_bad_config() {
 fn mon_shows_latest_sample() {
     let env = Env::new("mon");
     env.monitored(true);
-    env.rata(&["mon"]).assert().code(3).stderr(predicate::str::contains(
-        "no samples recorded yet; RATA_MONITOR is not running (start it with: rata start RATA_MONITOR)",
+    env.rata(&["mon"]).assert().code(2).stdout(predicate::str::contains(
+        "System: ERROR  no samples recorded yet; RATA_MONITOR is not running (start it with: rata start RATA_MONITOR)",
     ));
     env.rata(&["start"]).assert().code(0);
     wait_for_rows(&env, 3);
 
-    // IDLE (explicit_start) is not running, so the exit status is 3.
-    env.rata(&["mon"]).assert().code(3).stdout(
-        predicate::str::is_match(r"^Sampled \d{4}-\d\d-\d\d \d\d:\d\d:\d\d\.\d{9} [+-]\d{4}")
+    // IDLE (explicit_start) is not running, but no check covers it.
+    env.rata(&["mon"]).assert().code(0).stdout(
+        predicate::str::is_match(r"^System: OK     \(1 check\)\n\nSampled \d{4}-\d\d-\d\d \d\d:\d\d:\d\d\.\d{9} [+-]\d{4}")
             .unwrap()
             .and(predicate::str::contains("\nHOST "))
             .and(predicate::str::contains("\nMEMORY "))
@@ -779,16 +779,23 @@ fn mon_shows_latest_sample() {
             .and(predicate::str::contains("HOST").not())
             .and(predicate::str::contains("IDLE").not()),
     );
-    env.rata(&["mon", "nope"]).assert().code(2);
+    env.rata(&["mon", "nope"]).assert().code(3);
+    // Named, a stopped service is an error even with explicit_start.
+    env.rata(&["mon", "IDLE"]).assert().code(2).stdout(predicate::str::contains(
+        "System: ERROR  (1 error, 0 warnings; showing 1 of 3 services)\n  ERROR  IDLE not running",
+    ));
     env.rata(&["-q", "mon", "WEB"])
         .assert()
         .code(0)
         .stdout(predicate::str::is_empty());
 
     let out = env.rata(&["mon", "--json"]).output().unwrap();
-    assert_eq!(out.status.code(), Some(3));
+    assert_eq!(out.status.code(), Some(0));
     let v: Value = serde_json::from_slice(&out.stdout).unwrap();
     assert_eq!(v["version"], 1);
+    assert_eq!(v["status"]["level"], "ok");
+    assert_eq!(v["status"]["checks"][0]["item"], "WEB");
+    assert_eq!(v["status"]["checks"][0]["level"], "ok");
     assert_eq!(v["fresh"], true);
     assert_eq!(v["monitor"], "running");
     assert_eq!(v["interval_secs"], 5);
@@ -816,17 +823,180 @@ fn mon_shows_latest_sample() {
     let text = String::from_utf8_lossy(&out.stdout);
     assert!(text.matches("\x1b[H").count() >= 2, "{text:?}");
     assert!(text.contains("WEB "), "{text:?}");
-    env.rata(&["mon", "--watch", "--json"]).assert().code(2);
-    env.rata(&["-q", "mon", "--watch"]).assert().code(2);
+    env.rata(&["mon", "--watch", "--json"]).assert().code(3);
+    env.rata(&["-q", "mon", "--watch"]).assert().code(3);
 
     // Once the monitor stops, its data is out of date.
     env.rata(&["stop", "RATA_MONITOR"]).assert().code(0);
-    env.rata(&["mon", "WEB"])
+    env.rata(&["mon", "WEB"]).assert().code(2).stdout(
+        predicate::str::contains("System: ERROR  latest sample is ").and(predicate::str::contains(
+            "RATA_MONITOR is not running (start it with: rata start RATA_MONITOR)",
+        )),
+    );
+}
+
+#[test]
+fn checks_notify_and_heartbeat() {
+    let env = Env::new("alerts");
+    env.monitored(true);
+    let sink = env.root().join("notified.txt");
+    let beats = env.root().join("beats.txt");
+    let toml_path = |p: &Path| p.display().to_string().replace('\\', "/");
+    std::fs::write(
+        env.root().join("work/cfg/monitor.toml"),
+        format!(
+            "interval = 5\nhost = \"testhost\"\n\n\
+             [[check]]\nmetric = \"mem.avail_pct\"\nwarn = \"< 101\"\n\n\
+             [[check]]\nmetric = \"service.running\"\nmatch = \"IDLE\"\nerror = false\n\n\
+             [[notify]]\non = [\"warn\", \"error\"]\ninput = \"mail\"\ncommand = ['{}', '--sink', '{}']\n\n\
+             [heartbeat]\nevery = \"1s\"\ncommand = ['{}', '--sink', '{}']\n",
+            toml_path(testsvc()),
+            toml_path(&sink),
+            toml_path(testsvc()),
+            toml_path(&beats),
+        ),
+    )
+    .unwrap();
+    env.rata(&["check"])
+        .assert()
+        .code(0)
+        .stdout(predicate::str::contains(
+            "2 checks plus the built-in service.running, 1 notifier, heartbeat every 1s",
+        ));
+    env.rata(&["start"]).assert().code(0);
+    wait_for_rows(&env, 3);
+    let deadline = std::time::Instant::now() + Duration::from_secs(20);
+    while !sink.exists() || !beats.exists() {
+        assert!(
+            std::time::Instant::now() < deadline,
+            "nothing was notified; log: {:?}",
+            std::fs::read_dir(env.root().join("work/log"))
+                .unwrap()
+                .map(|e| std::fs::read_to_string(e.unwrap().path()).unwrap())
+                .collect::<Vec<_>>()
+        );
+        std::thread::sleep(Duration::from_millis(200));
+    }
+    std::thread::sleep(Duration::from_millis(500));
+
+    // Both changes of the first sample went to one run.
+    let text = std::fs::read_to_string(&sink).unwrap();
+    assert_eq!(text.matches("---\n").count(), 1, "{text}");
+    assert!(text.contains("RATA_ALERT_COUNT=2\n"), "{text}");
+    assert!(text.contains("RATA_ALERT_LEVEL=error\n"), "{text}");
+    assert!(
+        text.contains("\nSubject: ERROR testhost: IDLE not running, memory available "),
+        "{text}"
+    );
+    assert!(
+        text.contains("ERROR  IDLE not running   (was unknown, since "),
+        "{text}"
+    );
+    let beats_text = std::fs::read_to_string(&beats).unwrap();
+    assert!(beats_text.contains("RATA_STATUS=error\n"), "{beats_text}");
+
+    env.rata(&["mon"]).assert().code(2).stdout(
+        predicate::str::contains("System: ERROR  (1 error, 1 warning)\n  ERROR  IDLE not running")
+            .and(
+                predicate::str::is_match(
+                    r"\n  WARN   memory available [\d.]+% \(under 101%\) +since \d\d:\d\d:\d\d\n",
+                )
+                .unwrap(),
+            ),
+    );
+    env.rata(&["mon", "WEB"]).assert().code(0);
+    let checks = monitor_lines(&env, "check");
+    assert_eq!(
+        checks[0],
+        "time,check,metric,item,level,value,threshold,message"
+    );
+    let alerts = monitor_lines(&env, "alert");
+    assert_eq!(
+        alerts[0],
+        "time,check,metric,item,from,to,value,threshold,message"
+    );
+    assert!(
+        alerts
+            .iter()
+            .any(|l| l.contains(",service.running,IDLE,unknown,error,0,1,IDLE not running")),
+        "{alerts:?}"
+    );
+    assert!(
+        alerts
+            .iter()
+            .any(|l| l.contains(",service.running,WEB,unknown,ok,")),
+        "{alerts:?}"
+    );
+
+    // --test-notify runs each notifier and the heartbeat once.
+    env.rata(&["mon", "--test-notify"]).assert().code(0).stdout(
+        predicate::str::contains("notify 1 (").and(predicate::str::contains("): ok\nheartbeat (")),
+    );
+    let text = std::fs::read_to_string(&sink).unwrap();
+    assert!(
+        text.contains("Subject: TEST testhost: rata notifier test"),
+        "{text}"
+    );
+    assert!(text.contains("RATA_ALERT_TEST=1"), "{text}");
+    env.rata(&["stop", "--all"]).assert().code(0);
+
+    std::fs::write(
+        env.root().join("work/cfg/monitor.toml"),
+        "[[notify]]\ncommand = [\"/nonexistent/rata-test-notifier\"]\n",
+    )
+    .unwrap();
+    env.rata(&["check"])
+        .assert()
+        .code(0)
+        .stdout(predicate::str::contains(
+            "warning: notify 1: /nonexistent/rata-test-notifier not found",
+        ));
+    env.rata(&["mon", "--test-notify"])
         .assert()
         .code(3)
-        .stderr(predicate::str::contains(
-            "RATA_MONITOR is not running (start it with: rata start RATA_MONITOR)",
+        .stdout(predicate::str::contains(
+            "notify 1 (/nonexistent/rata-test-notifier): FAILED: cannot run",
         ));
+
+    // A command that fails, or runs past its timeout, is reported.
+    std::fs::write(
+        env.root().join("work/cfg/monitor.toml"),
+        format!(
+            "[[notify]]\ncommand = ['{0}', '--exit-now', '4']\n\n\
+             [[notify]]\ncommand = ['{0}', '--exit-after', '10']\ntimeout = \"1s\"\n\n\
+             [heartbeat]\nevery = \"1m\"\ncommand = ['{0}', '--sink', '{1}']\n",
+            toml_path(testsvc()),
+            toml_path(&beats),
+        ),
+    )
+    .unwrap();
+    env.rata(&["mon", "--test-notify"]).assert().code(3).stdout(
+        predicate::str::contains("notify 1 (")
+            .and(predicate::str::contains(
+                "): FAILED: exited with status 4\n",
+            ))
+            .and(predicate::str::contains("): FAILED: timed out after 1s\n"))
+            .and(predicate::str::contains("): ok\n")),
+    );
+    assert!(
+        std::fs::read_to_string(&beats)
+            .unwrap()
+            .ends_with("RATA_STATUS=ok\n\n")
+    );
+    env.rata(&["-q", "mon", "--test-notify"])
+        .assert()
+        .code(3)
+        .stdout(predicate::str::is_empty());
+    env.rata(&["mon", "--test-notify", "--json"])
+        .assert()
+        .code(3);
+
+    // Nothing to test.
+    std::fs::write(env.root().join("work/cfg/monitor.toml"), "").unwrap();
+    env.rata(&["mon", "--test-notify"])
+        .assert()
+        .code(0)
+        .stdout(predicate::str::contains("no [[notify]] or [heartbeat] in "));
 }
 
 /// Set a file's last-modified time to `days` days ago.
@@ -911,7 +1081,7 @@ fn archive_compresses_and_deletes_but_not_live_logs() {
     .unwrap();
     env.rata(&["archive"])
         .assert()
-        .code(1)
+        .code(3)
         .stderr(predicate::str::contains("FAILED"));
     assert!(log.join("WORKER_20261101_000000.0.log.gz").is_file());
 }
@@ -929,7 +1099,7 @@ fn archive_config_errors_lock_and_help() {
     )
     .unwrap();
     for cmd in ["check", "archive"] {
-        env.rata(&[cmd]).assert().code(2).stderr(
+        env.rata(&[cmd]).assert().code(3).stderr(
             predicate::str::contains("archive.toml:6:16").and(predicate::str::contains(
                 "can't set both move_after and delete_after",
             )),
@@ -942,7 +1112,7 @@ fn archive_config_errors_lock_and_help() {
     .unwrap();
     env.rata(&["check"])
         .assert()
-        .code(2)
+        .code(3)
         .stderr(predicate::str::contains("unclosed {"));
 
     // check lists the rules, with exclude patterns and spelled-out ages.
@@ -963,11 +1133,11 @@ fn archive_config_errors_lock_and_help() {
     let held = rata::archive::lock(&rata).unwrap();
     env.rata(&["archive"])
         .assert()
-        .code(2)
+        .code(3)
         .stderr(predicate::str::contains("another rata archive is running"));
     env.rata(&["archive", "-n"]).assert().code(0);
     // Service commands use a different lock.
-    env.rata(&["status"]).assert().code(3);
+    env.rata(&["status"]).assert().code(2);
     drop(held);
     env.rata(&["archive"])
         .assert()

@@ -10,6 +10,12 @@
 //! | `disk_YYYYMMDD.csv` | mounted filesystem: space, bytes read and written |
 //! | `net_YYYYMMDD.csv` | network interface: bytes, packets, errors, drops |
 //! | `service_YYYYMMDD.csv` | configured service: state, CPU, memory, I/O, uptime |
+//! | `check_YYYYMMDD.csv` | check item: its level ([`check`]) |
+//! | `alert_YYYYMMDD.csv` | level change |
+//!
+//! Each sample is evaluated against the checks in `monitor.toml`; level
+//! changes run the notifiers ([`notify`]), and the heartbeat, if set, runs
+//! on its own timer.
 //!
 //! See [`sample`] for the columns. Times use the
 //! [rata datetime format](crate::datetime). `rata mon` shows the newest
@@ -18,10 +24,13 @@
 //! The monitor never deletes files. Only today's files are written
 //! ([`store::live_files`]); older files never change.
 
+pub mod check;
 pub mod collect;
 pub mod config;
 pub mod csv;
+pub mod format;
 pub mod netdrops;
+pub mod notify;
 pub mod sample;
 pub mod signal;
 pub mod store;
@@ -48,6 +57,22 @@ pub fn live_files(rata: &Rata) -> Vec<std::path::PathBuf> {
     store::live_files(&rata.monitor_dir())
 }
 
+/// Whether `svc` runs rata-monitor: its start program's file name is
+/// `rata-monitor` (ignoring case and `.exe` on Windows).
+pub fn is_monitor(rata: &Rata, svc: &crate::config::Service) -> bool {
+    let cmd = svc.start_command(rata);
+    std::path::Path::new(cmd.program())
+        .file_stem()
+        .and_then(|s| s.to_str())
+        .is_some_and(|s| {
+            if cfg!(windows) {
+                s.eq_ignore_ascii_case(PROGRAM)
+            } else {
+                s == PROGRAM
+            }
+        })
+}
+
 /// The newest sample recorded in `$RATA/work/monitor`, if any.
 pub fn latest(rata: &Rata) -> Option<Sample> {
     store::latest(&rata.monitor_dir())
@@ -72,12 +97,41 @@ pub fn run(rata: &Rata) -> Result<()> {
     signal::install();
 
     log(&format!(
-        "rata-monitor {} started: every {}s, host stats {}, writing to {}",
+        "rata-monitor {} started: every {}s, host stats {}, {} check{}, {} notifier{}, heartbeat {}, writing to {}",
         env!("CARGO_PKG_VERSION"),
         cfg.interval.as_secs(),
         if cfg.system { "on" } else { "off" },
+        cfg.checks.len(),
+        if cfg.checks.len() == 1 { "" } else { "s" },
+        cfg.notifiers.len(),
+        if cfg.notifiers.len() == 1 { "" } else { "s" },
+        cfg.heartbeat
+            .as_ref()
+            .map_or("off".to_string(), |h| format!(
+                "every {}",
+                format::short_duration(h.every)
+            )),
         rata.display_path(&dir)
     ));
+
+    let mut evaluator = check::Evaluator::new(
+        &cfg.checks,
+        jiff::Timestamp::now(),
+        cfg.startup_grace,
+        cfg.interval,
+    );
+    let graces = evaluator.checks().iter().map(|c| c.notify_grace).collect();
+    let mut dispatcher = notify::Dispatcher::new(
+        &cfg.notifiers,
+        graces,
+        cfg.host_name(),
+        rata.root_str().to_string(),
+        log,
+    );
+    let status = notify::SharedStatus::default();
+    if let Some(hb) = &cfg.heartbeat {
+        notify::heartbeat(hb.clone(), status.clone(), signal::stop_requested, log);
+    }
 
     let mut services = Services::new();
     services.reload(rata);
@@ -94,7 +148,37 @@ pub fn run(rata: &Rata) -> Result<()> {
     while wait_until(next) {
         services.reload(rata);
         let sample = collector.sample(rata, &cfg, &services.list);
-        match writer.write(&sample) {
+        let monitor = services
+            .list
+            .iter()
+            .find(|s| is_monitor(rata, s))
+            .map(|s| s.name.clone());
+        let eval = evaluator.evaluate(&sample, &services.list, monitor.as_deref());
+        let date = sample.time.datetime().date();
+        let checks: Vec<sample::CheckRow> = eval
+            .statuses
+            .iter()
+            .map(|s| sample::CheckRow::new(sample.time, s))
+            .collect();
+        let alerts: Vec<sample::AlertRow> = eval
+            .changes
+            .iter()
+            .map(|c| sample::AlertRow::new(sample.time, c))
+            .collect();
+        let written = writer
+            .write(&sample)
+            .and(writer.append(date, &checks))
+            .and(writer.append(date, &alerts));
+        // If the sample cannot be saved, `rata mon` will see out-of-date
+        // data, which is an error; report the same to the notifiers.
+        let level = if written.is_ok() {
+            eval.worst()
+        } else {
+            check::Level::Error
+        };
+        status.set(level);
+        dispatcher.notify(&eval, level, sample.time);
+        match written {
             Ok(()) => {
                 if last_error.take().is_some() {
                     log("writing samples again");

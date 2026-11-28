@@ -1,14 +1,14 @@
 //! The `rata` command-line interface.
 //!
 //! [`run`] parses arguments, calls into [`crate::service`], and formats the
-//! results. Exit codes:
+//! results. Exit codes (the Nagios plugin convention):
 //!
 //! | Code | Meaning |
 //! |---|---|
-//! | 0 | Success |
-//! | 1 | One or more services failed to start or stop, or `archive` could not handle a file |
-//! | 2 | Config or environment error |
-//! | 3 | (`status` only) One or more services are not running |
+//! | 0 | Success; `mon`: everything is ok |
+//! | 1 | `mon`: the worst level is warn |
+//! | 2 | `mon`: the worst level is error. `status`: a service is not running |
+//! | 3 | Action failed: a service failed to start or stop, `archive` could not handle a file, a notifier failed, or a config, environment, or usage error |
 
 use std::process::ExitCode;
 use std::time::Duration;
@@ -26,16 +26,17 @@ mod output;
 
 use output::Printer;
 
-/// Exit code: success.
+/// Exit code: success, or (`mon`) everything is ok.
 pub const EXIT_OK: u8 = 0;
-/// Exit code: a service failed to start or stop, or `archive` could not
-/// handle a file.
-pub const EXIT_FAILED: u8 = 1;
-/// Exit code: config or environment error.
+/// Exit code: `mon` found a check at warn (and none at error).
+pub const EXIT_WARN: u8 = 1;
+/// Exit code: `mon` found a check at error, or `status` found a service
+/// that is not running.
 pub const EXIT_ERROR: u8 = 2;
-/// Exit code: `status` found a service that is not running, or `mon` found
-/// out-of-date data or a service that is not running.
-pub const EXIT_NOT_RUNNING: u8 = 3;
+/// Exit code: action failed. A service failed to start or stop, `archive`
+/// could not handle a file, a notifier failed, or there was a config,
+/// environment, or usage error.
+pub const EXIT_FAILED: u8 = 3;
 
 const TOP_TEMPLATE: &str = "\
 {name} {version}
@@ -66,7 +67,9 @@ Services:
 Monitoring:
   The RATA_MONITOR service (rata-monitor, set up by 'rata init') records
   host and per-service stats every 30 seconds as CSV files in
-  $RATA/work/monitor. 'rata mon' shows the latest sample.
+  $RATA/work/monitor, checks them against the thresholds in monitor.toml,
+  and can run a command when a check changes level. 'rata mon' shows the
+  system status and the latest sample.
 
 Archiving:
   'rata archive' compresses, moves, or deletes old files as
@@ -80,12 +83,13 @@ Environment:
         Logs are written to $RATA/work/log/<name>_YYYYMMDD_HHMMSS.n.log
 
 Exit codes:
-  0  Success
-  1  One or more services failed to start or stop
-     archive: one or more files could not be compressed, moved, or deleted
-  2  Config or environment error (e.g. RATA not set, invalid service.toml)
-  3  status: one or more services are not running
-     mon: the data is out of date, or a service shown is not running
+  0  Success. mon: every check is ok
+  1  mon: a check is at warn
+  2  mon: a check is at error, the data is out of date, or a service shown
+     is not running. status: one or more services are not running
+  3  Action failed: a service failed to start or stop, archive could not
+     handle a file, a notifier failed, or a config, environment, or usage
+     error (e.g. RATA not set, invalid service.toml)
 
 Run 'rata help <command>' for more on a specific command.";
 
@@ -108,17 +112,27 @@ Without names, services that set explicit_start or explicit_stop are
 skipped.";
 
 const STATUS_AFTER_HELP: &str = "\
-Exit status is 0 if all listed services are running, 3 if any are stopped.";
+Exit status is 0 if all listed services are running, 2 if any are stopped.";
 
 const MON_AFTER_HELP: &str = "\
-Shows the newest sample that rata-monitor (the RATA_MONITOR service)
-recorded in $RATA/work/monitor: host CPU, memory, disks, and network, and
-each service's state, CPU, memory (RSS), and uptime. Rates are per second,
-averaged over the sample interval. Naming services shows only those, without
-host stats. The data is out of date when it is older than two intervals.
+Shows the system status, then the newest sample that rata-monitor (the
+RATA_MONITOR service) recorded in $RATA/work/monitor: host CPU, memory,
+disks, and network, and each service's state, CPU, memory (RSS), and uptime.
+Rates are per second, averaged over the sample interval. Naming services
+shows only those, without host stats.
 
-Exit status is 0 if the data is current and every service shown is running,
-3 if not.";
+The system status is the worst level (OK, WARN, or ERROR) of the checks in
+$RATA/work/cfg/monitor.toml, plus a built-in check that every service is
+running (services that set explicit_start are left out unless named). The
+items that are not ok are listed below it. The status is ERROR when the data
+is out of date (older than two intervals) or the monitor is not running.
+
+The monitor runs each [[notify]] command when levels change, and the
+[heartbeat] command on a timer. --test-notify runs each of them once now.
+
+Exit status is 0 if everything shown is ok, 1 for a warning, 2 for an
+error, and 3 if nothing could be checked (or a --test-notify command
+failed).";
 
 const ARCHIVE_AFTER_HELP: &str = "\
 Applies the rules in $RATA/work/cfg/archive.toml. Each rule names a
@@ -134,8 +148,8 @@ archive never asks questions, so it can run from cron, for example:
   0 3 * * *  RATA=/opt/rata /usr/local/bin/rata archive -q
 
 An interrupted run is finished by the next one. Without archive.toml,
-nothing is done. Exit status is 0 if every file was handled, 1 if any
-failed, 2 for a config error or if another archive is running.";
+nothing is done. Exit status is 0 if every file was handled, 3 if any
+failed, for a config error, or if another archive is running.";
 
 const INIT_AFTER_HELP: &str = "\
 Creates the work/ tree, a service.toml that runs the rata monitor
@@ -148,7 +162,7 @@ const CHECK_AFTER_HELP: &str = "\
 Validates $RATA/work/cfg/service.toml, monitor.toml, and archive.toml, then shows each
 service's start command and psline as rata splits them, the processes
 matching right now, and near misses: processes running the same program with
-different arguments. Exit status is 0 if the config is valid, 2 if not.";
+different arguments. Exit status is 0 if the config is valid, 3 if not.";
 
 #[derive(Parser, Debug)]
 #[command(
@@ -247,7 +261,7 @@ enum Command {
         json: bool,
     },
 
-    /// Show the latest host and service stats from the rata monitor
+    /// Show the system status and the latest stats from the rata monitor
     #[command(help_template = SUB_TEMPLATE, after_help = MON_AFTER_HELP)]
     Mon {
         /// Services to show (default: all, with host stats)
@@ -261,6 +275,10 @@ enum Command {
         /// Redraw every second until interrupted (Ctrl-C)
         #[arg(short, long)]
         watch: bool,
+
+        /// Run every [[notify]] with a test message, and the heartbeat once
+        #[arg(long, conflicts_with_all = ["json", "watch", "names"])]
+        test_notify: bool,
     },
 
     /// Compress, move, or delete old files, as archive.toml says
@@ -328,14 +346,20 @@ where
         Ok(c) => c,
         Err(e) => {
             let _ = e.print();
-            return ExitCode::from(e.exit_code() as u8);
+            // --help and --version exit 0; usage errors are an action that
+            // failed (clap's own code, 2, means error here).
+            return ExitCode::from(if e.exit_code() == 0 {
+                EXIT_OK
+            } else {
+                EXIT_FAILED
+            });
         }
     };
     ExitCode::from(match dispatch(cli) {
         Ok(code) => code,
         Err(e) => {
             eprintln!("error: {e}");
-            EXIT_ERROR
+            EXIT_FAILED
         }
     })
 }
@@ -350,7 +374,7 @@ fn dispatch(cli: Cli) -> Result<u8, Error> {
     let quiet = cli.quiet;
     let Some(command) = cli.command else {
         eprintln!("error: no command given\nRun 'rata help' for usage.");
-        return Ok(EXIT_ERROR);
+        return Ok(EXIT_FAILED);
     };
     match command {
         Command::Help { command } => Ok(help(command.as_deref())),
@@ -442,15 +466,21 @@ fn dispatch(cli: Cli) -> Result<u8, Error> {
                 if reports.iter().all(|r| r.state == service::State::Running) {
                     EXIT_OK
                 } else {
-                    EXIT_NOT_RUNNING
+                    EXIT_ERROR
                 },
             )
         }
-        Command::Mon { names, json, watch } => mon::run(&mon::Options {
+        Command::Mon {
+            names,
+            json,
+            watch,
+            test_notify,
+        } => mon::run(&mon::Options {
             names,
             json,
             watch,
             quiet,
+            test_notify,
         }),
         Command::Archive { dry_run } => {
             let (rata, config) = load()?;
@@ -511,7 +541,7 @@ fn help(command: Option<&str>) -> u8 {
             }
             None => {
                 eprintln!("error: unknown command '{name}'\nRun 'rata help' for usage.");
-                EXIT_ERROR
+                EXIT_FAILED
             }
         },
     }
@@ -525,7 +555,7 @@ fn ctrl_break(pid: u32, allowed: &[u32]) -> u8 {
 #[cfg(not(windows))]
 fn ctrl_break(_pid: u32, _allowed: &[u32]) -> u8 {
     eprintln!("error: __ctrl-break is only used on Windows");
-    EXIT_ERROR
+    EXIT_FAILED
 }
 
 #[cfg(test)]

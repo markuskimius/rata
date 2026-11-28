@@ -30,8 +30,14 @@ sync with any behavior change.
   when unique.
 - `src/monitor/` (feature `monitor`): `collect.rs` (sysinfo sampling),
   `store.rs` (daily CSV files: append-only, header changes start `.1.csv`,
-  tail reads), `sample.rs` (row types and columns), `csv.rs`, `config.rs`
-  (`monitor.toml`), `signal.rs` (graceful stop), `mod.rs` (the run loop).
+  tail reads), `sample.rs` (row types and columns, including `CheckRow` and
+  `AlertRow`), `csv.rs`, `config.rs` (`monitor.toml`, durations
+  `s`/`m`/`h`/`d`), `check.rs` (`[[check]]` parsing and `Evaluator`, which
+  gives items levels per sample; starts clean every run, `unknown` items
+  are not reported), `notify.rs` (`[[notify]]`, `Tracker` for `on` and
+  `notify_grace`, subjects, the queued `Dispatcher`, `[heartbeat]`),
+  `format.rs` (sizes and durations), `signal.rs` (graceful stop), `mod.rs`
+  (the run loop). Design notes: `docs/design/alerts.md`.
 - `src/bin/rata-monitor.rs`: the `RATA_MONITOR` service's binary.
 - `src/archive/` (feature `archive`): `config.rs` (`archive.toml`: rules,
   calendar ages `h`/`d`/`w`/`mo`/`y`, `move_to` templates), `glob.rs`
@@ -40,7 +46,8 @@ sync with any behavior change.
   decision; `run` scans, then compresses, moves, or deletes). Every action
   is on files in a rule's `path`; nothing under `move_to` is ever touched
   after a move, so `move_after` and `delete_after` are mutually exclusive.
-- `src/cli/mon.rs`: `rata mon` (text, `--json`, `--watch`).
+- `src/cli/mon.rs`: `rata mon` (status line from the `check` CSV, text,
+  `--json`, `--watch`, `--test-notify`).
 - `src/lock.rs`: `work/run/rata.lock` (`File::try_lock`).
   `RATA_LOCK_TIMEOUT` sets the wait. `rata archive` takes `archive.lock`
   without waiting.
@@ -50,7 +57,11 @@ sync with any behavior change.
   usage example).
 - `tests/cli.rs`: end-to-end tests through the real binaries. Monitor tests
   copy `rata-monitor` into each test's `$RATA/bin` so parallel tests do not
-  match each other's monitor. `tests/config.rs`
+  match each other's monitor (or a real one: never run `rata stop` on a
+  scratch install whose monitor is the bare `rata-monitor`).
+  `testsvc --sink <file>` is a notifier that records stdin and
+  `RATA_ALERT_*`; `cargo test --test cli` alone does not rebuild it, so run
+  `cargo build --examples` first. `tests/config.rs`
   covers config parsing.
 
 ## Rules
@@ -71,9 +82,12 @@ sync with any behavior change.
   `RATA_`. Neither is enforced or special-cased in code.
 - The monitor never deletes files (retention is `rata archive`).
   Only today's files are written.
-- Exit codes: 0 ok, 1 a service failed, 2 config or environment error, 3
-  `status` found a service not running, or `mon` found out-of-date data or
-  a service not running.
+- Exit codes (Nagios convention): 0 ok, 1 warn (`mon`), 2 error (`mon`:
+  a check at error or out-of-date data; `status`: a service not running),
+  3 action failed (a service failed to start or stop, archive or notifier
+  failure, config, environment, or usage error, archive lock held).
+- Levels are only `ok`, `warn`, `error`. Notifier and heartbeat commands
+  run without a shell, never block sampling, and log to the monitor's log.
 - Windows: services must not inherit rata's std handles
   (`disinherit_std_handles`), or anything reading rata's output hangs.
   `TerminateProcess` gives "access denied" on a process that is already
