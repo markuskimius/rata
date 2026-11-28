@@ -1,6 +1,6 @@
 [package]
 name = "rata"
-version = "0.4.0"
+version = "0.5.0"
 edition = "2024"
 rust-version = "1.89"
 license = "MIT OR Apache-2.0"
@@ -23,7 +23,7 @@ include = [
 [features]
 default = ["cli"]
 service = ["dep:sysinfo", "dep:libc", "dep:windows-sys"]
-monitor = ["service", "sysinfo/disk", "sysinfo/network"]
+monitor = ["service", "sysinfo/disk", "sysinfo/network", "dep:serde_json"]
 archive = ["monitor", "dep:flate2"]
 cli = ["service", "monitor", "archive", "dep:clap", "dep:serde_json"]
 

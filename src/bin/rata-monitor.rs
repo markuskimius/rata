@@ -16,7 +16,10 @@ Run it as a rata service rather than by hand:
   start         = \"rata-monitor\"
   explicit_stop = true
 
-Settings are in $RATA/work/cfg/monitor.toml. View the stats with 'rata mon'.
+It also checks the stats against the thresholds in
+$RATA/work/cfg/monitor.toml, records each check's level, and runs the
+[[notify]] and [heartbeat] commands there. View the status and stats with
+'rata mon'.
 
 Usage: rata-monitor
 
@@ -38,7 +41,7 @@ fn main() -> ExitCode {
         }
         Some(other) => {
             eprintln!("error: unexpected argument '{other}'\nRun 'rata-monitor --help' for usage.");
-            return ExitCode::from(2);
+            return ExitCode::from(3);
         }
     }
     let result = rata::Rata::from_env().and_then(|rata| rata::monitor::run(&rata));
@@ -46,7 +49,7 @@ fn main() -> ExitCode {
         Ok(()) => ExitCode::SUCCESS,
         Err(e) => {
             eprintln!("error: {e}");
-            ExitCode::from(2)
+            ExitCode::from(3)
         }
     }
 }

@@ -5,11 +5,14 @@
 //! `cargo install rata` and release builds never ship them.
 //!
 //! Usage: testsvc [--tag <s>] [--ignore-term] [--exit-now <code>] [--exit-after <secs>]
+//!        testsvc --sink <file>
 //!
 //! * `--tag <s>`        ignored; makes the command line unique per test
 //! * `--ignore-term`    ignore SIGTERM (Unix) / CTRL_BREAK (Windows)
 //! * `--exit-now <c>`   exit immediately with code `c`
 //! * `--exit-after <s>` exit with code 0 after `s` seconds
+//! * `--sink <file>`    a notifier: append the `RATA_ALERT_*` and
+//!   `RATA_STATUS` variables and stdin to `file`, then exit
 
 use std::io::Write;
 use std::time::{Duration, Instant};
@@ -21,6 +24,7 @@ fn main() {
     while i < args.len() {
         match args[i].as_str() {
             "--tag" => i += 1,
+            "--sink" => sink(args.get(i + 1).expect("--sink needs a file")),
             "--ignore-term" => ignore_term(),
             "--exit-now" => {
                 let code = args.get(i + 1).and_then(|c| c.parse().ok()).unwrap_or(1);
@@ -47,6 +51,24 @@ fn main() {
             return;
         }
     }
+}
+
+fn sink(path: &str) -> ! {
+    use std::io::Read;
+    let mut input = String::new();
+    let _ = std::io::stdin().read_to_string(&mut input);
+    let mut vars: Vec<String> = std::env::vars()
+        .filter(|(k, _)| k.starts_with("RATA_ALERT_") || k == "RATA_STATUS")
+        .map(|(k, v)| format!("{k}={v}"))
+        .collect();
+    vars.sort();
+    let mut f = std::fs::OpenOptions::new()
+        .create(true)
+        .append(true)
+        .open(path)
+        .expect("cannot open the sink file");
+    let _ = write!(f, "---\n{}\n{input}\n", vars.join("\n"));
+    std::process::exit(0);
 }
 
 #[cfg(unix)]

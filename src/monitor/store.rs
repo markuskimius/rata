@@ -103,7 +103,8 @@ impl Writer {
         results.into_iter().collect()
     }
 
-    fn append<R: Row>(&mut self, date: Date, rows: &[R]) -> io::Result<()> {
+    /// Append `rows` to `R`'s file for `date`, in one `write` call.
+    pub fn append<R: Row>(&mut self, date: Date, rows: &[R]) -> io::Result<()> {
         if rows.is_empty() {
             return Ok(());
         }
@@ -237,6 +238,29 @@ fn last_rows_of_file<R: Row>(path: &Path) -> io::Result<Vec<R>> {
             Some(i) => return Ok(rows.into_iter().skip(i + 1).collect()),
         }
     }
+}
+
+/// Every row of `R` in the files for `dates`, oldest first. Unreadable
+/// files and rows are skipped.
+pub fn rows_on<R: Row>(dir: &Path, dates: &[Date]) -> Vec<R> {
+    let mut out = Vec::new();
+    for (_, _, path) in files(dir, R::CATEGORY)
+        .into_iter()
+        .filter(|(d, _, _)| dates.contains(d))
+    {
+        let Ok(text) = fs::read_to_string(&path) else {
+            continue;
+        };
+        let (records, _) = csv::parse_records(&text);
+        let Some((header, rest)) = records.split_first() else {
+            continue;
+        };
+        out.extend(
+            rest.iter()
+                .filter_map(|r| R::from_fields(&Fields::new(header, r))),
+        );
+    }
+    out
 }
 
 /// The newest sample in `dir`, combining the newest rows of each category.
@@ -414,5 +438,47 @@ mod tests {
         let s = latest(tmp.path()).unwrap();
         assert!(s.net.is_empty());
         assert_eq!(s.services.len(), 1);
+    }
+
+    #[test]
+    fn rows_on_reads_whole_days() {
+        use crate::monitor::check::Level;
+        use crate::monitor::sample::AlertRow;
+        let tmp = tempfile::tempdir().unwrap();
+        let mut w = Writer::new(tmp.path()).unwrap();
+        let row = |time, item: &str| AlertRow {
+            time,
+            check: "service.running".into(),
+            metric: "service.running".into(),
+            item: item.into(),
+            from: None,
+            to: Level::Error,
+            value: Some(0.0),
+            threshold: Some(1.0),
+            message: format!("{item} not running"),
+        };
+        let d = jiff::civil::date(2026, 11, 26);
+        w.append(d, &[row(t("14:00:00"), "A"), row(t("14:00:00"), "B")])
+            .unwrap();
+        w.append(d, &[row(t("14:00:30"), "C")]).unwrap();
+        let other: RataTime = "2026-11-25 23:00:00.000000000 -0500 ".parse().unwrap();
+        w.append(d.yesterday().unwrap(), &[row(other, "Y")])
+            .unwrap();
+        // Nothing is written for no rows.
+        w.append::<AlertRow>(d.tomorrow().unwrap(), &[]).unwrap();
+        assert!(!tmp.path().join("alert_20261127.csv").exists());
+
+        let items = |dates: &[Date]| -> Vec<String> {
+            rows_on::<AlertRow>(tmp.path(), dates)
+                .into_iter()
+                .map(|r| r.item)
+                .collect()
+        };
+        assert_eq!(items(&[d]), ["A", "B", "C"]);
+        assert_eq!(items(&[d.yesterday().unwrap(), d]), ["Y", "A", "B", "C"]);
+        assert!(items(&[d.tomorrow().unwrap()]).is_empty());
+        let latest: Vec<AlertRow> = latest_rows(tmp.path());
+        assert_eq!(latest.len(), 1);
+        assert_eq!(latest[0].item, "C");
     }
 }

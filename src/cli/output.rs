@@ -338,6 +338,21 @@ impl<'a> Printer<'a> {
                 self.path(&m.path)
             );
         }
+        let plural = |n: usize| if n == 1 { "" } else { "s" };
+        let (c, n) = (m.checks.len(), m.notifiers.len());
+        out!(
+            self,
+            "  {c} check{} plus the built-in service.running, {n} notifier{}, heartbeat {}",
+            plural(c),
+            plural(n),
+            m.heartbeat.as_ref().map_or("off".to_string(), |h| format!(
+                "every {}",
+                crate::monitor::format::short_duration(h.every)
+            ))
+        );
+        for w in m.warnings() {
+            out!(self, "  warning: {w}");
+        }
     }
 
     pub(super) fn check_archive(&self, a: &crate::archive::ArchiveConfig) {

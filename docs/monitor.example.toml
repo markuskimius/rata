@@ -27,3 +27,77 @@
 # Network interfaces to leave out, as glob patterns. Loopback interfaces and
 # interfaces that have never sent or received anything are always left out.
 #exclude = []
+
+# ---------------------------------------------------------------- checks
+#
+# Name for this host in notifications (default: the machine's host name).
+#host = "prod-web1"
+
+# While this lasts after the monitor starts, no check's level can rise.
+# Durations are a whole number and s, m, h, or d.
+#startup_grace = "0s"
+
+# Each [[check]] gives the items it matches a level: ok, warn, or error.
+# `rata mon` shows the worst one as the system status. Every service is also
+# checked for running (except explicit_start ones and the monitor itself).
+# Uncomment and adjust the checks you want. Fields:
+#
+#   metric        cpu.pct, load.per_core, mem.avail_pct, mem.avail,
+#                 swap.used_pct, disk.used_pct, disk.avail, net.rx_rate,
+#                 net.tx_rate, net.drop_rate, net.error_rate,
+#                 service.running, service.restarts, service.cpu_pct,
+#                 service.rss
+#   match         Items (mount points, interfaces, or services) as globs; an
+#                 exact name is an error when missing. Default: every item.
+#   exclude       Items to leave out, as globs.
+#   warn, error   Thresholds. A bare number uses the metric's direction
+#                 (higher is worse, except for mem.avail* and disk.avail);
+#                 a string can say "< 15", "> 5GB", "> 10MB/s".
+#   warn_clear    The value a level must come back past to clear (default:
+#   error_clear   the threshold). Stops a level from flapping.
+#   for           How long a value must stay past a threshold first.
+#   notify_grace  Overrides the notifiers' notify_grace for this check.
+#   window        service.restarts only: how far back to count (default 1h).
+#   name          A label for messages.
+
+#[[check]]
+#metric = "disk.used_pct"
+#warn   = 80
+#error  = 95
+
+#[[check]]
+#metric = "mem.avail_pct"
+#warn   = 15
+#error  = 5
+
+#[[check]]
+#metric = "swap.used_pct"
+#warn   = 50
+#error  = 90
+
+# ---------------------------------------------------------------- alerts
+#
+# Each [[notify]] runs a command when levels change. It gets the changes on
+# stdin and in RATA_ALERT_* variables. Test it with: rata mon --test-notify
+#
+#   on            Changes that run it: levels ("error") or pairs
+#                 ("ok->error", "unknown->error" for problems found at
+#                 start). Default: ["warn", "error", "ok"].
+#   notify_grace  A change must last this long first (default "0s").
+#   input         stdin: "json" (default), "text", or "mail" (for sendmail).
+#   timeout       Kill the command after this long (default "30s").
+#   subject       Default "{level} {host}: {summary}"; also {status}, {count}.
+
+#[[notify]]
+#on      = ["error"]
+#input   = "mail"
+#command = ["/usr/sbin/sendmail", "ops@example.com"]
+
+# The heartbeat runs a command on a timer, with RATA_STATUS set to the
+# system status, so a service outside the machine (such as healthchecks.io)
+# can tell you when the monitor stops. Leave it out on a machine that is not
+# always on.
+
+#[heartbeat]
+#every   = "30s"
+#command = ["curl", "-fsS", "-m", "10", "--retry", "2", "https://hc-ping.com/<uuid>"]

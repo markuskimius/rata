@@ -2,19 +2,22 @@
 
 use std::fmt::Write as _;
 use std::io::{self, Write};
-use std::path::Path;
 use std::time::Duration;
 
 use serde_json::{Value, json};
 
 use crate::config::{Config, Service};
+use crate::datetime::RataTime;
 use crate::env::Rata;
 use crate::error::Error;
-use crate::monitor::sample::{DiskRow, NetRow, ServiceRow, SystemRow};
-use crate::monitor::{self, MonitorConfig, Sample};
+use crate::monitor::check::{Level, Metric};
+use crate::monitor::format::{bytes, duration};
+use crate::monitor::notify::{self, Message};
+use crate::monitor::sample::{AlertRow, CheckRow, DiskRow, NetRow, ServiceRow, SystemRow};
+use crate::monitor::{self, MonitorConfig, Sample, store};
 use crate::service::{self, State};
 
-use super::{EXIT_ERROR, EXIT_NOT_RUNNING, EXIT_OK};
+use super::{EXIT_ERROR, EXIT_FAILED, EXIT_OK, EXIT_WARN};
 
 /// How often `--watch` redraws.
 const WATCH_EVERY: Duration = Duration::from_secs(1);
@@ -25,6 +28,7 @@ pub(super) struct Options {
     pub json: bool,
     pub watch: bool,
     pub quiet: bool,
+    pub test_notify: bool,
 }
 
 /// Whether the service that runs rata-monitor is running.
@@ -45,6 +49,15 @@ impl MonitorState {
     }
 }
 
+/// One check item as `rata mon` shows it.
+struct Item {
+    row: CheckRow,
+    /// When it reached its level, from the alert files.
+    since: Option<RataTime>,
+    /// It is about something shown (always, without names).
+    shown: bool,
+}
+
 /// Everything one screen of `rata mon` shows.
 struct View<'a> {
     sample: Option<Sample>,
@@ -55,19 +68,108 @@ struct View<'a> {
     /// Host sections are shown (no names given, and host stats recorded).
     host: bool,
     services: Vec<(&'a Service, Option<ServiceRow>)>,
+    /// Names were given.
+    filtered: bool,
+    /// Services configured in all.
+    total_services: usize,
+    /// The check items of the newest sample.
+    items: Vec<Item>,
+}
+
+fn exit_for(l: Level) -> u8 {
+    match l {
+        Level::Ok => EXIT_OK,
+        Level::Warn => EXIT_WARN,
+        Level::Error => EXIT_ERROR,
+    }
 }
 
 impl View<'_> {
-    fn exit_code(&self) -> u8 {
-        let all_running = self
-            .services
-            .iter()
-            .all(|(_, r)| r.as_ref().is_some_and(|r| r.state == State::Running));
-        if self.fresh && all_running {
-            EXIT_OK
-        } else {
-            EXIT_NOT_RUNNING
+    /// The system status: the worst level of every item, or `error` when
+    /// the data cannot be verified.
+    fn level(&self) -> Level {
+        if !self.fresh {
+            return Level::Error;
         }
+        self.items
+            .iter()
+            .map(|i| i.row.level)
+            .max()
+            .unwrap_or(Level::Ok)
+    }
+
+    /// The worst level of what is shown.
+    fn shown_level(&self) -> Level {
+        if !self.fresh {
+            return Level::Error;
+        }
+        self.items
+            .iter()
+            .filter(|i| i.shown)
+            .map(|i| i.row.level)
+            .max()
+            .unwrap_or(Level::Ok)
+    }
+
+    fn exit_code(&self) -> u8 {
+        exit_for(self.shown_level())
+    }
+
+    /// The `System:` line and the items that are not ok.
+    fn status_block(&self) -> String {
+        let mut s = String::new();
+        let level = self.level();
+        let count = |l: Level| self.items.iter().filter(|i| i.row.level == l).count();
+        let plural = |n: usize, word: &str| format!("{n} {word}{}", if n == 1 { "" } else { "s" });
+        let showing = if self.filtered {
+            format!(
+                "; showing {} of {} services",
+                self.services.len(),
+                self.total_services
+            )
+        } else {
+            String::new()
+        };
+        let detail = match self.warning() {
+            Some(w) => w,
+            None if level == Level::Ok => {
+                format!("({}{showing})", plural(self.items.len(), "check"))
+            }
+            None => format!(
+                "({}, {}{showing})",
+                plural(count(Level::Error), "error"),
+                plural(count(Level::Warn), "warning")
+            ),
+        };
+        let _ = writeln!(s, "System: {:<5}  {detail}", level.upper());
+        let as_of = match (&self.sample, self.fresh) {
+            (Some(sample), false) => format!("   (as of {})", clock(sample.time)),
+            _ => String::new(),
+        };
+        let mut bad: Vec<&Item> = self
+            .items
+            .iter()
+            .filter(|i| i.shown && i.row.level != Level::Ok)
+            .collect();
+        bad.sort_by_key(|i| std::cmp::Reverse(i.row.level));
+        let width = bad
+            .iter()
+            .map(|i| i.row.message.chars().count())
+            .max()
+            .unwrap_or(0);
+        for i in bad {
+            let since = match (&i.since, as_of.is_empty()) {
+                (Some(t), true) => format!("   since {}", clock(*t)),
+                _ => String::new(),
+            };
+            let line = format!(
+                "  {:<5}  {:<width$}{since}{as_of}",
+                i.row.level.upper(),
+                i.row.message
+            );
+            let _ = writeln!(s, "{}", line.trim_end());
+        }
+        s
     }
 
     /// Why the data is missing or out of date, if it is.
@@ -104,7 +206,10 @@ pub(super) fn run(opts: &Options) -> Result<u8, Error> {
     let rata = Rata::from_env()?;
     if opts.watch && opts.quiet {
         eprintln!("error: --watch cannot be used with --quiet");
-        return Ok(EXIT_ERROR);
+        return Ok(EXIT_FAILED);
+    }
+    if opts.test_notify {
+        return test_notify(&rata, opts.quiet);
     }
     if !opts.watch {
         let config = Config::load(&rata)?;
@@ -121,9 +226,6 @@ pub(super) fn run(opts: &Options) -> Result<u8, Error> {
                 serde_json::to_string_pretty(&doc).expect("JSON is serializable")
             );
         } else {
-            if let Some(w) = view.warning() {
-                eprintln!("warning: {w}");
-            }
             let _ = io::stdout().lock().write_all(render(&view).as_bytes());
         }
         return Ok(view.exit_code());
@@ -136,12 +238,7 @@ pub(super) fn run(opts: &Options) -> Result<u8, Error> {
             let services = config.select(&opts.names)?;
             let mcfg = MonitorConfig::load(&rata)?;
             let view = build(&rata, &config, &services, &mcfg, opts.names.is_empty());
-            let mut s = String::new();
-            if let Some(w) = view.warning() {
-                let _ = writeln!(s, "warning: {w}\n");
-            }
-            s.push_str(&render(&view));
-            Ok(s)
+            Ok(render(&view))
         }) {
             Ok(s) => s,
             Err(e) => format!("error: {e}\n"),
@@ -182,32 +279,163 @@ fn build<'a>(
             .as_ref()
             .and_then(|s| s.services.iter().find(|r| r.service == name).cloned())
     };
+    let shown: Vec<(&Service, Option<ServiceRow>)> =
+        services.iter().map(|s| (*s, rows(&s.name))).collect();
+    let items = items(rata, config, &shown, sample.as_ref(), !all);
     View {
         host: all && sample.as_ref().is_some_and(|s| s.system.is_some()),
-        services: services.iter().map(|s| (*s, rows(&s.name))).collect(),
+        services: shown,
         monitor,
         sample,
         interval: mcfg.interval,
         age,
         fresh,
+        filtered: !all,
+        total_services: config.services.len(),
+        items,
     }
+}
+
+/// The check items of the newest sample, each with when it reached its
+/// level. With names (`filtered`), only items about the shown services count
+/// as shown, and a shown service that is stopped is an error even if no
+/// check covers it (such as one that sets explicit_start).
+fn items(
+    rata: &Rata,
+    config: &Config,
+    shown: &[(&Service, Option<ServiceRow>)],
+    sample: Option<&Sample>,
+    filtered: bool,
+) -> Vec<Item> {
+    let Some(sample) = sample else {
+        return Vec::new();
+    };
+    let dir = rata.monitor_dir();
+    let same = |t: RataTime| t.timestamp == sample.time.timestamp;
+    let mut rows: Vec<CheckRow> = store::latest_rows::<CheckRow>(&dir)
+        .into_iter()
+        .filter(|r| same(r.time))
+        .collect();
+    if store::files(&dir, "check").is_empty() {
+        // A monitor from before 0.5 records no checks: judge the services.
+        rows = config
+            .services
+            .iter()
+            .filter(|s| !s.explicit_start && !monitor::is_monitor(rata, s))
+            .filter_map(|s| {
+                let r = sample.services.iter().find(|r| r.service == s.name)?;
+                Some(running_row(sample.time, &s.name, r.state == State::Running))
+            })
+            .collect();
+    }
+    let service_metric =
+        |m: &str| Metric::parse(m).is_some_and(|m| m.scope() == monitor::check::Scope::Service);
+    if filtered {
+        for (svc, r) in shown {
+            let covered = rows
+                .iter()
+                .any(|c| c.metric == Metric::ServiceRunning.name() && c.item == svc.name);
+            if !covered && let Some(r) = r {
+                rows.push(running_row(
+                    sample.time,
+                    &svc.name,
+                    r.state == State::Running,
+                ));
+            }
+        }
+    }
+    let today = sample.time.datetime().date();
+    let dates = [today.yesterday().unwrap_or(today), today];
+    let alerts: Vec<AlertRow> = store::rows_on(&dir, &dates);
+    rows.into_iter()
+        .map(|row| {
+            let since = alerts
+                .iter()
+                .rev()
+                .find(|a| a.check == row.check && a.item == row.item && a.to == row.level)
+                .map(|a| a.time);
+            let shown = !filtered
+                || (service_metric(&row.metric) && shown.iter().any(|(s, _)| s.name == row.item));
+            Item { row, since, shown }
+        })
+        .collect()
+}
+
+fn running_row(time: RataTime, name: &str, running: bool) -> CheckRow {
+    CheckRow {
+        time,
+        check: Metric::ServiceRunning.name().into(),
+        metric: Metric::ServiceRunning.name().into(),
+        item: name.into(),
+        level: if running { Level::Ok } else { Level::Error },
+        value: Some(if running { 1.0 } else { 0.0 }),
+        threshold: Some(1.0),
+        message: format!("{name} {}", if running { "running" } else { "not running" }),
+    }
+}
+
+/// `09:14:30` today, else `2026-11-27 09:14:30`.
+fn clock(t: RataTime) -> String {
+    let dt = t.datetime();
+    let now = RataTime::now().datetime();
+    if dt.date() == now.date() {
+        dt.time().strftime("%H:%M:%S").to_string()
+    } else {
+        dt.strftime("%Y-%m-%d %H:%M:%S").to_string()
+    }
+}
+
+/// `rata mon --test-notify`: run every notifier with a test message, and
+/// the heartbeat once.
+fn test_notify(rata: &Rata, quiet: bool) -> Result<u8, Error> {
+    let mcfg = MonitorConfig::load(rata)?;
+    let say = |s: String| {
+        if !quiet {
+            println!("{s}");
+        }
+    };
+    if mcfg.notifiers.is_empty() && mcfg.heartbeat.is_none() {
+        say(format!(
+            "no [[notify]] or [heartbeat] in {}",
+            rata.display_path(&mcfg.path)
+        ));
+        return Ok(EXIT_OK);
+    }
+    let msg = Message::test(&mcfg.host_name(), rata.root_str(), Level::Ok);
+    let mut ok = true;
+    for (i, n) in mcfg.notifiers.iter().enumerate() {
+        let subject = msg.subject(&n.subject);
+        let r = notify::run_command(
+            &n.command,
+            Some(&msg.input(n.input, &subject)),
+            &msg.env(&subject),
+            n.timeout,
+            true,
+        );
+        ok &= r.is_ok();
+        say(format!(
+            "notify {} ({}): {}",
+            i + 1,
+            n.command[0],
+            r.map_or_else(|e| format!("FAILED: {e}"), |()| "ok".into())
+        ));
+    }
+    if let Some(hb) = &mcfg.heartbeat {
+        let env = [("RATA_STATUS".to_string(), "ok".to_string())];
+        let r = notify::run_command(&hb.command, None, &env, hb.timeout, true);
+        ok &= r.is_ok();
+        say(format!(
+            "heartbeat ({}): {}",
+            hb.command[0],
+            r.map_or_else(|e| format!("FAILED: {e}"), |()| "ok".into())
+        ));
+    }
+    Ok(if ok { EXIT_OK } else { EXIT_FAILED })
 }
 
 /// Find the service that runs rata-monitor and whether it is running.
 fn monitor_state(rata: &Rata, config: &Config) -> MonitorState {
-    let is_monitor = |svc: &&Service| {
-        let cmd = svc.start_command(rata);
-        Path::new(cmd.program())
-            .file_stem()
-            .and_then(|s| s.to_str())
-            .is_some_and(|s| {
-                if cfg!(windows) {
-                    s.eq_ignore_ascii_case(monitor::PROGRAM)
-                } else {
-                    s == monitor::PROGRAM
-                }
-            })
-    };
+    let is_monitor = |svc: &&Service| monitor::is_monitor(rata, svc);
     let Some(svc) = config.services.iter().find(is_monitor) else {
         return MonitorState::NotConfigured;
     };
@@ -220,12 +448,13 @@ fn monitor_state(rata: &Rata, config: &Config) -> MonitorState {
 // ---------------------------------------------------------------- text
 
 fn render(v: &View<'_>) -> String {
-    let mut s = String::new();
+    let mut s = v.status_block();
     let Some(sample) = &v.sample else {
         return s;
     };
     let interval = v.interval.as_secs();
     let age = v.age.map(|a| duration(a.as_secs())).unwrap_or_default();
+    let _ = writeln!(s);
     let _ = writeln!(s, "Sampled {}   {age} ago, every {interval}s", sample.time);
 
     if v.host
@@ -427,44 +656,11 @@ impl Table {
     }
 }
 
-/// `0 B`, `340 KiB`, `1.2 MiB`, `9.0 GiB`: one decimal below 10.
-fn bytes(n: u64) -> String {
-    const UNITS: [&str; 6] = ["KiB", "MiB", "GiB", "TiB", "PiB", "EiB"];
-    if n < 1024 {
-        return format!("{n} B");
-    }
-    let mut v = n as f64 / 1024.0;
-    let mut unit = 0;
-    while v >= 1024.0 && unit < UNITS.len() - 1 {
-        v /= 1024.0;
-        unit += 1;
-    }
-    if v < 10.0 {
-        format!("{v:.1} {}", UNITS[unit])
-    } else {
-        format!("{v:.0} {}", UNITS[unit])
-    }
-}
-
 /// Bytes during an interval, as a per-second rate.
 fn rate(n: Option<u64>, interval: u64) -> String {
     match n {
         Some(n) => bytes(n / interval.max(1)),
         None => "-".into(),
-    }
-}
-
-/// `42s`, `5m 03s`, `2h 01m`, `6d 03:12`.
-fn duration(secs: u64) -> String {
-    let (d, h, m, s) = (secs / 86400, secs / 3600 % 24, secs / 60 % 60, secs % 60);
-    if d > 0 {
-        format!("{d}d {h:02}:{m:02}")
-    } else if h > 0 {
-        format!("{h}h {m:02}m")
-    } else if m > 0 {
-        format!("{m}m {s:02}s")
-    } else {
-        format!("{s}s")
     }
 }
 
@@ -539,8 +735,26 @@ fn to_json(v: &View<'_>) -> Value {
             }),
         })
         .collect();
+    let checks: Vec<Value> = v
+        .items
+        .iter()
+        .map(|i| {
+            json!({
+                "check": i.row.check, "metric": i.row.metric, "item": i.row.item,
+                "level": i.row.level, "value": i.row.value, "threshold": i.row.threshold,
+                "message": i.row.message, "since": i.since, "shown": i.shown,
+            })
+        })
+        .collect();
+    let status = json!({
+        "level": v.level(),
+        "shown_level": v.shown_level(),
+        "reason": v.warning(),
+        "checks": checks,
+    });
     json!({
         "version": 1,
+        "status": status,
         "time": sample.map(|s| s.time),
         "age_secs": v.age.map(|a| a.as_secs()),
         "interval_secs": v.interval.as_secs(),
@@ -581,19 +795,8 @@ mod tests {
 
     #[test]
     fn formats() {
-        assert_eq!(bytes(0), "0 B");
-        assert_eq!(bytes(1023), "1023 B");
-        assert_eq!(bytes(1024), "1.0 KiB");
-        assert_eq!(bytes(340 * 1024), "340 KiB");
-        assert_eq!(bytes(1258291), "1.2 MiB");
-        assert_eq!(bytes(17179869184), "16 GiB");
-        assert_eq!(bytes(9663676416), "9.0 GiB");
         assert_eq!(rate(Some(30 * 2048), 30), "2.0 KiB");
         assert_eq!(rate(None, 30), "-");
-        assert_eq!(duration(42), "42s");
-        assert_eq!(duration(303), "5m 03s");
-        assert_eq!(duration(7260), "2h 01m");
-        assert_eq!(duration(529920), "6d 03:12");
     }
 
     #[test]

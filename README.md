@@ -5,7 +5,8 @@ Start, stop, and monitor long-running services.
 `rata` is a command-line tool that manages the services listed in a TOML
 config file, and a Rust library for programs that work with rata installs.
 Its built-in monitor records host and per-service stats as CSV files you can
-open in a spreadsheet, and `rata archive` compresses, archives, or deletes
+open in a spreadsheet, checks them against thresholds you set, and runs a
+command (to send an email, for example) when something goes wrong; `rata archive` compresses, archives, or deletes
 old logs and stats. It runs on Linux, macOS, and Windows, on x86_64 and
 ARM64.
 
@@ -23,6 +24,8 @@ WORKER        running  3010  Background Job Worker
 CACHE         stopped  -     Cache Server
 
 $ rata mon WEB_API WORKER
+System: WARN   (0 errors, 1 warning; showing 2 of 4 services)
+
 Sampled 2026-11-26 14:30:00.000000000 -0500   12s ago, every 30s
 
 SERVICE  STATE     PID  PROCS   CPU      RSS  UPTIME
@@ -101,7 +104,7 @@ cargo install rata
 | `rata stop [NAME]... [--all] [-t SECS]` | Stop running services (reverse config order) |
 | `rata restart [NAME]... [--all] [-t SECS]` | Stop, then start services |
 | `rata status [NAME]... [-v] [--json]` | Show whether each service is running |
-| `rata mon [NAME]... [--json] [-w]` | Show the latest host and service stats from the monitor |
+| `rata mon [NAME]... [--json] [-w] [--test-notify]` | Show the system status and the latest host and service stats from the monitor |
 | `rata archive [-n]` | Compress, move, or delete old files, as `archive.toml` says |
 | `rata check` | Validate the config and show what each service matches |
 | `rata init [DIR]` | Set up a new install in an empty directory |
@@ -118,10 +121,19 @@ shows the version.
 
 | Code | Meaning |
 |---|---|
-| 0 | Success |
-| 1 | One or more services failed to start or stop. `archive`: one or more files could not be compressed, moved, or deleted |
-| 2 | Config or environment error (e.g. `RATA` not set, invalid `service.toml`), or another `rata archive` is running |
-| 3 | `status`: one or more services are not running. `mon`: the data is out of date, or a service shown is not running |
+| 0 | Success. `mon`: every check is ok |
+| 1 | `mon`: a check is at warn |
+| 2 | `mon`: a check is at error, the data is out of date, or the monitor is not running. `status`: one or more services are not running |
+| 3 | Action failed: a service failed to start or stop; `archive` could not compress, move, or delete a file; a notifier failed (`mon --test-notify`); a config, environment, or usage error (e.g. `RATA` not set, invalid `service.toml`, an unknown option); or another `rata archive` is running |
+
+For `mon` and `status`, 3 (nothing could be checked) wins over the levels;
+otherwise the worst level shown sets the code. Commands that act on
+something (`start`, `stop`, `restart`, `archive`, `init`, `check`) return
+only 0 or 3. These are the Nagios plugin codes (0 OK, 1 WARNING, 2
+CRITICAL, 3 UNKNOWN), so `rata mon -q` works as a Nagios or Icinga check.
+Any other code means rata crashed (101) or was stopped by a signal (128 +
+the signal number; 130 for Ctrl-C). rata 0.4 and earlier used different
+codes; see the [CHANGELOG](CHANGELOG.md).
 
 ## Configuration
 
@@ -237,6 +249,10 @@ records your other services stopping and starting.
 
 ```console
 $ rata mon
+System: ERROR  (1 error, 1 warning)
+  ERROR  CACHE not running                         since 14:12:30
+  WARN   /data disk 83.1% full (over 80%)          since 09:02:00
+
 Sampled 2026-11-26 14:30:00.000000000 -0500   12s ago, every 30s
 
 HOST     mbp.local   macOS 15.6 Sequoia   up 6d 03:12
@@ -261,14 +277,28 @@ CACHE         stopped     -      -     -        -          -
 | `--json` | Raw values: bytes as integers, I/O as bytes during the interval, times in the [rata datetime format](#the-rata-datetime-format) |
 | `-w`, `--watch` | Redraw every second until Ctrl-C |
 | `-q`, `--quiet` | Print nothing; only set the exit status, for health checks |
+| `--test-notify` | Run every `[[notify]]` with a test message, and the heartbeat once (see [Health checks and alerts](#health-checks-and-alerts)) |
 
 `rata mon` reads the newest sample from `$RATA/work/monitor`; it does not
 measure anything itself. CPU is a percentage of the whole host in the CPU
 line, and of one core in the service table (a service using two full cores
-shows 200%). Rates are per second, averaged over the interval. The data is
-**out of date** when the newest sample is older than two intervals or the
-monitor is not running: `rata mon` then prints a warning saying why and
-exits with status 3.
+shows 200%). Rates are per second, averaged over the interval.
+
+The first line is the **system status**: the worst level of every check
+(`OK`, `WARN`, or `ERROR`), then each item that is not ok, worst first, with
+when it reached its level. When everything is ok, it shows `System: OK
+(12 checks)`. The data is **out of date** when the newest sample is older
+than two intervals or the monitor is not running. The status is then
+`ERROR`, the line says why, and the last levels recorded are listed "as of"
+the newest sample but not counted.
+
+With names, the status line still covers the whole system, but the exit
+status counts only what is shown: those services and their checks. A named
+service that is stopped is an error even if no check covers it (such as one
+that sets `explicit_start`). `--json` adds a `status` object: `level` (the
+whole system), `shown_level`, `reason` (why the data is out of date, or
+`null`), and `checks` (every item, with `level`, `value`, `threshold`,
+`message`, `since`, and `shown`).
 
 ### `monitor.toml`
 
@@ -297,9 +327,134 @@ exclude = []          # network interfaces to leave out (glob patterns)
   interfaces that have never sent or received anything.
 - **Several installs on one machine** each run a monitor. Set `system =
   false` in all but one of them, so the host is recorded only once.
-- `rata check` validates the file. The monitor reads it when it starts, so
-  run `rata restart RATA_MONITOR` after a change. It reads `service.toml`
-  before every sample, so new services show up without a restart.
+- `rata check` validates the file, and warns about checks that will be
+  skipped and commands that are not found. The monitor reads it when it
+  starts, so run `rata restart RATA_MONITOR` after a change. It reads
+  `service.toml` before every sample, so new services show up without a
+  restart.
+
+### Health checks and alerts
+
+Checks, notifiers, and the heartbeat also go in `monitor.toml`. Durations
+are a whole number and a unit: `s`, `m`, `h`, or `d` (`"30s"`, `"2m"`).
+
+```toml
+host          = "prod-web1"   # optional; the name used in notifications (default: the host name)
+startup_grace = "0s"          # optional; while this lasts after a start, no level can rise
+
+[[check]]
+metric       = "disk.used_pct"
+match        = "/data*"       # optional glob, or a list of them; the default is every item
+exclude      = []             # optional globs
+warn         = 80
+error        = 95
+warn_clear   = 75             # optional; warn clears only below this (the default is warn)
+error_clear  = 90             # optional; error clears only below this (the default is error)
+for          = "0s"           # optional; how long a value must stay past a threshold before the level rises
+notify_grace = "2m"           # optional; overrides the notifiers' setting for this check
+name         = "data disks"   # optional label for messages
+
+[[check]]
+metric = "mem.avail_pct"
+warn   = 15                   # lower is worse for this metric
+error  = 5
+
+[[notify]]
+on      = ["error"]           # the changes that run it; the default is ["warn", "error", "ok"]
+input   = "mail"              # stdin: "json" (the default), "text", or "mail"
+command = ["/usr/sbin/sendmail", "ops@example.com"]
+
+[heartbeat]
+every   = "30s"
+command = ["curl", "-fsS", "-m", "10", "--retry", "2", "https://hc-ping.com/<uuid>"]
+```
+
+**Levels.** Each item a check matches (a mount point, an interface, a
+service, or the host) is `ok`, `warn`, or `error`. A bare threshold uses
+the metric's natural direction and the level rises when the value goes
+past it; a string can state the direction and a unit: `"< 15"`, `"> 5GB"`,
+`"> 10MB/s"`. Sizes are powers of 1024 (`KB`, `MB`, `GB`, `TB`; `KiB` and
+so on also work). An item named exactly in `match` (no `*` or `?`) that is
+missing from a sample is an `error`; items matched by a glob that disappear
+are dropped. A check whose data is not recorded here (host metrics with
+`system = false`, or `load.per_core` on Windows) is skipped.
+
+| Metric | Items | Value | Worse when |
+|---|---|---|---|
+| `cpu.pct` | the host | % of the host's CPU | higher |
+| `load.per_core` | the host | 1-minute load ÷ cores (not on Windows) | higher |
+| `mem.avail_pct`, `mem.avail` | the host | memory available, % or bytes | lower |
+| `swap.used_pct` | the host | % (skipped without swap) | higher |
+| `disk.used_pct`, `disk.avail` | mount points | % used, or bytes free | higher, lower |
+| `net.rx_rate`, `net.tx_rate` | interfaces | bytes/s | higher |
+| `net.drop_rate`, `net.error_rate` | interfaces | dropped packets or errors per second, rx + tx | higher |
+| `service.running` | services | `error = false` (or `warn = false`) | not running |
+| `service.restarts` | services | restarts (a new PID, or uptime going down) within `window` (default `"1h"`) | higher |
+| `service.cpu_pct`, `service.rss` | services | % of one core, or bytes, while running | higher |
+
+**The built-in check.** Every service is checked for running, with no
+configuration: a stopped service is an `error`. Services that set
+`explicit_start`, and the monitor itself, are left out. A `[[check]]` for
+`service.running` replaces the built-in one for the services it matches. A
+service stopped on purpose is reported too; `rata restart` also counts as a
+restart for `service.restarts`.
+
+**Starting.** The monitor keeps no state between runs. Every item starts
+unknown, and its first sample sets its level; until then it is not shown.
+So a healthy start is silent, a problem that is still there is notified
+again after each start, and a recovery while the monitor was off is not
+notified.
+
+**Notifiers.** A `[[notify]]` runs its command only when levels change:
+
+- `on` lists the changes. A level (`"error"`) means entering it from any
+  other level, including at start; a pair (`"ok->error"`, `"warn->error"`)
+  names one change, so you can leave out problems that are already there at
+  start. `unknown->ok` never runs a notifier.
+- `notify_grace` (default `"0s"`): a change runs the notifier only once the
+  item has been away from the level the notifier last acted on for this
+  long, so `rata restart WEB` (error for a few seconds) is never notified.
+  A change `on` leaves out still counts as acted on.
+- Every change due in the same sample goes to one run. The command runs
+  directly (no shell; on Windows, use `["cmd", "/c", "script.cmd"]` for
+  scripts), off the sampling loop, and is killed after `timeout` (default
+  `"30s"`). There is no retry; its output and failures go to the monitor's
+  log.
+- stdin is `json` (`host`, `rata`, `time`, `status`, `test`, and `changes`,
+  each with `check`, `metric`, `item`, `from`, `to`, `value`, `threshold`,
+  `message`, and `since`), `text`, or `mail` (`text` after a `Subject:`
+  header, for `sendmail <address>`).
+- The environment has `RATA_ALERT_STATUS` (the system status),
+  `RATA_ALERT_LEVEL` (the worst new level), `RATA_ALERT_COUNT`,
+  `RATA_ALERT_SUBJECT`, `RATA_ALERT_HOST`, and `RATA_ALERT_TEST` (`1` for a
+  test).
+
+The subject shows the urgency first, within about 78 characters:
+
+```text
+ERROR web1: /data disk 96% full (over 95%)
+ERROR web1: WEB not running, /data disk 96% full, +1 more
+OK web1: /data disk 74% full, recovered (system still ERROR)
+ERROR web1: WEB not running (at monitor start)
+```
+
+To add your own wording, set `subject` with the placeholders `{level}`,
+`{status}`, `{host}`, `{summary}`, and `{count}`; the default is `"{level}
+{host}: {summary}"`.
+
+**The heartbeat.** A stopped monitor cannot notify anyone. The heartbeat
+runs a command every `every` (1s or more), from right after the first
+sample, with `RATA_STATUS` set to the system status. Point it at a "dead
+man's switch" service outside the machine, such as healthchecks.io, Uptime
+Kuma push monitors, Better Stack, or Cronitor, which alerts you when the
+pings stop. A run still going when the next is due makes that one skip; the
+`timeout` defaults to the smaller of `every` and 30s. Leave it out on a
+machine that is not always on. On any machine, `rata mon -q` from cron also
+reports an out-of-date monitor (exit status 2).
+
+`rata mon --test-notify` runs every notifier with a test message (subject
+`TEST <host>: rata notifier test`) and the heartbeat once, and says whether
+each worked.
 
 ### The CSV files
 
@@ -312,6 +467,8 @@ The monitor appends to one file per kind of row per local day, in
 | `disk_YYYYMMDD.csv` | filesystem | `mount, fs, total, used, avail, read, written` |
 | `net_YYYYMMDD.csv` | network interface | `iface, rx_bytes, tx_bytes, rx_packets, tx_packets, rx_errors, tx_errors, rx_dropped, tx_dropped` |
 | `service_YYYYMMDD.csv` | configured service | `service, state, pid, procs, cpu_pct, rss, disk_read, disk_written, uptime_s` |
+| `check_YYYYMMDD.csv` | check item | `check, metric, item, level, value, threshold, message` |
+| `alert_YYYYMMDD.csv` | level change | `check, metric, item, from, to, value, threshold, message` |
 
 ```csv
 time,service,state,pid,procs,cpu_pct,rss,disk_read,disk_written,uptime_s
@@ -370,6 +527,13 @@ is a bare name (no directory) of a program installed next to `rata.exe`,
 such as `rata-monitor`, `rata start` copies it to `$RATA\work\run\bin` and
 runs the copy. After an upgrade, `rata restart RATA_MONITOR` runs the new
 version. Linux and macOS need nothing like this.
+
+### Upgrading to rata 0.5
+
+The exit codes changed (see [Exit codes](#exit-codes)): check scripts that
+test for specific codes. After upgrading, run `rata restart RATA_MONITOR` so
+the monitor starts writing check results; until then, `rata mon` judges
+only whether services are running.
 
 ### Upgrading an install from rata 0.1
 
@@ -490,7 +654,7 @@ Compressing writes `x.log.gz.rata-tmp`, renames it to `x.log.gz`, then
 removes `x.log`. A move to another file system copies to a `.rata-tmp` file
 first. A move never replaces a file: if `move_to` already has a different
 file with that name, the move fails and the file stays where it is. Two
-runs never overlap. A second run exits with code 2 while the first holds
+runs never overlap. A second run exits with code 3 while the first holds
 `work/run/archive.lock`. `start` and `stop` use a different lock, so
 archiving never holds them up.
 
