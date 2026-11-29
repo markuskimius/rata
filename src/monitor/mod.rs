@@ -29,6 +29,7 @@ pub mod collect;
 pub mod config;
 pub mod csv;
 pub mod format;
+pub mod jobs;
 pub mod netdrops;
 pub mod notify;
 pub mod sample;
@@ -153,7 +154,8 @@ pub fn run(rata: &Rata) -> Result<()> {
             .iter()
             .find(|s| is_monitor(rata, s))
             .map(|s| s.name.clone());
-        let eval = evaluator.evaluate(&sample, &services.list, monitor.as_deref());
+        let jobs = jobs::items(rata, sample.time.timestamp);
+        let eval = evaluator.evaluate(&sample, &services.list, monitor.as_deref(), &jobs);
         let date = sample.time.datetime().date();
         let checks: Vec<sample::CheckRow> = eval
             .statuses

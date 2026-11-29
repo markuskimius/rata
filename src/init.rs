@@ -1,9 +1,10 @@
 //! Setting up a new rata install (`rata init`).
 //!
 //! [`init`] creates the `work/` tree, a `service.toml` that runs the rata
-//! monitor, a commented `monitor.toml`, and an `archive.toml` that
-//! compresses old logs and monitor files after 3 days and deletes them
-//! after 90. It only works in a directory
+//! monitor and scheduler, a commented `monitor.toml`, an `archive.toml`
+//! that compresses old logs and monitor files after 3 days and deletes
+//! them after 90, and a `cron.toml` whose ARCHIVE job runs `rata archive`
+//! every night. It only works in a directory
 //! that does not exist yet or is empty; hidden entries (names starting with
 //! `.`, and on Windows files with the hidden attribute) do not count.
 
@@ -22,6 +23,9 @@ pub const MONITOR_TEMPLATE: &str = include_str!("../docs/monitor.example.toml");
 
 /// The `archive.toml` that `rata init` writes.
 pub const ARCHIVE_TEMPLATE: &str = include_str!("../docs/init.archive.toml");
+
+/// The `cron.toml` that `rata init` writes.
+pub const CRON_TEMPLATE: &str = include_str!("../docs/init.cron.toml");
 
 /// What [`init`] created.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -84,6 +88,8 @@ pub fn init(root: &Path) -> Result<InitReport> {
         rata.log_dir(),
         rata.run_dir(),
         rata.monitor_dir(),
+        rata.cron_dir(),
+        rata.cron_log_dir(),
     ] {
         fs::create_dir_all(&dir)
             .map_err(|e| Error::io(format!("cannot create {}", dir.display()), e))?;
@@ -93,6 +99,7 @@ pub fn init(root: &Path) -> Result<InitReport> {
         (rata.config_path(), SERVICE_TEMPLATE),
         (rata.monitor_config_path(), MONITOR_TEMPLATE),
         (rata.archive_config_path(), ARCHIVE_TEMPLATE),
+        (rata.cron_config_path(), CRON_TEMPLATE),
     ] {
         write_new(&path, text)?;
         created.push(path);
@@ -169,11 +176,14 @@ mod tests {
             assert!(d.is_dir(), "{}", d.display());
         }
         let c = Config::load(&rata).unwrap();
-        assert_eq!(c.services.len(), 1);
+        assert_eq!(c.services.len(), 2);
         assert_eq!(c.services[0].name, "RATA_MONITOR");
-        assert!(c.services[0].explicit_stop);
+        assert_eq!(c.services[1].name, "RATA_CRON");
+        assert!(c.services.iter().all(|s| s.explicit_stop));
         assert!(rata.monitor_config_path().is_file());
         assert!(rata.archive_config_path().is_file());
+        assert!(rata.cron_config_path().is_file());
+        assert!(rata.cron_dir().is_dir());
     }
 
     #[test]

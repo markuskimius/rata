@@ -15,6 +15,15 @@ description   = "rata Monitor"
 start         = "rata-monitor"
 explicit_stop = true
 
+# The rata scheduler runs the jobs in $RATA/work/cfg/cron.toml; see them with
+# `rata job`. A bare `rata stop` leaves it running, and stopping it never
+# stops a job that is running.
+[[service]]
+name          = "RATA_CRON"
+description   = "rata Scheduler"
+start         = "rata-cron"
+explicit_stop = true
+
 # Add your own services below. By convention, names are ALL CAPS.
 #
 # [[service]]

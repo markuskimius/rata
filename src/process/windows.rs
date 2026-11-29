@@ -81,7 +81,12 @@ fn disinherit_std_handles() {
     });
 }
 
-pub(super) fn spawn_detached(cmd: &CommandLine, rata: &Rata, log: File) -> io::Result<Child> {
+pub(super) fn spawn_detached(
+    cmd: &CommandLine,
+    rata: &Rata,
+    log: File,
+    env: &[(&str, &str)],
+) -> io::Result<Child> {
     disinherit_std_handles();
     let program = cmd.program();
     let path = Path::new(program);
@@ -96,9 +101,27 @@ pub(super) fn spawn_detached(cmd: &CommandLine, rata: &Rata, log: File) -> io::R
         .args(&cmd.args()[1..])
         .current_dir(rata.root())
         .env(RATA_VAR, rata.root())
+        .envs(env.iter().copied())
         .stdin(Stdio::null())
         .stdout(log.try_clone()?)
         .stderr(log)
+        .creation_flags(CREATE_NEW_PROCESS_GROUP | CREATE_NO_WINDOW)
+        .spawn()
+}
+
+pub(super) fn spawn_background(
+    program: &Path,
+    args: &[std::ffi::OsString],
+    rata: &Rata,
+) -> io::Result<Child> {
+    disinherit_std_handles();
+    Command::new(program)
+        .args(args)
+        .current_dir(rata.root())
+        .env(RATA_VAR, rata.root())
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
         .creation_flags(CREATE_NEW_PROCESS_GROUP | CREATE_NO_WINDOW)
         .spawn()
 }

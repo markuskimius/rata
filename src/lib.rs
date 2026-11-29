@@ -18,10 +18,11 @@
 //! | `service` | | `process`, `service`, `lock`: finding, starting, and stopping processes |
 //! | `monitor` | | [`monitor`](mod@monitor) and the `rata-monitor` binary (implies `service`) |
 //! | `archive` | | [`archive`](mod@archive): compressing, moving, and deleting old files (implies `monitor`) |
-//! | `cli` | yes | `cli` and the `rata` binary (implies `service`, `monitor`, and `archive`) |
+//! | `cron` | | [`cron`](mod@cron): scheduled jobs and the `rata-cron` binary (implies `monitor`) |
+//! | `cli` | yes | `cli` and the `rata` binary (implies `service`, `monitor`, `archive`, and `cron`) |
 //!
 //! Library users that do not need the CLI can depend on
-//! `rata = { version = "0.4", default-features = false, features = ["service"] }`.
+//! `rata = { version = "0.6", default-features = false, features = ["service"] }`.
 
 #![warn(missing_docs)]
 
@@ -35,6 +36,8 @@ pub mod logfile;
 
 #[cfg(feature = "archive")]
 pub mod archive;
+#[cfg(feature = "cron")]
+pub mod cron;
 #[cfg(feature = "service")]
 pub mod lock;
 #[cfg(feature = "monitor")]

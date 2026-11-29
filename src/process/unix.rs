@@ -15,7 +15,12 @@ use super::{Graceful, ProcessInfo, ProcessTable};
 use crate::cmdline::CommandLine;
 use crate::env::{RATA_VAR, Rata};
 
-pub(super) fn spawn_detached(cmd: &CommandLine, rata: &Rata, log: File) -> io::Result<Child> {
+pub(super) fn spawn_detached(
+    cmd: &CommandLine,
+    rata: &Rata,
+    log: File,
+    env: &[(&str, &str)],
+) -> io::Result<Child> {
     let program = cmd.program();
     let mut c = if Path::new(program).is_relative() && program.contains('/') {
         // Resolve relative paths against $RATA, but keep argv[0] as written
@@ -29,9 +34,31 @@ pub(super) fn spawn_detached(cmd: &CommandLine, rata: &Rata, log: File) -> io::R
     c.args(&cmd.args()[1..])
         .current_dir(rata.root())
         .env(RATA_VAR, rata.root())
+        .envs(env.iter().copied())
         .stdin(Stdio::null())
         .stdout(log.try_clone()?)
         .stderr(log);
+    new_session(&mut c);
+    c.spawn()
+}
+
+pub(super) fn spawn_background(
+    program: &Path,
+    args: &[std::ffi::OsString],
+    rata: &Rata,
+) -> io::Result<Child> {
+    let mut c = Command::new(program);
+    c.args(args)
+        .current_dir(rata.root())
+        .env(RATA_VAR, rata.root())
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null());
+    new_session(&mut c);
+    c.spawn()
+}
+
+fn new_session(c: &mut Command) {
     // SAFETY: setsid is async-signal-safe and touches no Rust state.
     unsafe {
         c.pre_exec(|| {
@@ -41,7 +68,6 @@ pub(super) fn spawn_detached(cmd: &CommandLine, rata: &Rata, log: File) -> io::R
             Ok(())
         });
     }
-    c.spawn()
 }
 
 pub(super) fn terminate(proc: &ProcessInfo, _table: &ProcessTable) -> io::Result<Graceful> {

@@ -6,6 +6,79 @@ follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Added
+
+- Scheduled jobs: the new `rata-cron` program, run as the `RATA_CRON`
+  service, runs the `[[job]]` entries in `$RATA/work/cfg/cron.toml`. A job
+  has a `name`, a `command`, and optionally a `description`, a `schedule`
+  (one entry or a list: five-field cron in local time, `@hourly`, `@daily`,
+  `@weekly`, `@monthly`, `@yearly`, `@reboot` for when RATA_CRON starts,
+  and `@shutdown` for when it stops), `max_runtime`, `timeout`,
+  `stop_timeout`, and `ok_exit`. Runs missed while RATA_CRON is not running
+  are not made up. RATA_CRON never runs a job itself: each run has its own
+  runner process, so stopping or restarting RATA_CRON leaves runs that are
+  going alone.
+- Each run's output goes to `$RATA/work/log/cron/<JOB>_YYYYMMDD_HHMMSS.n.log`,
+  and its start, end, exit code (128 + n for a signal on Unix, 127 if it
+  could not start), signal, duration, and outcome (`ok`, `failed`,
+  `stopped`, `timeout`, or `lost`) to `$RATA/work/cron/run_YYYYMMDD.csv`.
+  A job never runs twice at once: a run that comes due while the last one
+  is still going is skipped and recorded.
+- `rata job` lists jobs with their level, state, last run, and next run
+  (`--json` too), and `rata job start [-w]`, `stop`, `restart`, and `log
+  [-f] [--path]` run them by hand, with the same lock, logging, and
+  monitoring. `start -w` shows the output and exits with the job's own exit
+  code.
+- rata-monitor reports three built-in checks for every job: `job.failed`
+  (error when the last run did not end `ok`, including runs stopped with
+  `rata job stop`; clears on the next `ok` run), `job.runtime` (error while
+  a run is past `max_runtime`, warn after such a run ends; clears when the
+  job next starts), and `job.skipped` (error when a timed run was skipped
+  because the previous one was still going; clears when the job next
+  starts). A `[[check]]` for a job metric can set `match`, `exclude`,
+  `name`, `notify_grace`, and `warn = true`. `rata mon` shows a JOBS
+  section.
+- `rata init` adds RATA_CRON to `service.toml` (with `explicit_stop`), a
+  `cron.toml` whose ARCHIVE job runs `rata archive` at 03:15 and at
+  `@reboot`, and archive rules for `work/log/cron` and `work/cron`.
+- `rata check` validates `cron.toml` and shows each job's next run.
+- `rata archive` never touches the log of a run that is going, or today's
+  run file.
+
+### Upgrading
+
+To add jobs to an existing install, add this to `service.toml`, create
+`work/cfg/cron.toml` (see `docs/init.cron.toml`), and run
+`rata start RATA_CRON`:
+
+```toml
+[[service]]
+name          = "RATA_CRON"
+description   = "rata Scheduler"
+start         = "rata-cron"
+explicit_stop = true
+```
+
+Add these rules to `archive.toml` so job logs and run files are archived
+too:
+
+```toml
+[[rule]]
+path           = "work/log/cron"
+match          = ["*.log"]
+compress_after = "3d"
+delete_after   = "90d"
+
+[[rule]]
+path           = "work/cron"
+match          = ["*.csv"]
+compress_after = "3d"
+delete_after   = "90d"
+```
+
+If you ran `rata archive` from the system's cron, you can move it to an
+ARCHIVE job instead.
+
 ## [0.5.0] - 2026-11-28
 
 **The exit codes changed** (they now follow the Nagios plugin convention):

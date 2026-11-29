@@ -176,7 +176,7 @@ impl MonitorConfig {
         let mut out = Vec::new();
         for (i, c) in self.checks.iter().enumerate() {
             let what = format!("check {} ({})", i + 1, c.label());
-            if !self.system && c.metric.scope() != Scope::Service {
+            if !self.system && matches!(c.metric.scope(), Scope::Host | Scope::Disk | Scope::Net) {
                 out.push(format!(
                     "{what}: host stats are off (system = false), so it is skipped"
                 ));

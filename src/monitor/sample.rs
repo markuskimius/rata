@@ -43,25 +43,25 @@ impl<'a> Fields<'a> {
         }
     }
 
-    fn get(&self, name: &str) -> Option<&'a str> {
+    pub(crate) fn get(&self, name: &str) -> Option<&'a str> {
         self.map.get(name).copied()
     }
 
-    fn str(&self, name: &str) -> Option<String> {
+    pub(crate) fn str(&self, name: &str) -> Option<String> {
         self.get(name).map(str::to_string)
     }
 
-    fn time(&self) -> Option<RataTime> {
+    pub(crate) fn time(&self) -> Option<RataTime> {
         self.get("time")?.parse().ok()
     }
 
     /// A required number.
-    fn num<T: std::str::FromStr>(&self, name: &str) -> Option<T> {
+    pub(crate) fn num<T: std::str::FromStr>(&self, name: &str) -> Option<T> {
         self.get(name)?.parse().ok()
     }
 
     /// An optional number: empty or missing is `None`.
-    fn opt<T: std::str::FromStr>(&self, name: &str) -> Option<T> {
+    pub(crate) fn opt<T: std::str::FromStr>(&self, name: &str) -> Option<T> {
         self.get(name).filter(|s| !s.is_empty())?.parse().ok()
     }
 }

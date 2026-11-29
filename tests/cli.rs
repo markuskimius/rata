@@ -861,7 +861,7 @@ fn checks_notify_and_heartbeat() {
         .assert()
         .code(0)
         .stdout(predicate::str::contains(
-            "2 checks plus the built-in service.running, 1 notifier, heartbeat every 1s",
+            "2 checks plus the built-in service.running and job checks, 1 notifier, heartbeat every 1s",
         ));
     env.rata(&["start"]).assert().code(0);
     wait_for_rows(&env, 3);
@@ -1151,5 +1151,461 @@ fn archive_config_errors_lock_and_help() {
         .stdout(predicate::str::contains("archive  ").and(predicate::str::contains("Archiving:")));
     env.rata(&["help", "archive"]).assert().code(0).stdout(
         predicate::str::contains("--dry-run").and(predicate::str::contains("rata archive -q")),
+    );
+}
+
+// ---------------------------------------------------------------- jobs
+
+impl Env {
+    /// Write `work/cfg/cron.toml`.
+    fn write_cron(&self, body: &str) {
+        std::fs::write(self.root().join("work/cfg/cron.toml"), body).unwrap();
+    }
+
+    /// The lines of today's `work/cron/run_*.csv` (header first).
+    fn run_lines(&self) -> Vec<String> {
+        let dir = self.root().join("work/cron");
+        let mut files: Vec<PathBuf> = std::fs::read_dir(&dir)
+            .map(|d| d.map(|e| e.unwrap().path()).collect())
+            .unwrap_or_default();
+        files.retain(|p| p.file_name().unwrap().to_string_lossy().starts_with("run_"));
+        files.sort();
+        files
+            .last()
+            .map(|p| {
+                std::fs::read_to_string(p)
+                    .unwrap()
+                    .lines()
+                    .map(String::from)
+                    .collect()
+            })
+            .unwrap_or_default()
+    }
+
+    fn job_json(&self) -> Value {
+        let out = self.rata(&["job", "--json"]).output().unwrap();
+        serde_json::from_slice(&out.stdout).unwrap()
+    }
+
+    /// Wait until `cond` holds, or fail with `what`.
+    fn wait_until(&self, what: &str, secs: u64, mut cond: impl FnMut(&Env) -> bool) {
+        let deadline = std::time::Instant::now() + Duration::from_secs(secs);
+        while !cond(self) {
+            assert!(
+                std::time::Instant::now() < deadline,
+                "timed out waiting for {what}; logs: {:?}; runs: {:?}",
+                logs(self),
+                self.run_lines()
+            );
+            std::thread::sleep(Duration::from_millis(200));
+        }
+    }
+}
+
+/// Every log file's text, services' and jobs'.
+fn logs(env: &Env) -> Vec<String> {
+    let mut out = Vec::new();
+    for dir in ["work/log", "work/log/cron"] {
+        if let Ok(d) = std::fs::read_dir(env.root().join(dir)) {
+            for e in d {
+                let p = e.unwrap().path();
+                if p.is_file() {
+                    out.push(std::fs::read_to_string(&p).unwrap_or_default());
+                }
+            }
+        }
+    }
+    out
+}
+
+#[test]
+fn jobs_run_by_hand() {
+    let env = Env::new("jobs");
+    env.two_services();
+    env.write_cron(&format!(
+        "[[job]]\nname = \"OK\"\ncommand = {}\n\n\
+         [[job]]\nname = \"FAIL\"\ncommand = {}\n\n\
+         [[job]]\nname = \"SLOW\"\ncommand = {}\nmax_runtime = \"1s\"\nstop_timeout = \"3s\"\n\n\
+         [[job]]\nname = \"NOPE\"\ncommand = \"/nonexistent/rata-test-job\"\n",
+        env.svc("OK", &["--exit-now", "0"]),
+        env.svc("FAIL", &["--exit-now", "4"]),
+        env.svc("SLOW", &["--exit-after", "60"]),
+    ));
+    env.rata(&["check"]).assert().code(0).stdout(
+        predicate::str::contains("cron.toml OK (4 jobs)")
+            .and(predicate::str::contains("SLOW  manual")),
+    );
+    // Before any run: nothing to report.
+    env.rata(&["job"]).assert().code(0).stdout(
+        predicate::str::contains("JOB   LEVEL  STATE")
+            .and(predicate::str::contains("\nOK    -      idle ")),
+    );
+
+    // --wait shows the output and returns the job's exit code.
+    env.rata(&["job", "start", "-w", "ok"])
+        .assert()
+        .code(0)
+        .stdout(
+            predicate::str::contains("OK   started")
+                .and(predicate::str::contains("testsvc exiting with code 0"))
+                .and(predicate::str::contains("rata-cron: OK exited 0 after ")),
+        );
+    env.rata(&["job", "start", "--wait", "FAIL"])
+        .assert()
+        .code(4)
+        .stdout(predicate::str::contains("(failed)"));
+    env.rata(&["job", "start", "-w", "OK", "FAIL"])
+        .assert()
+        .code(3)
+        .stderr(predicate::str::contains("--wait takes exactly one job"));
+    env.rata(&["job", "start", "NOPE"])
+        .assert()
+        .code(3)
+        .stderr(predicate::str::contains(
+            "NOPE  FAILED            cannot run /nonexistent/rata-test-job",
+        ));
+    env.rata(&["job", "start", "MISSING"])
+        .assert()
+        .code(3)
+        .stderr(predicate::str::contains("unknown job \"MISSING\""));
+
+    // One run at a time.
+    env.rata(&["job", "start", "SLOW"])
+        .assert()
+        .code(0)
+        .stdout(predicate::str::contains("SLOW  started           pid "));
+    env.rata(&["job", "start", "SLOW"])
+        .assert()
+        .code(3)
+        .stderr(predicate::str::contains("SLOW  already running   pid "));
+    std::thread::sleep(Duration::from_millis(1500));
+    env.rata(&["job"]).assert().code(2).stdout(
+        predicate::str::contains("  ERROR  job SLOW running ")
+            .and(predicate::str::contains("(max 1s)"))
+            .and(predicate::str::contains(
+                "  ERROR  job FAIL failed (exit 4)",
+            ))
+            .and(predicate::str::contains(
+                "  ERROR  job NOPE could not start (cannot run",
+            )),
+    );
+    let v = env.job_json();
+    let slow = v["jobs"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|j| j["name"] == "SLOW")
+        .unwrap();
+    assert_eq!(slow["running"], true);
+    assert_eq!(slow["level"], "error");
+
+    // Stopping a run counts as a failure, and its exit code is recorded.
+    let stopped = env.rata(&["job", "stop", "SLOW"]).assert().code(0);
+    #[cfg(unix)]
+    stopped.stdout(predicate::str::contains(
+        "SLOW  stopped           exit 143 (TERM)",
+    ));
+    #[cfg(not(unix))]
+    stopped.stdout(predicate::str::contains("SLOW  stopped           exit "));
+    env.rata(&["job", "stop", "SLOW"])
+        .assert()
+        .code(0)
+        .stdout(predicate::str::contains("SLOW  not running"));
+    env.rata(&["job", "status", "SLOW"])
+        .assert()
+        .code(2)
+        .stdout(
+            predicate::str::contains("  ERROR  job SLOW stopped by rata job stop (exit ")
+                .and(predicate::str::contains("  WARN   job SLOW ran ")),
+        );
+
+    let runs = env.run_lines();
+    assert_eq!(
+        runs[0],
+        "time,job,event,run,trigger,pid,exit_code,signal,duration_s,max_runtime_s,outcome,message"
+    );
+    let has = |needle: &str| runs.iter().any(|l| l.contains(needle));
+    assert!(has(",OK,start,OK_"), "{runs:?}");
+    assert!(has(",manual,"), "{runs:?}");
+    assert!(has(",0,,"), "{runs:?}");
+    assert!(
+        runs.iter()
+            .any(|l| l.contains(",FAIL,end,") && l.contains(",4,,") && l.ends_with(",failed,")),
+        "{runs:?}"
+    );
+    assert!(
+        runs.iter()
+            .any(|l| l.contains(",NOPE,end,") && l.contains(",127,") && l.contains("cannot run")),
+        "{runs:?}"
+    );
+    assert!(
+        runs.iter()
+            .any(|l| l.contains(",SLOW,end,") && l.contains(",1,stopped,stopped by rata job stop")),
+        "{runs:?}"
+    );
+
+    // The log of the latest run.
+    env.rata(&["job", "log", "OK"])
+        .assert()
+        .code(0)
+        .stdout(predicate::str::contains("testsvc exiting with code 0"));
+    env.rata(&["job", "log", "--path", "FAIL"])
+        .assert()
+        .code(0)
+        .stdout(predicate::str::contains("FAIL_").and(predicate::str::contains(".log")));
+
+    // Once compressed by rata archive, the log is still found and printed.
+    let path = String::from_utf8(
+        env.rata(&["job", "log", "--path", "OK"])
+            .output()
+            .unwrap()
+            .stdout,
+    )
+    .unwrap();
+    let path = PathBuf::from(path.trim());
+    let text = std::fs::read(&path).unwrap();
+    let gz = std::fs::File::create(format!("{}.gz", path.display())).unwrap();
+    let mut enc = flate2::write::GzEncoder::new(gz, flate2::Compression::default());
+    std::io::Write::write_all(&mut enc, &text).unwrap();
+    enc.finish().unwrap();
+    std::fs::remove_file(&path).unwrap();
+    env.rata(&["job", "log", "OK"])
+        .assert()
+        .code(0)
+        .stdout(predicate::str::contains("testsvc exiting with code 0"));
+
+    // ok_exit says which exit codes count as success.
+    env.write_cron(&format!(
+        "[[job]]\nname = \"ENV\"\ncommand = {}\nok_exit = [0, 4]\n",
+        env.svc("ENV", &["--exit-now", "4"])
+    ));
+    env.rata(&["job", "start", "-w", "ENV"]).assert().code(4);
+    env.rata(&["job"])
+        .assert()
+        .code(0)
+        .stdout(predicate::str::contains("\nENV  OK     idle   ok    4 "));
+    env.write_cron(&format!(
+        "[[job]]\nname = \"ENV\"\ncommand = {}\n",
+        env.svc("ENV", &["--exit-now", "0"])
+    ));
+    env.rata(&["job", "start", "-w", "ENV"]).assert().code(0);
+    let state: Value = serde_json::from_str(
+        &std::fs::read_to_string(env.root().join("work/cron/state/ENV.json")).unwrap(),
+    )
+    .unwrap();
+    assert_eq!(state["last_end"]["trigger"], "manual");
+    assert_eq!(state["last_end"]["outcome"], "ok");
+    assert_eq!(state["last_end"]["exit_code"], 0);
+
+    // Config errors.
+    env.write_cron("[[job]]\nname = \"X\"\ncommand = \"x\"\nschedule = \"61 * * * *\"\n");
+    env.rata(&["job"])
+        .assert()
+        .code(3)
+        .stderr(predicate::str::contains("schedule: minute field '61'"));
+    env.rata(&["check"]).assert().code(3);
+}
+
+/// Path to the built `rata-cron` binary.
+fn rata_cron() -> PathBuf {
+    PathBuf::from(env!("CARGO_BIN_EXE_rata-cron"))
+}
+
+#[test]
+fn cron_service_runs_schedules_and_the_monitor_reports_jobs() {
+    let env = Env::new("cron");
+    env.monitored(false);
+    let bin = env.root().join("bin");
+    let exe = bin.join(format!("rata-cron{}", std::env::consts::EXE_SUFFIX));
+    std::fs::copy(rata_cron(), &exe).unwrap();
+    let svc = std::fs::read_to_string(env.root().join("work/cfg/service.toml")).unwrap();
+    env.write_config(&format!(
+        "{svc}\n[[service]]\nname = \"RATA_CRON\"\nstart = ['{}']\nexplicit_stop = true\n",
+        exe.display()
+    ));
+    env.write_cron(&format!(
+        "[[job]]\nname = \"TICK\"\nschedule = [\"* * * * *\", \"@reboot\"]\ncommand = {}\n\n\
+         [[job]]\nname = \"BYE\"\nschedule = \"@shutdown\"\ncommand = {}\n",
+        env.svc("TICK", &["--exit-after", "4"]),
+        env.svc("BYE", &["--exit-now", "0"]),
+    ));
+    // The hidden test tick makes every second a "minute".
+    env.rata(&["start"])
+        .env("RATA_CRON_TEST_TICK", "1")
+        .assert()
+        .code(0)
+        .stdout(predicate::str::contains("RATA_CRON"));
+
+    // @reboot started TICK; the next ticks found it running and skipped.
+    env.wait_until("a skipped run", 20, |e| {
+        e.run_lines()
+            .iter()
+            .any(|l| l.contains(",TICK,skip,,* * * * *,"))
+    });
+    let runs = env.run_lines();
+    assert!(
+        runs.iter()
+            .any(|l| l.contains(",TICK,start,") && l.contains(",@reboot,")),
+        "{runs:?}"
+    );
+    // The monitor reports the skip.
+    env.wait_until("the monitor to report the skip", 30, |e| {
+        monitor_lines(e, "check")
+            .iter()
+            .any(|l| l.contains(",job.skipped,TICK,error,"))
+    });
+    env.rata(&["mon"]).assert().code(2).stdout(
+        predicate::str::contains("job TICK skipped (previous run still going)")
+            .and(predicate::str::contains("\nJOB  ")),
+    );
+    let v: Value =
+        serde_json::from_slice(&env.rata(&["mon", "--json"]).output().unwrap().stdout).unwrap();
+    let names: Vec<&str> = v["jobs"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|j| j["name"].as_str().unwrap())
+        .collect();
+    assert!(names.contains(&"TICK"), "{v}");
+    assert!(
+        v["status"]["checks"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|c| c["metric"] == "job.skipped" && c["item"] == "TICK" && c["level"] == "error"),
+        "{v}"
+    );
+    // A run that started after the skip clears it.
+    env.wait_until("a later run to start", 30, |e| {
+        e.run_lines()
+            .iter()
+            .any(|l| l.contains(",TICK,start,") && l.contains(",* * * * *,"))
+    });
+
+    // Stopping RATA_CRON runs @shutdown jobs and leaves running jobs alone.
+    let before: Vec<String> = env.run_lines();
+    let running_before = env.job_json()["jobs"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .any(|j| j["name"] == "TICK" && j["running"] == true);
+    env.rata(&["stop", "RATA_CRON"]).assert().code(0);
+    env.wait_until("the @shutdown run", 20, |e| {
+        e.run_lines()
+            .iter()
+            .any(|l| l.contains(",BYE,end,") && l.contains(",@shutdown,"))
+    });
+    if running_before {
+        let still = env.job_json()["jobs"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|j| j["name"] == "TICK" && j["running"] == true);
+        let ended_since = env
+            .run_lines()
+            .iter()
+            .skip(before.len())
+            .any(|l| l.contains(",TICK,end,"));
+        assert!(still || ended_since, "TICK was stopped with RATA_CRON");
+        assert!(
+            !env.run_lines()
+                .iter()
+                .skip(before.len())
+                .any(|l| l.contains(",TICK,end,") && l.contains(",stopped,")),
+            "TICK was stopped with RATA_CRON"
+        );
+    }
+    let cron_log = logs(&env)
+        .into_iter()
+        .find(|l| l.contains("rata-cron ") && l.contains(" started: 2 jobs"))
+        .expect("RATA_CRON's log");
+    assert!(
+        cron_log.contains("TICK started (@reboot): run TICK_"),
+        "{cron_log}"
+    );
+    assert!(cron_log.contains("rata-cron stopping"), "{cron_log}");
+    env.rata(&["stop", "--all"]).assert().code(0);
+}
+
+#[test]
+fn job_timeout_and_lost_runner() {
+    let env = Env::new("jobstop");
+    env.two_services();
+    env.write_cron(&format!(
+        "[[job]]\nname = \"TO\"\ncommand = {}\ntimeout = \"1s\"\nstop_timeout = \"2s\"\n\n\
+         [[job]]\nname = \"ORPHAN\"\ncommand = {}\nstop_timeout = \"2s\"\n",
+        env.svc("TO", &["--exit-after", "60"]),
+        env.svc("ORPHAN", &["--exit-after", "60"]),
+    ));
+    // A run past its timeout is stopped, and counts as failed.
+    let to = env.rata(&["job", "start", "-w", "TO"]).assert();
+    #[cfg(unix)]
+    let to = to.code(143);
+    to.stdout(predicate::str::contains(
+        "TO stopping (ran past its timeout of 1s)",
+    ));
+    let state: Value = serde_json::from_str(
+        &std::fs::read_to_string(env.root().join("work/cron/state/TO.json")).unwrap(),
+    )
+    .unwrap();
+    assert_eq!(state["last_end"]["outcome"], "timeout");
+    env.rata(&["job", "status", "TO"])
+        .assert()
+        .code(2)
+        .stdout(predicate::str::contains(
+            "job TO stopped by its timeout (exit ",
+        ));
+
+    // A runner killed while its job runs: the job is still running, and
+    // `rata job stop` stops it and records the run as lost. (On Windows a
+    // forced kill takes the runner's descendants, so the job goes too.)
+    #[cfg(unix)]
+    lost_runner(&env);
+}
+
+#[cfg(unix)]
+fn lost_runner(env: &Env) {
+    env.rata(&["job", "start", "ORPHAN"]).assert().code(0);
+    let state: Value = serde_json::from_str(
+        &std::fs::read_to_string(env.root().join("work/cron/state/ORPHAN.json")).unwrap(),
+    )
+    .unwrap();
+    let runner = state["run"]["runner_pid"].as_u64().unwrap() as u32;
+    let table = rata::process::scan();
+    let info = table
+        .processes()
+        .iter()
+        .find(|p| p.pid == runner)
+        .expect("the runner is running")
+        .clone();
+    rata::process::kill(&info, &table).unwrap();
+    env.wait_until("the runner to die", 10, |_| {
+        !rata::process::scan()
+            .processes()
+            .iter()
+            .any(|p| p.pid == runner)
+    });
+    env.rata(&["job", "start", "ORPHAN"])
+        .assert()
+        .code(3)
+        .stderr(predicate::str::contains("already running"));
+    env.rata(&["job", "stop", "ORPHAN"])
+        .assert()
+        .code(0)
+        .stdout(predicate::str::contains(
+            "ORPHAN  stopped           its runner ended before the job",
+        ));
+    env.rata(&["job", "status", "ORPHAN"])
+        .assert()
+        .code(2)
+        .stdout(predicate::str::contains(
+            "job ORPHAN lost (its runner ended before the job)",
+        ));
+    assert!(
+        env.run_lines()
+            .iter()
+            .any(|l| l.contains(",ORPHAN,end,") && l.contains(",lost,")),
+        "{:?}",
+        env.run_lines()
     );
 }

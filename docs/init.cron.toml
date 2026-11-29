@@ -1,0 +1,47 @@
+# rata job configuration
+#
+# $RATA/work/cfg/cron.toml lists the jobs that rata-cron (the RATA_CRON
+# service) runs on a schedule. Run `rata check` to validate it. rata-cron
+# reads it when it starts, so restart the service after a change:
+#
+#   rata restart RATA_CRON
+#
+# See and run jobs with `rata job`. Each run's output goes to
+# $RATA/work/log/cron, and its start, end, exit code, and duration to
+# $RATA/work/cron/run_YYYYMMDD.csv. A job never runs twice at once: a run
+# that comes due while the last one is still going is skipped.
+version = 1
+
+# Each [[job]] has a name and a command, and these optional fields:
+#
+#   description   A short name.
+#   schedule      One entry or a list of them. Without it, the job runs only
+#                 when started with `rata job start`. An entry is:
+#                   "m h dom mon dow"  five-field cron, in local time, such
+#                                      as "15 3 * * *" (03:15 every day) or
+#                                      "*/10 9-17 * * mon-fri"
+#                   "@hourly", "@daily", "@weekly", "@monthly", "@yearly"
+#                   "@reboot"          when RATA_CRON starts
+#                   "@shutdown"        when RATA_CRON is told to stop
+#                 Runs missed while RATA_CRON is not running are not made up.
+#   command       A string, split like a service's start, or an array. It
+#                 runs without a shell, in $RATA; ${RATA} is replaced.
+#   max_runtime   rata-monitor reports an error while a run takes longer,
+#                 and a warning after it ends. Durations are a whole number
+#                 and s, m, h, or d.
+#   timeout       Stop a run that takes longer than this.
+#   stop_timeout  How long a stop waits before killing the job (default 10s).
+#   ok_exit       Exit codes that count as success (default [0]).
+#
+# rata-monitor reports a run that failed (an exit code not in ok_exit), ran
+# past max_runtime, or was skipped because the last run was still going.
+
+# Compress old logs and monitor data, and delete the oldest, as
+# archive.toml says. @reboot also runs it whenever RATA_CRON starts, for
+# machines that are not always on at 03:15.
+[[job]]
+name        = "ARCHIVE"
+description = "Compress and prune old files"
+schedule    = ["15 3 * * *", "@reboot"]
+command     = "rata archive"
+max_runtime = "30m"

@@ -573,7 +573,7 @@ mod tests {
     #[test]
     fn init_template_is_valid() {
         let c = parse(crate::init::ARCHIVE_TEMPLATE).unwrap();
-        assert_eq!(c.rules.len(), 2);
+        assert_eq!(c.rules.len(), 4);
         for r in &c.rules {
             assert_eq!(r.compress_after, Some(days(3)));
             assert_eq!(r.then, Some(Then::Delete { after: days(90) }));

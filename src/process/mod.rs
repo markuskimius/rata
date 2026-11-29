@@ -196,7 +196,63 @@ pub fn still_running(procs: &[ProcessInfo]) -> Vec<ProcessInfo> {
 /// Start `cmd` in the background, detached from rata's terminal, with
 /// working directory `$RATA`, stdin closed, and stdout/stderr going to `log`.
 pub fn spawn_detached(cmd: &CommandLine, rata: &Rata, log: File) -> io::Result<Child> {
-    platform::spawn_detached(cmd, rata, log)
+    platform::spawn_detached(cmd, rata, log, &[])
+}
+
+/// Like [`spawn_detached`], with extra environment variables.
+pub fn spawn_detached_with_env(
+    cmd: &CommandLine,
+    rata: &Rata,
+    log: File,
+    env: &[(&str, &str)],
+) -> io::Result<Child> {
+    platform::spawn_detached(cmd, rata, log, env)
+}
+
+/// Start `program` with `args` in the background, in its own session (Unix)
+/// or process group with a hidden console (Windows), with working
+/// directory `$RATA` and stdin, stdout, and stderr closed. Used for
+/// rata's own helper processes.
+pub fn spawn_background(
+    program: &std::path::Path,
+    args: &[std::ffi::OsString],
+    rata: &Rata,
+) -> io::Result<Child> {
+    platform::spawn_background(program, args, rata)
+}
+
+/// When each of `pids` started, in seconds since the Unix epoch, for the
+/// ones that exist (and are not zombies).
+pub fn start_times(pids: &[u32]) -> std::collections::HashMap<u32, u64> {
+    if pids.is_empty() {
+        return Default::default();
+    }
+    let list: Vec<Pid> = pids.iter().map(|p| Pid::from_u32(*p)).collect();
+    let mut sys = System::new();
+    sys.refresh_processes_specifics(
+        ProcessesToUpdate::Some(&list),
+        true,
+        ProcessRefreshKind::nothing(),
+    );
+    pids.iter()
+        .filter_map(|pid| {
+            let p = sys.process(Pid::from_u32(*pid))?;
+            (p.status() != ProcessStatus::Zombie).then(|| (*pid, p.start_time()))
+        })
+        .collect()
+}
+
+/// How far apart two readings of a process's start time may be and still
+/// be the same process.
+pub const START_TIME_SLACK: u64 = 2;
+
+/// Whether process `pid` is running and started at `started` (seconds since
+/// the Unix epoch, within [`START_TIME_SLACK`]), so a reused PID is not
+/// mistaken for it.
+pub fn alive(pid: u32, started: u64) -> bool {
+    start_times(&[pid])
+        .get(&pid)
+        .is_some_and(|t| t.abs_diff(started) <= START_TIME_SLACK)
 }
 
 /// Result of asking a process to stop gracefully.
