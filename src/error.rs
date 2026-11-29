@@ -118,6 +118,25 @@ pub enum Error {
         matches: Vec<String>,
     },
 
+    /// A job named on the command line is not in `cron.toml`.
+    #[error("unknown job \"{name}\" (configured: {})", if configured.is_empty() { "none".to_string() } else { configured.join(", ") })]
+    UnknownJob {
+        /// The name that was asked for.
+        name: String,
+        /// All configured job names, in config order.
+        configured: Vec<String>,
+    },
+
+    /// A job named on the command line matches several jobs when case is
+    /// ignored, and none exactly.
+    #[error("job name \"{name}\" is ambiguous: it matches {} (type the name exactly)", matches.join(", "))]
+    AmbiguousJob {
+        /// The name that was asked for.
+        name: String,
+        /// The jobs it matches ignoring case, in config order.
+        matches: Vec<String>,
+    },
+
     /// Another rata command held the lock for longer than the wait limit.
     #[error("another rata command is running (lock: {})", .0.display())]
     LockBusy(PathBuf),

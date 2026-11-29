@@ -6,9 +6,12 @@
 //!     ├── cfg/service.toml   service configuration
 //!     ├── cfg/monitor.toml   monitor configuration (optional)
 //!     ├── cfg/archive.toml   archive rules for `rata archive` (optional)
+//!     ├── cfg/cron.toml      scheduled jobs for rata-cron (optional)
+//!     ├── cron/              job runs recorded by rata-cron, and job state
 //!     ├── log/               one log file per service start
+//!     ├── log/cron/          one log file per job run
 //!     ├── monitor/           stats recorded by rata-monitor
-//!     └── run/               lock file
+//!     └── run/               lock files
 //! ```
 
 use std::ffi::OsString;
@@ -96,6 +99,26 @@ impl Rata {
         self.work_dir().join("monitor")
     }
 
+    /// `$RATA/work/cron`
+    pub fn cron_dir(&self) -> PathBuf {
+        self.work_dir().join("cron")
+    }
+
+    /// `$RATA/work/cron/state`
+    pub fn cron_state_dir(&self) -> PathBuf {
+        self.cron_dir().join("state")
+    }
+
+    /// `$RATA/work/log/cron`
+    pub fn cron_log_dir(&self) -> PathBuf {
+        self.log_dir().join("cron")
+    }
+
+    /// `$RATA/work/run/cron`
+    pub fn cron_run_dir(&self) -> PathBuf {
+        self.run_dir().join("cron")
+    }
+
     /// `$RATA/work/cfg/service.toml`
     pub fn config_path(&self) -> PathBuf {
         self.cfg_dir().join("service.toml")
@@ -109,6 +132,11 @@ impl Rata {
     /// `$RATA/work/cfg/archive.toml`
     pub fn archive_config_path(&self) -> PathBuf {
         self.cfg_dir().join("archive.toml")
+    }
+
+    /// `$RATA/work/cfg/cron.toml`
+    pub fn cron_config_path(&self) -> PathBuf {
+        self.cfg_dir().join("cron.toml")
     }
 
     /// Create `work/log` and `work/run` if they are missing.

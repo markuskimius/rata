@@ -12,6 +12,7 @@ use crate::env::Rata;
 use crate::error::Error;
 use crate::monitor::check::{Level, Metric};
 use crate::monitor::format::{bytes, duration};
+use crate::monitor::jobs::{self, JobState};
 use crate::monitor::notify::{self, Message};
 use crate::monitor::sample::{AlertRow, CheckRow, DiskRow, NetRow, ServiceRow, SystemRow};
 use crate::monitor::{self, MonitorConfig, Sample, store};
@@ -74,6 +75,8 @@ struct View<'a> {
     total_services: usize,
     /// The check items of the newest sample.
     items: Vec<Item>,
+    /// The jobs' state files (without names).
+    jobs: Vec<JobState>,
 }
 
 fn exit_for(l: Level) -> u8 {
@@ -293,6 +296,11 @@ fn build<'a>(
         filtered: !all,
         total_services: config.services.len(),
         items,
+        jobs: if all {
+            jobs::read_all(rata)
+        } else {
+            Vec::new()
+        },
     }
 }
 
@@ -471,7 +479,44 @@ fn render(v: &View<'_>) -> String {
     if !v.services.is_empty() {
         services(&mut s, &v.services);
     }
+    if !v.jobs.is_empty() {
+        job_table(&mut s, &v.jobs);
+    }
     s
+}
+
+fn job_table(s: &mut String, states: &[JobState]) {
+    let mut t = Table::new(&[
+        ("JOB", false),
+        ("STATE", false),
+        ("LAST", false),
+        ("EXIT", true),
+        ("TOOK", true),
+        ("ENDED", false),
+    ]);
+    let now = jiff::Timestamp::now();
+    let dash = || "-".to_string();
+    for st in states {
+        let end = st.last_end.as_ref();
+        let state = match st.running() {
+            Some(r) => format!("running {}", duration(r.elapsed(now) as u64)),
+            None if st.lost().is_some() => "lost".into(),
+            None => "idle".into(),
+        };
+        t.row(vec![
+            st.job.clone(),
+            state,
+            end.and_then(|e| e.outcome)
+                .map_or_else(dash, |o| o.as_str().to_string()),
+            end.and_then(|e| e.exit_code)
+                .map_or_else(dash, |c| c.to_string()),
+            end.and_then(|e| e.duration_s)
+                .map_or_else(dash, |d| duration(d as u64)),
+            end.and_then(|e| e.ended).map_or_else(dash, clock),
+        ]);
+    }
+    let _ = writeln!(s);
+    s.push_str(&t.render());
 }
 
 fn host(s: &mut String, sys: &SystemRow) {
@@ -764,6 +809,11 @@ fn to_json(v: &View<'_>) -> Value {
         "disks": disks,
         "net": net,
         "services": services,
+        "jobs": v.jobs.iter().map(|st| json!({
+            "name": st.job,
+            "running": st.running().is_some(),
+            "state": st,
+        })).collect::<Vec<_>>(),
     })
 }
 

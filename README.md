@@ -6,9 +6,12 @@ Start, stop, and monitor long-running services.
 config file, and a Rust library for programs that work with rata installs.
 Its built-in monitor records host and per-service stats as CSV files you can
 open in a spreadsheet, checks them against thresholds you set, and runs a
-command (to send an email, for example) when something goes wrong; `rata archive` compresses, archives, or deletes
-old logs and stats. It runs on Linux, macOS, and Windows, on x86_64 and
-ARM64.
+command (to send an email, for example) when something goes wrong. Its
+built-in scheduler runs jobs on a cron schedule, logs each run, and
+records its exit code and run time, and the monitor reports runs that
+failed, ran too long, or were skipped. `rata archive` compresses, archives,
+or deletes old logs and stats. It runs on Linux, macOS, and Windows, on
+x86_64 and ARM64.
 
 ```console
 $ rata start
@@ -37,7 +40,7 @@ WORKER   running  3010      1  0.4%  310 MiB  6d 03:10
 
 Prebuilt binaries for Linux, macOS, and Windows (x86_64 and ARM64) are on
 [GitHub Releases](https://github.com/markuskimius/rata/releases). The
-installers put `rata` and `rata-monitor` in `~/.cargo/bin`:
+installers put `rata`, `rata-monitor`, and `rata-cron` in `~/.cargo/bin`:
 
 ```sh
 curl --proto '=https' --tlsv1.2 -LsSf https://github.com/markuskimius/rata/releases/latest/download/rata-installer.sh | sh
@@ -71,8 +74,9 @@ cargo install rata
    ```
 
 2. Set it up. `rata init` creates the directory layout, a `service.toml`
-   that runs the rata monitor, a commented `monitor.toml`, and an
-   `archive.toml` (see [Archiving](#archiving)):
+   that runs the rata monitor and scheduler, a commented `monitor.toml`, an
+   `archive.toml` (see [Archiving](#archiving)), and a `cron.toml` that
+   runs `rata archive` every night (see [Scheduled jobs](#scheduled-jobs)):
 
    ```sh
    rata init                        # or: rata init /opt/rata
@@ -105,6 +109,9 @@ cargo install rata
 | `rata restart [NAME]... [--all] [-t SECS]` | Stop, then start services |
 | `rata status [NAME]... [-v] [--json]` | Show whether each service is running |
 | `rata mon [NAME]... [--json] [-w] [--test-notify]` | Show the system status and the latest host and service stats from the monitor |
+| `rata job [status] [NAME]... [--json]` | Show each job's level, state, last run, and next run |
+| `rata job start [-w] NAME...`, `stop NAME...`, `restart NAME...` | Run, stop, or restart jobs by hand |
+| `rata job log [-f] [--path] NAME` | Print a job's latest log |
 | `rata archive [-n]` | Compress, move, or delete old files, as `archive.toml` says |
 | `rata check` | Validate the config and show what each service matches |
 | `rata init [DIR]` | Set up a new install in an empty directory |
@@ -121,15 +128,16 @@ shows the version.
 
 | Code | Meaning |
 |---|---|
-| 0 | Success. `mon`: every check is ok |
-| 1 | `mon`: a check is at warn |
-| 2 | `mon`: a check is at error, the data is out of date, or the monitor is not running. `status`: one or more services are not running |
-| 3 | Action failed: a service failed to start or stop; `archive` could not compress, move, or delete a file; a notifier failed (`mon --test-notify`); a config, environment, or usage error (e.g. `RATA` not set, invalid `service.toml`, an unknown option); or another `rata archive` is running |
+| 0 | Success. `mon`, `job`: every check is ok |
+| 1 | `mon`, `job`: a check is at warn |
+| 2 | `mon`: a check is at error, the data is out of date, or the monitor is not running. `status`: one or more services are not running. `job`: a job is at error |
+| 3 | Action failed: a service or job failed to start or stop (or a job was already running); `archive` could not compress, move, or delete a file; a notifier failed (`mon --test-notify`); a config, environment, or usage error (e.g. `RATA` not set, invalid `service.toml`, an unknown option); or another `rata archive` is running |
 
 For `mon` and `status`, 3 (nothing could be checked) wins over the levels;
 otherwise the worst level shown sets the code. Commands that act on
-something (`start`, `stop`, `restart`, `archive`, `init`, `check`) return
-only 0 or 3. These are the Nagios plugin codes (0 OK, 1 WARNING, 2
+something (`start`, `stop`, `restart`, `archive`, `init`, `check`, and
+`job start`, `stop`, and `restart`) return only 0 or 3. `rata job start
+-w` returns the job's own exit code. These are the Nagios plugin codes (0 OK, 1 WARNING, 2
 CRITICAL, 3 UNKNOWN), so `rata mon -q` works as a Nagios or Icinga check.
 Any other code means rata crashed (101) or was stopped by a signal (128 +
 the signal number; 130 for Ctrl-C). rata 0.4 and earlier used different
@@ -391,6 +399,7 @@ are dropped. A check whose data is not recorded here (host metrics with
 | `service.running` | services | `error = false` (or `warn = false`) | not running |
 | `service.restarts` | services | restarts (a new PID, or uptime going down) within `window` (default `"1h"`) | higher |
 | `service.cpu_pct`, `service.rss` | services | % of one core, or bytes, while running | higher |
+| `job.failed`, `job.runtime`, `job.skipped` | jobs | see [Scheduled jobs](#scheduled-jobs) | |
 
 **The built-in check.** Every service is checked for running, with no
 configuration: a stopped service is an `error`. Services that set
@@ -526,7 +535,10 @@ running monitor never blocks an upgrade, when a service's `start` program
 is a bare name (no directory) of a program installed next to `rata.exe`,
 such as `rata-monitor`, `rata start` copies it to `$RATA\work\run\bin` and
 runs the copy. After an upgrade, `rata restart RATA_MONITOR` runs the new
-version. Linux and macOS need nothing like this.
+version. Job runners run from a copy with the version in its name
+(`rata-cron-0.6.0.exe`), so a long job never blocks upgrading rata-cron;
+but a job that runs `rata` itself (such as `rata archive`) keeps `rata.exe`
+in use while it runs. Linux and macOS need nothing like this.
 
 ### Upgrading to rata 0.5
 
@@ -543,18 +555,150 @@ existing install, add the `RATA_MONITOR` service shown above at the top of
 optional; copy [`docs/monitor.example.toml`](docs/monitor.example.toml) to
 change the defaults.
 
+## Scheduled jobs
+
+The `RATA_CRON` service (the `rata-cron` program, set up by `rata init`)
+runs the jobs in `$RATA/work/cfg/cron.toml` on their schedules. Each run's
+output goes to its own log file, and its start, end, exit code, and run
+time are recorded. rata-monitor reports a run that failed, ran past its
+`max_runtime`, or was skipped because the previous run was still going.
+
+```toml
+version = 1
+
+[[job]]
+name         = "ARCHIVE"                    # required; letters, digits, and _; ALL CAPS by convention
+description  = "Compress and prune old files"
+schedule     = ["15 3 * * *", "@reboot"]    # optional; one entry or a list
+command      = "rata archive"               # required; a string or an array, as a service's start
+max_runtime  = "30m"                        # optional; longer is reported
+timeout      = "2h"                         # optional; stop a run that takes longer
+stop_timeout = "10s"                        # optional; how long a stop waits before killing (default 10s)
+ok_exit      = [0]                          # optional; exit codes that count as success (default [0])
+```
+
+`rata init` writes this ARCHIVE job (without `timeout`, `stop_timeout`, and
+`ok_exit`). Durations are a whole number and `s`, `m`, `h`, or `d`.
+
+```console
+$ rata job
+JOB      LEVEL  STATE            LAST    EXIT  TOOK     ENDED     NEXT              SCHEDULE
+ARCHIVE  OK     idle             ok      0     1m 42s   03:16:42  2026-11-29 03:15  15 3 * * *, @reboot
+REPORT   ERROR  idle             failed  1     14m 21s  08:14:21  20:00:00          0 8,20 * * *
+SYNC     ERROR  running 21m 12s  ok      0     3m 05s   08:33:05  09:00:00          */15 * * * *
+
+  ERROR  job REPORT failed (exit 1)
+  ERROR  job SYNC running 21m 12s (max 15m)
+```
+
+**Schedules.** Each `schedule` entry is one of:
+
+| Entry | Runs |
+|---|---|
+| `m h dom mon dow` | Five-field cron, in local time: `15 3 * * *` is 03:15 every day, `*/10 9-17 * * mon-fri` every 10 minutes during working hours |
+| `@hourly`, `@daily` (`@midnight`), `@weekly`, `@monthly`, `@yearly` (`@annually`) | `0 * * * *`, `0 0 * * *`, `0 0 * * 0`, `0 0 1 * *`, `0 0 1 1 *` |
+| `@reboot` | When RATA_CRON starts (including `rata restart RATA_CRON`), not only when the machine boots |
+| `@shutdown` | When RATA_CRON is told to stop. Reliable for `rata stop RATA_CRON`; not when the operating system shuts down, which may not leave time |
+
+A job runs when any of its entries matches. A job without `schedule` runs
+only when you start it with `rata job start`. Cron fields take `*`,
+numbers, ranges (`1-5`), lists (`1,15`), and steps (`*/15`, `0-30/10`);
+months and weekdays also take names (`jan`, `mon`); `0` and `7` are both
+Sunday. As in other crons, when both day-of-month and day-of-week are
+restricted, a day matches when either one does. A schedule that can never
+match, like `0 0 30 2 *`, is a config error.
+
+**Time.** RATA_CRON wakes at the start of every local minute. Minutes that
+pass while it is not running (or the machine sleeps) are not made up. When
+clocks go back, a minute that already ran does not run again; when they go
+forward, entries in the skipped hour run right after the change.
+
+**Runs.** RATA_CRON never runs a job itself. Each run has its own runner
+process (`rata-cron`, started in a hidden mode) that takes the job's lock,
+logs the output, waits, and records the end. So stopping or restarting
+RATA_CRON never stops a job that is running, and `rata stop` without names
+leaves RATA_CRON alone (`explicit_stop`). RATA_CRON reads `cron.toml` when
+it starts: after a change, run `rata restart RATA_CRON`.
+
+- **One run at a time.** A run that comes due while the job is still
+  running is skipped, and a `skip` row is recorded. A skipped `@reboot` or
+  `@shutdown` run is recorded but not reported.
+- **Output** goes to `$RATA/work/log/cron/<JOB>_YYYYMMDD_HHMMSS.n.log`,
+  with a first and last line from rata-cron. The command runs without a
+  shell, in `$RATA`, with `RATA`, `RATA_JOB`, `RATA_JOB_RUN` (the run id,
+  which is the log's name), and `RATA_JOB_TRIGGER` (the entry that fired,
+  or `manual`) set. To use a shell, write `["sh", "-c", "..."]`.
+- **The exit code** is always recorded: the job's own, 128 + n for a
+  signal on Unix (`143` for SIGTERM), or 127 if it could not start. If the
+  runner itself is killed before the job ends (a power cut), the run is
+  recorded as `lost`, with no exit code.
+- **Stopping.** `timeout`, and `rata job stop`, stop a run the way `rata
+  stop` stops a service, and wait `stop_timeout` before killing it.
+
+**Running jobs by hand.** `rata job start NAME` runs a job now, whether or
+not RATA_CRON is running, with the same lock, log, and monitoring. `-w`
+shows its output until it ends and exits with its exit code. `rata job
+stop` and `rata job restart` stop and restart runs that are going; a
+stopped run counts as failed. `rata job log NAME` prints the latest run's
+log (`-f` follows a run that is going; `--path` prints only the path).
+
+**Monitoring.** rata-monitor gives every job that has run three built-in
+checks, which `rata mon` and `rata job` show:
+
+| Metric | Level | Clears |
+|---|---|---|
+| `job.failed` | `error` when the last run did not end `ok`: an exit code not in `ok_exit`, or stopped, timed out, or lost | on the next `ok` run |
+| `job.runtime` | `error` while a run is past `max_runtime`; `warn` after a run that went past it, so you can still see it later | when the job next starts |
+| `job.skipped` | `error` when a timed run was skipped because the previous one was still going | when the job next starts |
+
+Notifications work as for any check, for example `ERROR web1: job
+REPORT failed (exit 1)`. A `[[check]]` for a job metric replaces the
+built-in one for the jobs its `match` names; it can set `exclude` (to stop
+watching a job), `name`, and `notify_grace`, and for `job.failed` and
+`job.skipped`, `warn = true` to report a warning instead of an error.
+`job.runtime` takes no thresholds: its limit is `max_runtime`.
+
+```toml
+[[check]]
+metric = "job.failed"
+match  = "FLAKY_IMPORT"
+warn   = true
+```
+
+**The run CSV.** `$RATA/work/cron/run_YYYYMMDD.csv` has one row per start,
+end, or skip, in the same format as the monitor's files:
+
+```csv
+time,job,event,run,trigger,pid,exit_code,signal,duration_s,max_runtime_s,outcome,message
+2026-11-28 03:15:00.004120558 -0500 ,ARCHIVE,start,ARCHIVE_20261128_031500.0,15 3 * * *,48211,,,,1800,,
+2026-11-28 03:16:42.500651311 -0500 ,ARCHIVE,end,ARCHIVE_20261128_031500.0,15 3 * * *,48211,0,,102.497,1800,ok,
+2026-11-28 09:00:00.001877421 -0500 ,SYNC,skip,,*/15 * * * *,,,,,,,previous run SYNC_20261128_084500.0 still running (pid 49120)
+2026-11-28 09:05:12.330918004 -0500 ,SYNC,end,SYNC_20261128_084500.0,*/15 * * * *,49120,143,TERM,1212.329,900,stopped,stopped by rata job stop
+```
+
+`run` ties a run's rows together; a run that crosses midnight has its
+`start` and `end` rows in different files. `outcome` is `ok`, `failed`,
+`stopped`, `timeout`, or `lost`. `max_runtime_s` is the limit in force
+when the run started. Each job's latest run is also kept in
+`$RATA/work/cron/state/<JOB>.json`, which the monitor and `rata job` read.
+
+To add jobs to an install set up before rata 0.6, see the
+[CHANGELOG](CHANGELOG.md).
+
 ## Archiving
 
 `rata archive` applies the rules in `$RATA/work/cfg/archive.toml` to old
-files. It never asks questions, so it can run from cron (or the Windows Task
-Scheduler), for example once a day:
+files. It never asks questions. `rata init` sets up an ARCHIVE job that runs
+it every night (see [Scheduled jobs](#scheduled-jobs)); without RATA_CRON,
+run it from the system's cron (or the Windows Task Scheduler):
 
 ```sh
 0 3 * * *  RATA=/opt/rata /usr/local/bin/rata archive -q
 ```
 
-`rata init` writes this `archive.toml`, which compresses service logs and
-monitor files after 3 days and deletes them after 90:
+`rata init` writes this `archive.toml`, which compresses service and job
+logs, monitor files, and job-run files after 3 days and deletes them after
+90:
 
 ```toml
 version = 1
@@ -567,6 +711,18 @@ delete_after   = "90d"
 
 [[rule]]
 path           = "work/monitor"
+match          = ["*.csv"]
+compress_after = "3d"
+delete_after   = "90d"
+
+[[rule]]
+path           = "work/log/cron"
+match          = ["*.log"]
+compress_after = "3d"
+delete_after   = "90d"
+
+[[rule]]
+path           = "work/cron"
 match          = ["*.csv"]
 compress_after = "3d"
 delete_after   = "90d"
@@ -643,7 +799,8 @@ Patterns match the whole file name. Case matters.
 | `\*` | a literal `*` (or any other character after `\`) |
 
 Each file is handled by the first rule that matches it. The current log of a
-running service and today's monitor files are never touched, however old.
+running service or job, and today's monitor and job-run files, are never
+touched, however old.
 
 `rata archive --dry-run` (`-n`) shows what would happen without changing
 anything, and `rata check` validates `archive.toml`. Without `archive.toml`,
@@ -670,19 +827,22 @@ $RATA/
     ├── cfg/service.toml   service configuration
     ├── cfg/monitor.toml   monitor configuration (optional)
     ├── cfg/archive.toml   rules for rata archive (optional)
+    ├── cfg/cron.toml      jobs for rata-cron (optional)
+    ├── cron/              job runs (run_YYYYMMDD.csv) and state/ (each job's latest run)
     ├── log/               one log file per start
+    ├── log/cron/          one log file per job run
     ├── monitor/           stats recorded by rata-monitor
-    └── run/               lock files; on Windows, bin/ with program copies
+    └── run/               lock files; cron/ for jobs; on Windows, bin/ with program copies
 ```
 
 `rata init` creates all of it. rata creates `log/` and `run/` if they are
-missing, and the monitor creates `monitor/`.
+missing, the monitor creates `monitor/`, and rata-cron creates the rest.
 
 ## Using rata as a library
 
 ```toml
 [dependencies]
-rata = { version = "0.4", default-features = false, features = ["service"] }
+rata = { version = "0.6", default-features = false, features = ["service"] }
 ```
 
 | Feature | Provides |
@@ -691,7 +851,8 @@ rata = { version = "0.4", default-features = false, features = ["service"] }
 | `service` | `process`, `service`, `lock`: finding, starting, and stopping processes |
 | `monitor` | `monitor` and the `rata-monitor` binary: sampling, the CSV files, `monitor.toml` (implies `service`) |
 | `archive` | `archive`: `archive.toml` and compressing, moving, and deleting old files (implies `monitor`) |
-| `cli` *(default)* | The `rata` command-line interface (implies `service`, `monitor`, and `archive`) |
+| `cron` | `cron` and the `rata-cron` binary: `cron.toml`, schedules, runners, and the run CSV (implies `monitor`) |
+| `cli` *(default)* | The `rata` command-line interface (implies `service`, `monitor`, `archive`, and `cron`) |
 
 ```rust,no_run
 use rata::{Config, Rata};

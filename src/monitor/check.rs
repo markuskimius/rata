@@ -21,6 +21,7 @@ use toml::Spanned;
 
 use super::config::{glob_match, parse_duration};
 use super::format;
+use super::jobs::{Fact, JobItem};
 use super::sample::Sample;
 use crate::config::Service;
 use crate::error::{Error, Result};
@@ -88,6 +89,8 @@ pub enum Scope {
     Net,
     /// Configured services.
     Service,
+    /// Jobs that have run (have a state file).
+    Job,
 }
 
 /// What a metric's values measure.
@@ -107,6 +110,11 @@ pub enum Unit {
     Count,
     /// Running or not: 1 or 0.
     Bool,
+    /// A job's problem is there or not: 1 or 0 (or, for `job.failed`, the
+    /// exit code).
+    Flag,
+    /// Seconds.
+    Seconds,
 }
 
 macro_rules! metrics {
@@ -164,6 +172,9 @@ metrics! {
     ServiceRestarts = "service.restarts", Service, Count, true;
     ServiceCpuPct = "service.cpu_pct", Service, Percent, true;
     ServiceRss = "service.rss", Service, Bytes, true;
+    JobFailed = "job.failed", Job, Flag, true;
+    JobRuntime = "job.runtime", Job, Seconds, true;
+    JobSkipped = "job.skipped", Job, Flag, true;
 }
 
 impl Metric {
@@ -187,6 +198,8 @@ impl Metric {
             Unit::Ratio => format::number(v, 2),
             Unit::Count => format::number(v, 0),
             Unit::Bool => (if v >= 1.0 { "true" } else { "false" }).into(),
+            Unit::Flag => format::number(v, 0),
+            Unit::Seconds => format::duration(v.max(0.0) as u64),
         }
     }
 }
@@ -247,9 +260,16 @@ pub struct Check {
     pub notify_grace: Option<Duration>,
     /// For `service.restarts`: how far back restarts are counted.
     pub window: Duration,
-    /// The built-in `service.running` check, not one from `monitor.toml`.
+    /// A built-in check (`service.running`, and the three job checks), not
+    /// one from `monitor.toml`.
     pub builtin: bool,
 }
+
+/// The threshold of `warn = true` and `error = true` on a job check.
+const FLAG_THRESHOLD: Threshold = Threshold {
+    above: true,
+    value: 0.5,
+};
 
 /// The default `window` of `service.restarts`.
 pub const DEFAULT_WINDOW: Duration = Duration::from_secs(3600);
@@ -273,6 +293,39 @@ impl Check {
             notify_grace: None,
             window: DEFAULT_WINDOW,
             builtin: true,
+        }
+    }
+
+    /// The built-in job checks: `job.failed`, `job.runtime`, and
+    /// `job.skipped`, at `error`.
+    pub fn builtin_jobs() -> Vec<Check> {
+        [Metric::JobFailed, Metric::JobRuntime, Metric::JobSkipped]
+            .into_iter()
+            .map(|metric| Check {
+                name: None,
+                metric,
+                matches: Vec::new(),
+                exclude: Vec::new(),
+                warn: None,
+                error: (metric != Metric::JobRuntime).then_some(FLAG_THRESHOLD),
+                warn_clear: None,
+                error_clear: None,
+                hold: Duration::ZERO,
+                notify_grace: None,
+                window: DEFAULT_WINDOW,
+                builtin: true,
+            })
+            .collect()
+    }
+
+    /// A job's level from what the job reports: for `job.failed` and
+    /// `job.skipped`, a check that sets `warn = true` reports `warn`
+    /// instead of `error`.
+    pub fn job_level(&self, level: Level) -> Level {
+        if level == Level::Error && self.error.is_none() && self.warn.is_some() {
+            Level::Warn
+        } else {
+            level
         }
     }
 
@@ -405,8 +458,23 @@ impl RawCheck {
                 }))
             };
         let warn = threshold(&self.warn, "warn")?;
-        let error = threshold(&self.error, "error")?;
-        if warn.is_none() && error.is_none() {
+        let mut error = threshold(&self.error, "error")?;
+        if metric.unit() == Unit::Flag {
+            if warn.is_some() && error.is_some() {
+                return Err(invalid(
+                    self.error.as_ref().map_or(at, |v| v.span().start),
+                    format!(
+                        "{}: set warn = true or error = true, not both",
+                        metric.name()
+                    ),
+                ));
+            }
+            if warn.is_none() {
+                error = Some(FLAG_THRESHOLD);
+            }
+        } else if metric.unit() == Unit::Seconds {
+            // job.runtime: no thresholds (parse_value rejects them).
+        } else if warn.is_none() && error.is_none() {
             return Err(invalid(
                 at,
                 format!("check '{}' needs warn, error, or both", metric.name()),
@@ -445,7 +513,7 @@ impl RawCheck {
             let Some(t) = of else {
                 return Err(invalid(pos, format!("{field}: needs {of_name}")));
             };
-            if metric.unit() == Unit::Bool {
+            if matches!(metric.unit(), Unit::Bool | Unit::Flag | Unit::Seconds) {
                 return Err(invalid(
                     pos,
                     format!("{field}: not used by {}", metric.name()),
@@ -542,6 +610,18 @@ fn parse_value(
             _ => Err(format!("{} takes only false", metric.name())),
         };
     }
+    if metric.unit() == Unit::Flag {
+        return match v {
+            toml::Value::Boolean(true) if is_threshold => Ok((Some(true), 0.5)),
+            _ => Err(format!("{} takes only true", metric.name())),
+        };
+    }
+    if metric.unit() == Unit::Seconds {
+        return Err(format!(
+            "{} takes no thresholds: a run is an error while it is past the job's max_runtime in cron.toml, and a warning after",
+            metric.name()
+        ));
+    }
     let s = match v {
         toml::Value::Integer(i) => return Ok((None, *i as f64)),
         toml::Value::Float(f) if f.is_finite() => return Ok((None, *f)),
@@ -592,7 +672,7 @@ fn unit_scale(unit: Unit, s: &str) -> Option<f64> {
         Unit::BytesPerSec => size(s.strip_suffix("/s").unwrap_or(s).trim_end()),
         Unit::PerSec => matches!(s, "" | "/s").then_some(1.0),
         Unit::Ratio | Unit::Count => s.is_empty().then_some(1.0),
-        Unit::Bool => None,
+        Unit::Bool | Unit::Flag | Unit::Seconds => None,
     }
 }
 
@@ -602,7 +682,7 @@ fn units_hint(unit: Unit) -> &'static str {
         Unit::Bytes => "B, KB, MB, GB, or TB",
         Unit::BytesPerSec => "B/s, KB/s, MB/s, GB/s, or TB/s",
         Unit::PerSec => "/s or none",
-        Unit::Ratio | Unit::Count | Unit::Bool => "no unit",
+        Unit::Ratio | Unit::Count | Unit::Bool | Unit::Flag | Unit::Seconds => "no unit",
     }
 }
 
@@ -681,6 +761,8 @@ enum Value {
         pid: Option<u32>,
         uptime: Option<u64>,
     },
+    /// A job's level and description, worked out from its state file.
+    Job(Fact),
 }
 
 /// Gives items levels, sample by sample.
@@ -704,6 +786,7 @@ impl Evaluator {
     ) -> Self {
         let mut checks = checks.to_vec();
         checks.push(Check::builtin_running());
+        checks.extend(Check::builtin_jobs());
         Evaluator {
             checks,
             started,
@@ -713,26 +796,28 @@ impl Evaluator {
         }
     }
 
-    /// The checks, the built-in one last.
+    /// The checks, the built-in ones last.
     pub fn checks(&self) -> &[Check] {
         &self.checks
     }
 
     /// Evaluate one sample. `services` is the service config the sample was
     /// taken with; `monitor` is the name of the monitor's own service, which
-    /// the built-in check leaves out.
+    /// the built-in check leaves out; `jobs` are the jobs as their state
+    /// files say at the sample time.
     pub fn evaluate(
         &mut self,
         sample: &Sample,
         services: &[Service],
         monitor: Option<&str>,
+        jobs: &[JobItem],
     ) -> Evaluation {
         let now = sample.time.timestamp;
         let secs = self.interval.as_secs_f64().max(1.0);
         let in_grace = elapsed(self.started, now) < self.startup_grace.as_secs_f64();
         let mut out = Evaluation::default();
         for ci in 0..self.checks.len() {
-            let items = items_of(&self.checks, ci, sample, services, monitor, secs);
+            let items = items_of(&self.checks, ci, sample, services, monitor, jobs, secs);
             let check = &self.checks[ci];
             for (item, value) in items {
                 let st = self.items.entry((ci, item.clone())).or_default();
@@ -746,6 +831,22 @@ impl Evaluator {
                         Some(l) => (l, Some(v)),
                         None => continue,
                     },
+                    Value::Job(fact) => {
+                        let raw = check.job_level(fact.level);
+                        let Some(level) = next_raw_level(check, st, raw, now, in_grace) else {
+                            continue;
+                        };
+                        let from = st.level.replace(level);
+                        let status = job_status(ci, check, &item, level, &fact);
+                        if from != Some(level) {
+                            out.changes.push(Change {
+                                from,
+                                status: status.clone(),
+                            });
+                        }
+                        out.statuses.push(status);
+                        continue;
+                    }
                     Value::Run {
                         running,
                         pid,
@@ -792,6 +893,17 @@ fn next_level(
     in_grace: bool,
 ) -> Option<Level> {
     let raw = check.level_for(v, st.level);
+    next_raw_level(check, st, raw, now, in_grace)
+}
+
+/// Like [`next_level`], for a level already worked out (`raw`).
+fn next_raw_level(
+    check: &Check,
+    st: &mut ItemState,
+    raw: Level,
+    now: Timestamp,
+    in_grace: bool,
+) -> Option<Level> {
     if raw <= st.level.unwrap_or(Level::Ok) {
         st.rising_since = None;
         return Some(raw);
@@ -846,6 +958,7 @@ fn items_of(
     sample: &Sample,
     services: &[Service],
     monitor: Option<&str>,
+    jobs: &[JobItem],
     secs: f64,
 ) -> Vec<(String, Value)> {
     let check = &checks[ci];
@@ -891,6 +1004,36 @@ fn items_of(
                 .map(|s| {
                     let row = sample.services.iter().find(|r| r.service == s.name);
                     (s.name.clone(), service_value(m, row))
+                })
+                .collect()
+        }
+        Scope::Job => {
+            // A [[check]] for the metric takes the built-in one's place for
+            // every job its `match` names, including the ones it then
+            // excludes: that is how a job is left out.
+            let covered = |name: &str| {
+                checks.iter().any(|c| {
+                    !c.builtin
+                        && c.metric == m
+                        && (c.matches.is_empty() || c.matches.iter().any(|p| glob_match(p, name)))
+                })
+            };
+            jobs.iter()
+                .filter(|j| {
+                    if check.builtin {
+                        !covered(&j.name)
+                    } else {
+                        check.applies_to(&j.name)
+                    }
+                })
+                .map(|j| {
+                    let fact = match m {
+                        Metric::JobFailed => &j.failed,
+                        Metric::JobRuntime => &j.runtime,
+                        _ => &j.skipped,
+                    };
+                    let value = fact.clone().map_or(Value::None, Value::Job);
+                    (j.name.clone(), value)
                 })
                 .collect()
         }
@@ -993,6 +1136,24 @@ fn make_status(
     }
 }
 
+fn job_status(ci: usize, check: &Check, item: &str, level: Level, fact: &Fact) -> ItemStatus {
+    let short = match &check.name {
+        Some(n) => format!("{n}: {}", fact.text),
+        None => fact.text.clone(),
+    };
+    ItemStatus {
+        check: ci,
+        label: check.label().to_string(),
+        metric: check.metric,
+        item: item.to_string(),
+        level,
+        value: fact.value,
+        threshold: fact.threshold.map(|value| Threshold { above: true, value }),
+        message: short.clone(),
+        short,
+    }
+}
+
 /// The short and full descriptions of an item.
 pub fn describe(
     check: &Check,
@@ -1044,6 +1205,9 @@ fn phrase(m: Metric, item: &str, v: f64, window: Duration) -> String {
         ),
         Metric::ServiceCpuPct => format!("{item} CPU {f}"),
         Metric::ServiceRss => format!("{item} memory {f}"),
+        Metric::JobFailed => format!("job {item} exit {f}"),
+        Metric::JobRuntime => format!("job {item} ran {f}"),
+        Metric::JobSkipped => format!("job {item} skipped"),
     }
 }
 
@@ -1101,7 +1265,7 @@ mod tests {
     }
 
     fn run(ev: &mut Evaluator, s: &Sample) -> (Vec<(String, Level)>, Vec<String>) {
-        let e = ev.evaluate(s, &[], None);
+        let e = ev.evaluate(s, &[], None, &[]);
         (
             e.statuses
                 .iter()
@@ -1248,7 +1412,7 @@ mod tests {
             "[[check]]\nmetric = \"disk.used_pct\"\nmatch = [\"/data\", \"/backup\", \"/media/*\"]\nwarn = 80\n",
         );
         let mut ev = Evaluator::new(&c, t(0).timestamp, Duration::ZERO, Duration::from_secs(30));
-        let e = ev.evaluate(&disk_sample(t(30), 10), &[], None);
+        let e = ev.evaluate(&disk_sample(t(30), 10), &[], None, &[]);
         let got: Vec<_> = e
             .statuses
             .iter()
@@ -1318,7 +1482,7 @@ mod tests {
                 ("BATCH", None),
             ],
         );
-        let e = ev.evaluate(&s, &services, Some("MON"));
+        let e = ev.evaluate(&s, &services, Some("MON"), &[]);
         let got: Vec<_> = e
             .statuses
             .iter()
@@ -1347,7 +1511,7 @@ mod tests {
         let c = checks("[[check]]\nmetric = \"service.restarts\"\nwarn = 0\nwindow = \"1m\"\n");
         let mut ev = Evaluator::new(&c, t(0).timestamp, Duration::ZERO, Duration::from_secs(30));
         let level = |ev: &mut Evaluator, time, pid| {
-            let e = ev.evaluate(&svc_sample(t(time), &[("WEB", pid)]), &services, None);
+            let e = ev.evaluate(&svc_sample(t(time), &[("WEB", pid)]), &services, None, &[]);
             let s = e
                 .statuses
                 .iter()
@@ -1400,7 +1564,7 @@ mod tests {
         };
         s.net = vec![net("en0", Some(61440), Some(30)), net("lo9", None, None)];
         let mut ev = Evaluator::new(&c, t(0).timestamp, Duration::ZERO, Duration::from_secs(30));
-        let e = ev.evaluate(&s, &[], None);
+        let e = ev.evaluate(&s, &[], None, &[]);
         let got: Vec<(&str, Level, &str)> = e
             .statuses
             .iter()
@@ -1439,7 +1603,7 @@ mod tests {
         assert_eq!(got, want);
         // With host stats off, host, disk, and net checks have no items.
         s.system = None;
-        assert!(ev.evaluate(&s, &[], None).statuses.is_empty());
+        assert!(ev.evaluate(&s, &[], None, &[]).statuses.is_empty());
     }
 
     #[test]
@@ -1454,7 +1618,7 @@ mod tests {
         let mut s = svc_sample(t(30), &[("WEB", Some(1)), ("DB", None)]);
         s.services[0].cpu_pct = Some(150.0);
         s.services[0].rss = Some(2 * 1024 * 1024);
-        let e = ev.evaluate(&s, &services, None);
+        let e = ev.evaluate(&s, &services, None, &[]);
         let got: Vec<(&str, &str, Level, &str)> = e
             .statuses
             .iter()
@@ -1530,5 +1694,95 @@ mod tests {
             err("[[check]]\nmetric = \"cpu.pct\"\nwarn = 90\nerror = 80\n")
                 .starts_with("monitor.toml:4:9: ")
         );
+    }
+
+    fn job(name: &str, failed: Option<Level>, runtime: Level, skipped: Level) -> JobItem {
+        let fact = |level: Level, text: &str| Fact {
+            level,
+            value: Some(1.0),
+            threshold: None,
+            text: format!("job {name} {text}"),
+        };
+        JobItem {
+            name: name.into(),
+            failed: failed.map(|l| fact(l, "failed (exit 1)")),
+            runtime: Some(fact(runtime, "ran 21m 00s (max 15m)")),
+            skipped: Some(fact(skipped, "not skipped")),
+        }
+    }
+
+    #[test]
+    fn builtin_job_checks() {
+        let mut ev = Evaluator::new(&[], t(0).timestamp, Duration::ZERO, Duration::from_secs(30));
+        let s = disk_sample(t(30), 10);
+        let jobs = [
+            job("ARCHIVE", Some(Level::Error), Level::Warn, Level::Ok),
+            job("NEW", None, Level::Ok, Level::Ok),
+        ];
+        let e = ev.evaluate(&s, &[], None, &jobs);
+        let got: Vec<(String, &str, Level)> = e
+            .statuses
+            .iter()
+            .filter(|s| s.metric.scope() == Scope::Job)
+            .map(|s| (s.item.clone(), s.metric.name(), s.level))
+            .collect();
+        assert_eq!(
+            got,
+            [
+                ("ARCHIVE".into(), "job.failed", Level::Error),
+                ("ARCHIVE".into(), "job.runtime", Level::Warn),
+                ("NEW".into(), "job.runtime", Level::Ok),
+                ("ARCHIVE".into(), "job.skipped", Level::Ok),
+                ("NEW".into(), "job.skipped", Level::Ok),
+            ]
+        );
+        let failed = e
+            .statuses
+            .iter()
+            .find(|s| s.metric == Metric::JobFailed)
+            .unwrap();
+        assert_eq!(failed.message, "job ARCHIVE failed (exit 1)");
+        assert_eq!(e.worst(), Level::Error);
+    }
+
+    #[test]
+    fn job_checks_from_config() {
+        let c = checks(
+            "[[check]]\nmetric = \"job.failed\"\nmatch = \"FLAKY\"\nwarn = true\n\
+             [[check]]\nmetric = \"job.skipped\"\nexclude = \"*\"\n",
+        );
+        assert_eq!(c[0].warn.unwrap().value, 0.5);
+        assert!(c[0].error.is_none());
+        assert_eq!(c[1].error.unwrap().value, 0.5);
+        let mut ev = Evaluator::new(&c, t(0).timestamp, Duration::ZERO, Duration::from_secs(30));
+        let jobs = [
+            job("FLAKY", Some(Level::Error), Level::Ok, Level::Error),
+            job("OTHER", Some(Level::Error), Level::Ok, Level::Error),
+        ];
+        let e = ev.evaluate(&disk_sample(t(30), 10), &[], None, &jobs);
+        let level = |item: &str, m: Metric| {
+            e.statuses
+                .iter()
+                .find(|s| s.item == item && s.metric == m)
+                .map(|s| s.level)
+        };
+        // A warn-only check caps FLAKY at warn; OTHER keeps the built-in.
+        assert_eq!(level("FLAKY", Metric::JobFailed), Some(Level::Warn));
+        assert_eq!(level("OTHER", Metric::JobFailed), Some(Level::Error));
+        // exclude = "*" takes every job out of job.skipped.
+        assert_eq!(level("FLAKY", Metric::JobSkipped), None);
+        assert_eq!(level("OTHER", Metric::JobSkipped), None);
+
+        assert!(
+            err("[[check]]\nmetric = \"job.runtime\"\nerror = 60\n")
+                .contains("takes no thresholds")
+        );
+        assert!(
+            err("[[check]]\nmetric = \"job.failed\"\nwarn = true\nerror = true\n")
+                .contains("not both")
+        );
+        assert!(err("[[check]]\nmetric = \"job.failed\"\nerror = 1\n").contains("takes only true"));
+        // A job.runtime check with no thresholds is fine (it sets match, name, ...).
+        checks("[[check]]\nmetric = \"job.runtime\"\nmatch = \"A\"\nnotify_grace = \"5m\"\n");
     }
 }

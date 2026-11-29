@@ -342,7 +342,7 @@ impl<'a> Printer<'a> {
         let (c, n) = (m.checks.len(), m.notifiers.len());
         out!(
             self,
-            "  {c} check{} plus the built-in service.running, {n} notifier{}, heartbeat {}",
+            "  {c} check{} plus the built-in service.running and job checks, {n} notifier{}, heartbeat {}",
             plural(c),
             plural(n),
             m.heartbeat.as_ref().map_or("off".to_string(), |h| format!(
@@ -386,6 +386,46 @@ impl<'a> Printer<'a> {
                 r.describe_patterns(),
                 r.describe()
             );
+        }
+    }
+
+    pub(super) fn check_cron(&self, c: &crate::cron::CronConfig) {
+        out!(self, "");
+        if !c.exists {
+            out!(self, "cron {} not found; no jobs", self.path(&c.path));
+            return;
+        }
+        let n = c.jobs.len();
+        out!(
+            self,
+            "cron {} OK ({n} job{})",
+            self.path(&c.path),
+            if n == 1 { "" } else { "s" }
+        );
+        let now = jiff::ZonedDateTime::now();
+        let w = c.jobs.iter().map(|j| j.name.len()).max().unwrap_or(0);
+        for j in &c.jobs {
+            let next = j
+                .next_run(&now)
+                .map(|z| {
+                    format!(
+                        "  next {}",
+                        crate::datetime::RataTime::from_timestamp(z.timestamp())
+                            .datetime()
+                            .strftime("%Y-%m-%d %H:%M")
+                    )
+                })
+                .unwrap_or_default();
+            out!(self, "  {:<w$}  {}{next}", j.name, j.schedule_text());
+            out!(
+                self,
+                "  {:<w$}  command  {}",
+                "",
+                j.command_line(self.rata).joined()
+            );
+        }
+        for w in c.warnings() {
+            out!(self, "  warning: {w}");
         }
     }
 

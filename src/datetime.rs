@@ -98,6 +98,13 @@ impl serde::Serialize for RataTime {
     }
 }
 
+impl<'de> serde::Deserialize<'de> for RataTime {
+    fn deserialize<D: serde::Deserializer<'de>>(d: D) -> Result<Self, D::Error> {
+        let s = <std::borrow::Cow<'de, str>>::deserialize(d)?;
+        s.parse().map_err(serde::de::Error::custom)
+    }
+}
+
 /// A string is not in the rata datetime format.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 #[error(

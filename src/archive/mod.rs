@@ -99,10 +99,17 @@ impl ArchiveReport {
 }
 
 /// Files that may still be written, which archiving never touches: the
-/// current log of each running service, and today's monitor files.
+/// current log of each running service and job, and today's monitor and
+/// job-run files.
 pub fn protected_files(rata: &Rata, config: &Config) -> Vec<PathBuf> {
     let mut v = crate::service::current_logs(rata, config);
     v.extend(crate::monitor::store::live_files(&rata.monitor_dir()));
+    v.extend(crate::monitor::store::live_files(&rata.cron_dir()));
+    v.extend(crate::monitor::jobs::read_all(rata).iter().filter_map(|s| {
+        let r = s.run.as_ref()?;
+        (r.state == crate::monitor::jobs::Phase::Running && r.alive())
+            .then(|| rata.cron_log_dir().join(format!("{}.log", r.run)))
+    }));
     v
 }
 

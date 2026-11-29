@@ -1,9 +1,8 @@
 # rata archive configuration
 #
 # $RATA/work/cfg/archive.toml tells `rata archive` what to do with old
-# files. Run it by hand or from cron, for example once a day:
-#
-#   0 3 * * *  RATA=/opt/rata /usr/local/bin/rata archive -q
+# files. The ARCHIVE job in cron.toml runs it every night; you can also run
+# it by hand.
 #
 # Run `rata check` to validate this file, and `rata archive --dry-run` to
 # see what would happen.
@@ -39,7 +38,8 @@ version = 1
 # Case matters.
 #
 # Each file is handled by the first rule that matches it. The current log
-# of a running service and today's monitor files are never touched.
+# of a running service or job, and today's monitor and job-run files, are
+# never touched.
 
 # Service logs.
 [[rule]]
@@ -51,6 +51,20 @@ delete_after   = "90d"
 # Stats recorded by rata-monitor.
 [[rule]]
 path           = "work/monitor"
+match          = ["*.csv"]
+compress_after = "3d"
+delete_after   = "90d"
+
+# Job logs.
+[[rule]]
+path           = "work/log/cron"
+match          = ["*.log"]
+compress_after = "3d"
+delete_after   = "90d"
+
+# Job runs recorded by rata-cron (work/cron/state is left alone).
+[[rule]]
+path           = "work/cron"
 match          = ["*.csv"]
 compress_after = "3d"
 delete_after   = "90d"

@@ -8,7 +8,7 @@ sync with any behavior change.
 ## Layout
 
 - `src/env.rs`: `$RATA` validation and paths (`work/cfg`, `work/log`,
-  `work/run`, `work/monitor`).
+  `work/run`, `work/monitor`, `work/cron`, `work/log/cron`, `work/run/cron`).
 - `src/config.rs`: `service.toml` parsing and validation. Errors carry
   line and column. Unknown fields are rejected.
 - `src/cmdline.rs`: splitting (POSIX on Unix, CommandLineToArgvW rules on
@@ -18,8 +18,8 @@ sync with any behavior change.
   (`2026-11-26 14:30:00.000000000 -0400s`; `s` = DST, a space = standard
   time). Use it for every timestamp rata writes (not file names).
 - `src/init.rs`: `rata init`; templates are `docs/init.service.toml`,
-  `docs/monitor.example.toml`, and `docs/init.archive.toml` (all
-  `include_str!`, tested as valid).
+  `docs/monitor.example.toml`, `docs/init.archive.toml`, and
+  `docs/init.cron.toml` (all `include_str!`, tested as valid).
 - `src/process/`: `mod.rs` holds the cross-platform scan (sysinfo);
   `unix.rs` handles setsid and signals; `windows.rs` handles the new
   process group, the CTRL_BREAK helper (`rata __ctrl-break`, hidden) and
@@ -36,9 +36,23 @@ sync with any behavior change.
   gives items levels per sample; starts clean every run, `unknown` items
   are not reported), `notify.rs` (`[[notify]]`, `Tracker` for `on` and
   `notify_grace`, subjects, the queued `Dispatcher`, `[heartbeat]`),
-  `format.rs` (sizes and durations), `signal.rs` (graceful stop), `mod.rs`
-  (the run loop). Design notes: `docs/design/alerts.md`.
+  `format.rs` (sizes and durations), `signal.rs` (graceful stop), `jobs.rs`
+  (job state files `work/cron/state/<JOB>.json` and the job levels; here,
+  not in `cron`, so the monitor never needs the cron code or `cron.toml`),
+  `mod.rs` (the run loop). Design notes: `docs/design/alerts.md`.
 - `src/bin/rata-monitor.rs`: the `RATA_MONITOR` service's binary.
+- `src/cron/` (feature `cron`): `schedule.rs` (five-field cron, `@` names,
+  `next_after`, and `due_minutes`: no catch-up, DST rules), `config.rs`
+  (`cron.toml`), `launch.rs` (starts runners through the hidden `__launch`
+  so they are never RATA_CRON's descendants; "ready" files report back;
+  Windows versioned runner copies), `runner.rs` (hidden `__run`: per-job
+  lock `work/run/cron/<JOB>.lock`, log, state, timeout, the `<JOB>.stop`
+  request file, exit codes), `runs.rs` (`run_YYYYMMDD.csv`), `control.rs`
+  (`rata job stop`), `mod.rs` (the minute loop, `@reboot`, `@shutdown`).
+  Hidden `RATA_CRON_TEST_TICK=<secs>` makes every tick a "minute" for
+  tests. Design notes: `docs/design/cron.md`.
+- `src/bin/rata-cron.rs`: the `RATA_CRON` service's binary (also `__run`,
+  `__launch`, and `__ctrl-break`).
 - `src/archive/` (feature `archive`): `config.rs` (`archive.toml`: rules,
   calendar ages `h`/`d`/`w`/`mo`/`y`, `move_to` templates), `glob.rs`
   (extended globs: `[a-z]`, `{a,b}`, `\` escapes; the monitor keeps its
@@ -47,7 +61,8 @@ sync with any behavior change.
   is on files in a rule's `path`; nothing under `move_to` is ever touched
   after a move, so `move_after` and `delete_after` are mutually exclusive.
 - `src/cli/mon.rs`: `rata mon` (status line from the `check` CSV, text,
-  `--json`, `--watch`, `--test-notify`).
+  `--json`, `--watch`, `--test-notify`, the JOBS table).
+- `src/cli/job.rs`: `rata job` (status, start `-w`, stop, restart, log).
 - `src/lock.rs`: `work/run/rata.lock` (`File::try_lock`).
   `RATA_LOCK_TIMEOUT` sets the wait. `rata archive` takes `archive.lock`
   without waiting.
@@ -59,6 +74,7 @@ sync with any behavior change.
   copy `rata-monitor` into each test's `$RATA/bin` so parallel tests do not
   match each other's monitor (or a real one: never run `rata stop` on a
   scratch install whose monitor is the bare `rata-monitor`).
+  Cron tests copy `rata-cron` the same way and set `RATA_CRON_TEST_TICK`.
   `testsvc --sink <file>` is a notifier that records stdin and
   `RATA_ALERT_*`; `cargo test --test cli` alone does not rebuild it, so run
   `cargo build --examples` first. `tests/config.rs`
@@ -68,11 +84,17 @@ sync with any behavior change.
 
 - Minimum Rust is 1.89, because of `File::try_lock` (and sysinfo 0.38 needs
   1.88). Do not bump sysinfo past 0.38 without raising the minimum.
-- Features: `cli` (the default) implies `service`, `monitor`, and
-  `archive`; `archive` implies `monitor` (and adds flate2); `monitor`
-  implies `service`; the bare library has no process code. CI checks the
-  `--no-default-features`, `--features service`, `--features monitor`,
-  and `--features archive` builds.
+- Features: `cli` (the default) implies `service`, `monitor`, `archive`,
+  and `cron`; `archive` and `cron` imply `monitor` (`archive` adds
+  flate2); `monitor` implies `service`; the bare library has no process
+  code. CI checks the `--no-default-features`, `--features service`,
+  `--features monitor`, `--features archive`, and `--features cron` builds.
+- Jobs: RATA_CRON never runs a job itself; every run (scheduled or `rata
+  job start`) goes through a runner. Stopping RATA_CRON never stops a job.
+  A skipped timed run is an error (`job.skipped`); a skipped `@reboot` or
+  `@shutdown` run is only recorded. A run stopped by `rata job stop` counts
+  as failed. Every ended run records an exit code (128 + n for a signal,
+  127 if it could not start) except `lost` ones.
 - Long-running services that ship with rata get their own binary (like
   `rata-monitor`), never a subcommand of `rata`. On Windows, `rata start`
   runs a bare-named program installed next to `rata.exe` from a copy in

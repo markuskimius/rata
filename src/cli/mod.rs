@@ -21,6 +21,7 @@ use crate::error::Error;
 use crate::lock::Lock;
 use crate::service;
 
+mod job;
 mod mon;
 mod output;
 
@@ -71,25 +72,34 @@ Monitoring:
   and can run a command when a check changes level. 'rata mon' shows the
   system status and the latest sample.
 
+Jobs:
+  The RATA_CRON service (rata-cron, set up by 'rata init') runs the jobs in
+  $RATA/work/cfg/cron.toml on cron schedules, logs each run, and records
+  its exit code and run time. rata-monitor reports runs that failed, ran
+  past max_runtime, or were skipped. 'rata job' lists, starts, and stops
+  them.
+
 Archiving:
   'rata archive' compresses, moves, or deletes old files as
   $RATA/work/cfg/archive.toml says. 'rata init' sets it to compress logs and
-  monitor files after 3 days and delete them after 90. Run it from cron.
+  monitor files after 3 days and delete them after 90, and adds an ARCHIVE
+  job that runs it every night.
 
 Environment:
   RATA  Required. Absolute path to the root directory of this rata install.
         Config is read from $RATA/work/cfg/service.toml, monitor.toml,
-        and archive.toml
+        archive.toml, and cron.toml
         Logs are written to $RATA/work/log/<name>_YYYYMMDD_HHMMSS.n.log
 
 Exit codes:
-  0  Success. mon: every check is ok
-  1  mon: a check is at warn
+  0  Success. mon, job: every check is ok
+  1  mon, job: a check is at warn
   2  mon: a check is at error, the data is out of date, or a service shown
-     is not running. status: one or more services are not running
-  3  Action failed: a service failed to start or stop, archive could not
-     handle a file, a notifier failed, or a config, environment, or usage
-     error (e.g. RATA not set, invalid service.toml)
+     is not running. status: one or more services are not running. job: a
+     job is at error
+  3  Action failed: a service or job failed to start or stop, archive could
+     not handle a file, a notifier failed, or a config, environment, or
+     usage error (e.g. RATA not set, invalid service.toml)
 
 Run 'rata help <command>' for more on a specific command.";
 
@@ -123,7 +133,9 @@ shows only those, without host stats.
 
 The system status is the worst level (OK, WARN, or ERROR) of the checks in
 $RATA/work/cfg/monitor.toml, plus a built-in check that every service is
-running (services that set explicit_start are left out unless named). The
+running (services that set explicit_start are left out unless named) and
+built-in checks of each job's last run (see 'rata help job'). Without
+names, the jobs are listed too. The
 items that are not ok are listed below it. The status is ERROR when the data
 is out of date (older than two intervals) or the monitor is not running.
 
@@ -133,6 +145,38 @@ The monitor runs each [[notify]] command when levels change, and the
 Exit status is 0 if everything shown is ok, 1 for a warning, 2 for an
 error, and 3 if nothing could be checked (or a --test-notify command
 failed).";
+
+const JOB_AFTER_HELP: &str = "\
+Jobs are the commands in $RATA/work/cfg/cron.toml. The RATA_CRON service
+(rata-cron, set up by 'rata init') runs each on its schedule; rata job runs
+them by hand. Either way, a run's output goes to
+$RATA/work/log/cron/<JOB>_YYYYMMDD_HHMMSS.n.log, and its start, end, exit
+code, and duration to $RATA/work/cron/run_YYYYMMDD.csv. A job never runs
+twice at once. start works whether or not RATA_CRON is running, and a
+run stopped with stop counts as failed.
+
+A job's level comes from three checks, which rata-monitor also reports:
+  job.failed   ERROR when the last run's exit code is not in ok_exit, or it
+               was stopped, timed out, or lost; clears on the next ok run
+  job.runtime  ERROR while a run is past max_runtime; WARN after a run that
+               went past it; clears when the job next starts
+  job.skipped  ERROR when a timed run was skipped because the previous run
+               was still going; clears when the job next starts
+
+Exit status of status (the default) is 0 if every job is ok, 1 for a
+warning, 2 for an error; of start, stop, and restart, 0 if done, 3 if not.";
+
+const JOB_START_AFTER_HELP: &str = "\
+Starts a run of each job, with trigger 'manual'. A job that is already
+running is not started again (exit status 3). With --wait, the run's
+output is shown until it ends, and the exit status is the job's own (128 +
+n for a signal); Ctrl-C stops watching and leaves the job running.";
+
+const JOB_STOP_AFTER_HELP: &str = "\
+Asks each job's run to stop, then waits until it has: a graceful stop
+(SIGTERM, or CTRL_BREAK on Windows), then, after the job's stop_timeout, a
+forced one. A job that is not running is left alone. Exit status is 0 if
+every run stopped, 3 if not.";
 
 const ARCHIVE_AFTER_HELP: &str = "\
 Applies the rules in $RATA/work/cfg/archive.toml. Each rule names a
@@ -153,13 +197,16 @@ failed, for a config error, or if another archive is running.";
 
 const INIT_AFTER_HELP: &str = "\
 Creates the work/ tree, a service.toml that runs the rata monitor
-(RATA_MONITOR), a commented monitor.toml, and an archive.toml that compresses
-old logs and monitor files after 3 days and deletes them after 90. The directory must not exist
-or must be empty; hidden files (names starting with a dot) do not count.
+(RATA_MONITOR) and scheduler (RATA_CRON), a commented monitor.toml, an
+archive.toml that compresses old logs and monitor files after 3 days and
+deletes them after 90, and a cron.toml whose ARCHIVE job runs rata archive
+every night. The directory must not exist or must be empty; hidden files
+(names starting with a dot) do not count.
 rata init never changes an existing install.";
 
 const CHECK_AFTER_HELP: &str = "\
-Validates $RATA/work/cfg/service.toml, monitor.toml, and archive.toml, then shows each
+Validates $RATA/work/cfg/service.toml, monitor.toml, archive.toml, and
+cron.toml, then shows each job's schedule and next run, and each
 service's start command and psline as rata splits them, the processes
 matching right now, and near misses: processes running the same program with
 different arguments. Exit status is 0 if the config is valid, 3 if not.";
@@ -281,6 +328,26 @@ enum Command {
         test_notify: bool,
     },
 
+    /// List, start, and stop scheduled jobs
+    #[command(
+        help_template = SUB_TEMPLATE,
+        after_help = JOB_AFTER_HELP,
+        override_usage = "rata job [status] [NAME]...\n       rata job start [-w] NAME...\n       rata job stop NAME...\n       rata job restart NAME...\n       rata job log [-f] [--path] NAME",
+        args_conflicts_with_subcommands = true
+    )]
+    Job {
+        #[command(subcommand)]
+        action: Option<JobCommand>,
+
+        /// Jobs to show (default: all)
+        #[arg(value_name = "NAME")]
+        names: Vec<String>,
+
+        /// Output as JSON
+        #[arg(long)]
+        json: bool,
+    },
+
     /// Compress, move, or delete old files, as archive.toml says
     #[command(help_template = SUB_TEMPLATE, after_help = ARCHIVE_AFTER_HELP)]
     Archive {
@@ -313,6 +380,65 @@ enum Command {
     /// Windows graceful-stop helper (internal)
     #[command(name = "__ctrl-break", hide = true)]
     CtrlBreak { pid: u32, allowed: Vec<u32> },
+}
+
+#[derive(Subcommand, Debug)]
+enum JobCommand {
+    /// Show each job's schedule, last run, and level
+    #[command(help_template = SUB_TEMPLATE)]
+    Status {
+        /// Jobs to show (default: all)
+        #[arg(value_name = "NAME")]
+        names: Vec<String>,
+
+        /// Output as JSON
+        #[arg(long)]
+        json: bool,
+    },
+
+    /// Run jobs now
+    #[command(help_template = SUB_TEMPLATE, after_help = JOB_START_AFTER_HELP)]
+    Start {
+        /// Jobs to start
+        #[arg(value_name = "NAME", required = true)]
+        names: Vec<String>,
+
+        /// Show the run's output until it ends, and exit with its exit code
+        #[arg(short, long)]
+        wait: bool,
+    },
+
+    /// Stop runs that are going
+    #[command(help_template = SUB_TEMPLATE, after_help = JOB_STOP_AFTER_HELP)]
+    Stop {
+        /// Jobs to stop
+        #[arg(value_name = "NAME", required = true)]
+        names: Vec<String>,
+    },
+
+    /// Stop jobs' runs, then start them again
+    #[command(help_template = SUB_TEMPLATE)]
+    Restart {
+        /// Jobs to restart
+        #[arg(value_name = "NAME", required = true)]
+        names: Vec<String>,
+    },
+
+    /// Print a job's latest log
+    #[command(help_template = SUB_TEMPLATE)]
+    Log {
+        /// The job
+        #[arg(value_name = "NAME")]
+        name: String,
+
+        /// Keep printing until a run that is going ends
+        #[arg(short, long)]
+        follow: bool,
+
+        /// Print only the log file's path
+        #[arg(long)]
+        path: bool,
+    },
 }
 
 fn parse_timeout(s: &str) -> Result<u64, String> {
@@ -482,6 +608,23 @@ fn dispatch(cli: Cli) -> Result<u8, Error> {
             quiet,
             test_notify,
         }),
+        Command::Job {
+            action,
+            names,
+            json,
+        } => {
+            let action = match action {
+                None => job::Action::Status { names, json },
+                Some(JobCommand::Status { names, json }) => job::Action::Status { names, json },
+                Some(JobCommand::Start { names, wait }) => job::Action::Start { names, wait },
+                Some(JobCommand::Stop { names }) => job::Action::Stop { names },
+                Some(JobCommand::Restart { names }) => job::Action::Restart { names },
+                Some(JobCommand::Log { name, follow, path }) => {
+                    job::Action::Log { name, follow, path }
+                }
+            };
+            job::run(action, quiet)
+        }
         Command::Archive { dry_run } => {
             let (rata, config) = load()?;
             let rules = crate::archive::ArchiveConfig::load(&rata)?;
@@ -517,10 +660,12 @@ fn dispatch(cli: Cli) -> Result<u8, Error> {
             let all: Vec<_> = config.services.iter().collect();
             let monitor = crate::monitor::MonitorConfig::load(&rata)?;
             let archive = crate::archive::ArchiveConfig::load(&rata)?;
+            let cron = crate::cron::CronConfig::load(&rata)?;
             let p = Printer::new(&rata, &all, quiet);
             p.check(&config, &service::check(&rata, &config));
             p.check_monitor(&monitor);
             p.check_archive(&archive);
+            p.check_cron(&cron);
             Ok(EXIT_OK)
         }
     }
