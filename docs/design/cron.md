@@ -1,6 +1,6 @@
 # Design: scheduled jobs (RATA_CRON)
 
-Status: built on branch `cron` (2026-11-28), for the release after 0.5.0.
+Status: built in rata 0.6.0 (2026-11-28).
 The README is the user documentation; this file records the design and the
 reasons for it.
 

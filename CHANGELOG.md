@@ -6,6 +6,8 @@ follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [0.6.0] - 2026-11-28
+
 ### Added
 
 - Scheduled jobs: the new `rata-cron` program, run as the `RATA_CRON`
@@ -268,7 +270,8 @@ service to the top of `service.toml` (see "Upgrading an install from rata
 - Prebuilt binaries for Linux, macOS, and Windows (x86_64 and ARM64) on
   GitHub Releases, with shell and PowerShell installers.
 
-[Unreleased]: https://github.com/markuskimius/rata/compare/v0.5.0...HEAD
+[Unreleased]: https://github.com/markuskimius/rata/compare/v0.6.0...HEAD
+[0.6.0]: https://github.com/markuskimius/rata/compare/v0.5.0...v0.6.0
 [0.5.0]: https://github.com/markuskimius/rata/compare/v0.4.0...v0.5.0
 [0.4.0]: https://github.com/markuskimius/rata/compare/v0.3.0...v0.4.0
 [0.3.0]: https://github.com/markuskimius/rata/compare/v0.2.1...v0.3.0
