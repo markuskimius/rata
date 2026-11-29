@@ -14,7 +14,7 @@ use std::thread;
 use std::time::{Duration, Instant};
 
 use super::config::{CronConfig, Job};
-use super::run::{self, Event, RunRow};
+use super::runs::{self, Event, RunRow};
 use crate::datetime::RataTime;
 use crate::env::Rata;
 use crate::lock::Lock;
@@ -221,7 +221,7 @@ pub fn main(rata: &Rata, job_name: &str, trigger: &str, ready: Option<&Path>) ->
         r.ended = Some(now);
         r.outcome = Some(Outcome::Lost);
         r.message = Some("its runner ended before the job".into());
-        let _ = run::append(rata, &end_row(&job.name, r, now));
+        let _ = runs::append(rata, &end_row(&job.name, r, now));
         st.last_end = st.run.clone();
         None
     });
@@ -253,7 +253,7 @@ fn skip(rata: &Rata, job: &Job, trigger: &str, current: Option<&RunState>) {
         },
         None => "previous run still running".into(),
     };
-    let _ = run::append(
+    let _ = runs::append(
         rata,
         &RunRow {
             time: now,
@@ -363,7 +363,7 @@ fn run_job(rata: &Rata, job: &Job, trigger: &str, say: &dyn Fn(Ready)) -> u8 {
                 st.run = Some(state.clone());
                 st.last_end = Some(state.clone());
             });
-            let _ = run::append(rata, &end_row(&job.name, &state, now));
+            let _ = runs::append(rata, &end_row(&job.name, &state, now));
             say(Ready::Failed(reason));
             return 0;
         }
@@ -372,7 +372,7 @@ fn run_job(rata: &Rata, job: &Job, trigger: &str, say: &dyn Fn(Ready)) -> u8 {
     state.pid = Some(pid);
     state.pid_started = process::start_times(&[pid]).get(&pid).copied();
     update_state(rata, &job.name, |st| st.run = Some(state.clone()));
-    let _ = run::append(
+    let _ = runs::append(
         rata,
         &RunRow {
             time: started,
@@ -472,7 +472,7 @@ fn run_job(rata: &Rata, job: &Job, trigger: &str, say: &dyn Fn(Ready)) -> u8 {
         st.run = Some(state.clone());
         st.last_end = Some(state.clone());
     });
-    let _ = run::append(rata, &end_row(&job.name, &state, now));
+    let _ = runs::append(rata, &end_row(&job.name, &state, now));
     let _ = fs::remove_file(&stop_file);
     0
 }

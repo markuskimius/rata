@@ -47,7 +47,7 @@ sync with any behavior change.
   so they are never RATA_CRON's descendants; "ready" files report back;
   Windows versioned runner copies), `runner.rs` (hidden `__run`: per-job
   lock `work/run/cron/<JOB>.lock`, log, state, timeout, the `<JOB>.stop`
-  request file, exit codes), `run.rs` (`run_YYYYMMDD.csv`), `control.rs`
+  request file, exit codes), `runs.rs` (`run_YYYYMMDD.csv`), `control.rs`
   (`rata job stop`), `mod.rs` (the minute loop, `@reboot`, `@shutdown`).
   Hidden `RATA_CRON_TEST_TICK=<secs>` makes every tick a "minute" for
   tests. Design notes: `docs/design/cron.md`.

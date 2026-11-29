@@ -1426,7 +1426,8 @@ fn cron_service_runs_schedules_and_the_monitor_reports_jobs() {
     env.write_cron(&format!(
         "[[job]]\nname = \"TICK\"\nschedule = [\"* * * * *\", \"@reboot\"]\ncommand = {}\n\n\
          [[job]]\nname = \"BYE\"\nschedule = \"@shutdown\"\ncommand = {}\n",
-        env.svc("TICK", &["--exit-after", "4"]),
+        // Longer than the monitor's 5s interval, so a sample sees the skip.
+        env.svc("TICK", &["--exit-after", "12"]),
         env.svc("BYE", &["--exit-now", "0"]),
     ));
     // The hidden test tick makes every second a "minute".

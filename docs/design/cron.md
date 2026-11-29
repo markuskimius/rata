@@ -583,7 +583,7 @@ in `monitor.toml` that changes a job metric affects `rata mon` but not
 - `src/cron/runner.rs`: the lock, the lost-run check, starting the job, the
   timeout and stop-file watch, recording the end, and the log's first and
   last lines.
-- `src/cron/run.rs`: `RunRow` and appending to the run CSV.
+- `src/cron/runs.rs`: `RunRow` and appending to the run CSV.
 - `src/cron/control.rs`: `rata job stop`, including the orphan case.
 - `src/cron/mod.rs`: RATA_CRON's minute loop, `@reboot`, `@shutdown`,
   tidying at start, and graceful stop (reusing `monitor::signal`).

@@ -5,8 +5,8 @@ use std::thread;
 use std::time::{Duration, Instant};
 
 use super::config::Job;
-use super::run::{self, Event, RunRow};
 use super::runner;
+use super::runs::{self, Event, RunRow};
 use crate::datetime::RataTime;
 use crate::env::Rata;
 use crate::monitor::jobs::{self, Outcome, Phase, RunState};
@@ -107,7 +107,7 @@ fn stop_orphan(rata: &Rata, job: &Job, current: &RunState) -> StopOutcome {
     let Some(r) = ended else {
         return StopOutcome::Failed("the job's state changed while stopping it".into());
     };
-    let _ = run::append(
+    let _ = runs::append(
         rata,
         &RunRow {
             time: now,

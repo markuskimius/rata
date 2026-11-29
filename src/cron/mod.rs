@@ -5,7 +5,7 @@
 //! schedule matches ([`schedule`]), it starts a runner ([`launch`],
 //! [`runner`]): a separate process that runs the job once, logs its output
 //! to `$RATA/work/log/cron/<JOB>_YYYYMMDD_HHMMSS.n.log`, and records the
-//! run in `$RATA/work/cron/run_YYYYMMDD.csv` ([`run`]) and the job's state
+//! run in `$RATA/work/cron/run_YYYYMMDD.csv` ([`runs`]) and the job's state
 //! file ([`crate::monitor::jobs`]).
 //!
 //! RATA_CRON never runs a job itself, so stopping or restarting it leaves
@@ -16,8 +16,8 @@
 pub mod config;
 pub mod control;
 pub mod launch;
-pub mod run;
 pub mod runner;
+pub mod runs;
 pub mod schedule;
 
 use std::fs;
