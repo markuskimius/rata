@@ -543,6 +543,10 @@ pub(super) fn init(r: &crate::init::InitReport, quiet: bool) {
         };
         let _ = writeln!(o, "  {rel}{slash}");
     }
+    let _ = writeln!(
+        o,
+        "  work{sep}cfg{sep}  (rendered from core{sep}cfg by rata install)"
+    );
     let _ = writeln!(o, "\nNext steps:");
     let set =
         std::env::var_os(crate::env::RATA_VAR).is_some_and(|v| std::path::Path::new(&v) == r.root);
@@ -556,6 +560,55 @@ pub(super) fn init(r: &crate::init::InitReport, quiet: bool) {
     }
     let _ = writeln!(o, "  rata check");
     let _ = writeln!(o, "  rata start");
+}
+
+/// Text as it is, to stdout.
+pub(super) fn raw(text: &str) {
+    let _ = io::stdout().lock().write_all(text.as_bytes());
+}
+
+/// Files `rata install --adopt` moved into `core/cfg`.
+pub(super) fn adopted(rata: &Rata, moved: &[std::path::PathBuf], quiet: bool) {
+    if quiet {
+        return;
+    }
+    let mut o = io::stdout().lock();
+    for p in moved {
+        let _ = writeln!(o, "Adopted {}", rata.display_path(p));
+    }
+}
+
+/// The result of `rata install`.
+pub(super) fn install(r: &crate::install::Report, check: bool, quiet: bool) {
+    if !r.ok() {
+        let mut e = io::stderr().lock();
+        for f in &r.errors {
+            let _ = writeln!(e, "{}\n", f.message);
+        }
+        let _ = writeln!(
+            e,
+            "error: {} of {} files failed; work/cfg is unchanged",
+            r.errors.len(),
+            r.files.len()
+        );
+        return;
+    }
+    if quiet {
+        return;
+    }
+    let mut o = io::stdout().lock();
+    let width = r.files.iter().map(|(s, _)| s.len()).max().unwrap_or(0);
+    let verb = if check { "Checked" } else { "Installed" };
+    let _ = writeln!(o, "{verb} {} files:", r.files.len());
+    for (s, t) in &r.files {
+        let _ = writeln!(o, "  {s:<width$}  ->  {t}");
+    }
+    for g in &r.removed {
+        let _ = writeln!(o, "  removed {g}");
+    }
+    if check {
+        let _ = writeln!(o, "All files are valid; nothing was changed.");
+    }
 }
 
 /// `4121`, `4121,4122,4123`, or `4121 +3` for longer lists.

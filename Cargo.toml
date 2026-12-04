@@ -26,7 +26,8 @@ service = ["dep:sysinfo", "dep:libc", "dep:windows-sys"]
 monitor = ["service", "sysinfo/disk", "sysinfo/network", "dep:serde_json"]
 archive = ["monitor", "dep:flate2"]
 cron = ["monitor"]
-cli = ["service", "monitor", "archive", "cron", "dep:clap", "dep:serde_json"]
+rex = ["dep:regex", "dep:sysinfo"]
+cli = ["service", "monitor", "archive", "cron", "rex", "dep:clap", "dep:serde_json"]
 
 [[bin]]
 name = "rata"
@@ -55,6 +56,7 @@ shell-words = "1"
 thiserror = "2"
 toml = "1"
 flate2 = { version = "1", optional = true }
+regex = { version = "1.10", optional = true }
 clap = { version = "4", features = ["derive"], optional = true }
 serde_json = { version = "1", optional = true }
 sysinfo = { version = "0.38", default-features = false, features = ["system", "user"], optional = true }

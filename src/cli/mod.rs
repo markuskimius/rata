@@ -85,6 +85,12 @@ Archiving:
   monitor files after 3 days and delete them after 90, and adds an ARCHIVE
   job that runs it every night.
 
+Config:
+  Edit the config sources in $RATA/core/cfg (and other $RATA/*/cfg
+  directories), then run 'rata install' to render them into the read-only
+  $RATA/work/cfg. The sources are TOML templates that can use rex
+  expressions ({{ ... }}); see docs/rex.md.
+
 Environment:
   RATA  Required. Absolute path to the root directory of this rata install.
         Config is read from $RATA/work/cfg/service.toml, monitor.toml,
@@ -196,13 +202,29 @@ nothing is done. Exit status is 0 if every file was handled, 3 if any
 failed, for a config error, or if another archive is running.";
 
 const INIT_AFTER_HELP: &str = "\
-Creates the work/ tree, a service.toml that runs the rata monitor
-(RATA_MONITOR) and scheduler (RATA_CRON), a commented monitor.toml, an
-archive.toml that compresses old logs and monitor files after 3 days and
-deletes them after 90, and a cron.toml whose ARCHIVE job runs rata archive
-every night. The directory must not exist or must be empty; hidden files
-(names starting with a dot) do not count.
+Creates the work/ tree and the config sources in core/cfg: a service.toml
+that runs the rata monitor (RATA_MONITOR) and scheduler (RATA_CRON), a
+commented monitor.toml, an archive.toml that compresses old logs and
+monitor files after 3 days and deletes them after 90, and a cron.toml
+whose ARCHIVE job runs rata archive every night. Then it runs rata install,
+which renders them into work/cfg. The directory must not exist or must be
+empty; hidden files (names starting with a dot) do not count.
 rata init never changes an existing install.";
+
+const INSTALL_AFTER_HELP: &str = "\
+Renders every $RATA/<package>/cfg/*.toml (core/cfg comes from rata init)
+into $RATA/work/cfg/*.toml, evaluating the rex expressions in them
+({{ ... }}, {% ... %}; see docs/rex.md). Every file is rendered and
+checked first, with the same checks as rata check; if any fails, nothing
+changes. Otherwise the new files replace the old ones, a file whose source
+is gone is removed, and work/cfg is made read-only: edit the sources, not
+the output. Each output file ends with a '#@ generated from' line, and
+'#@' lines in it name the source line of what follows.
+
+Two sources with the same file name are an error. Files in work/cfg that
+rata install did not write stop it; --adopt moves them into core/cfg.
+Running services are not restarted. Exit status is 0 if every file was
+installed (or, with --check, is valid), 3 if not.";
 
 const CHECK_AFTER_HELP: &str = "\
 Validates $RATA/work/cfg/service.toml, monitor.toml, archive.toml, and
@@ -365,6 +387,24 @@ enum Command {
         dir: Option<std::path::PathBuf>,
     },
 
+    /// Render the config sources into work/cfg
+    #[command(help_template = SUB_TEMPLATE, after_help = INSTALL_AFTER_HELP)]
+    Install {
+        /// Render and check every file, but change nothing
+        #[arg(long, conflicts_with_all = ["print", "adopt"])]
+        check: bool,
+
+        /// Print one rendered file (such as service.toml), and change
+        /// nothing
+        #[arg(long, value_name = "FILE", conflicts_with = "adopt")]
+        print: Option<String>,
+
+        /// First move files in work/cfg that rata install did not write
+        /// into core/cfg
+        #[arg(long)]
+        adopt: bool,
+    },
+
     /// Validate the config and show what each service matches
     #[command(help_template = SUB_TEMPLATE, after_help = CHECK_AFTER_HELP)]
     Check,
@@ -485,6 +525,9 @@ where
         Ok(code) => code,
         Err(e) => {
             eprintln!("error: {e}");
+            if let Some(src) = crate::install::error_source(&e) {
+                eprintln!("  = source: {src}");
+            }
             EXIT_FAILED
         }
     })
@@ -652,8 +695,46 @@ fn dispatch(cli: Cli) -> Result<u8, Error> {
         Command::Init { dir } => {
             let root = crate::init::target_dir(dir)?;
             let report = crate::init::init(&root)?;
+            let rata = Rata::from_path(&root)?;
+            let installed = crate::install::install(&rata, false)?;
+            if !installed.ok() {
+                output::install(&installed, false, quiet);
+                return Ok(EXIT_FAILED);
+            }
             output::init(&report, quiet);
             Ok(EXIT_OK)
+        }
+        Command::Install {
+            check,
+            print,
+            adopt,
+        } => {
+            let rata = Rata::from_env()?;
+            if let Some(name) = print {
+                return Ok(match crate::install::print(&rata, &name)? {
+                    Ok(text) => {
+                        output::raw(&text);
+                        EXIT_OK
+                    }
+                    Err(message) => {
+                        eprintln!("{message}");
+                        EXIT_FAILED
+                    }
+                });
+            }
+            let _lock = if check {
+                None
+            } else {
+                rata.ensure_runtime_dirs()?;
+                Some(Lock::acquire(&rata, Lock::wait_limit())?)
+            };
+            if adopt {
+                let moved = crate::install::adopt(&rata)?;
+                output::adopted(&rata, &moved, quiet);
+            }
+            let report = crate::install::install(&rata, check)?;
+            output::install(&report, check, quiet);
+            Ok(if report.ok() { EXIT_OK } else { EXIT_FAILED })
         }
         Command::Check => {
             let (rata, config) = load()?;

@@ -1,10 +1,12 @@
 //! Setting up a new rata install (`rata init`).
 //!
-//! [`init`] creates the `work/` tree, a `service.toml` that runs the rata
-//! monitor and scheduler, a commented `monitor.toml`, an `archive.toml`
-//! that compresses old logs and monitor files after 3 days and deletes
-//! them after 90, and a `cron.toml` whose ARCHIVE job runs `rata archive`
-//! every night. It only works in a directory
+//! [`init`] creates the `work/` tree and the config sources in
+//! `core/cfg`: a `service.toml` that runs the rata monitor and scheduler, a
+//! commented `monitor.toml`, an `archive.toml` that compresses old logs and
+//! monitor files after 3 days and deletes them after 90, and a `cron.toml`
+//! whose ARCHIVE job runs `rata archive` every night. `rata install` (which
+//! the `rata init` command runs next) renders them into `work/cfg`. It only
+//! works in a directory
 //! that does not exist yet or is empty; hidden entries (names starting with
 //! `.`, and on Windows files with the hidden attribute) do not count.
 
@@ -84,7 +86,7 @@ pub fn init(root: &Path) -> Result<InitReport> {
     let rata = Rata::from_path(root)?;
     let mut created = Vec::new();
     for dir in [
-        rata.cfg_dir(),
+        rata.core_cfg_dir(),
         rata.log_dir(),
         rata.run_dir(),
         rata.monitor_dir(),
@@ -95,12 +97,14 @@ pub fn init(root: &Path) -> Result<InitReport> {
             .map_err(|e| Error::io(format!("cannot create {}", dir.display()), e))?;
         created.push(dir);
     }
-    for (path, text) in [
-        (rata.config_path(), SERVICE_TEMPLATE),
-        (rata.monitor_config_path(), MONITOR_TEMPLATE),
-        (rata.archive_config_path(), ARCHIVE_TEMPLATE),
-        (rata.cron_config_path(), CRON_TEMPLATE),
+    let core = rata.core_cfg_dir();
+    for (name, text) in [
+        ("service.toml", SERVICE_TEMPLATE),
+        ("monitor.toml", MONITOR_TEMPLATE),
+        ("archive.toml", ARCHIVE_TEMPLATE),
+        ("cron.toml", CRON_TEMPLATE),
     ] {
+        let path = core.join(name);
         write_new(&path, text)?;
         created.push(path);
     }
@@ -175,14 +179,15 @@ mod tests {
         for d in [rata.log_dir(), rata.run_dir(), rata.monitor_dir()] {
             assert!(d.is_dir(), "{}", d.display());
         }
-        let c = Config::load(&rata).unwrap();
+        let c = Config::load_from(&rata.core_cfg_dir().join("service.toml")).unwrap();
         assert_eq!(c.services.len(), 2);
         assert_eq!(c.services[0].name, "RATA_MONITOR");
         assert_eq!(c.services[1].name, "RATA_CRON");
         assert!(c.services.iter().all(|s| s.explicit_stop));
-        assert!(rata.monitor_config_path().is_file());
-        assert!(rata.archive_config_path().is_file());
-        assert!(rata.cron_config_path().is_file());
+        for name in ["monitor.toml", "archive.toml", "cron.toml"] {
+            assert!(rata.core_cfg_dir().join(name).is_file(), "{name}");
+        }
+        assert!(!rata.cfg_dir().exists(), "rata install writes work/cfg");
         assert!(rata.cron_dir().is_dir());
     }
 

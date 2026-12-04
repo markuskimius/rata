@@ -1,0 +1,750 @@
+//! `rata install`: render the config sources in `$RATA/*/cfg/*.toml` into
+//! a read-only `$RATA/work/cfg`.
+//!
+//! Each source is a rex TOML template (see `docs/rex.md`). Every file is
+//! rendered and validated before anything changes; then the new directory
+//! replaces the old one with two renames. The design is in
+//! `docs/design/rex.md`.
+
+use std::fs;
+use std::io;
+use std::path::{Path, PathBuf};
+use std::sync::Arc;
+
+use crate::env::Rata;
+use crate::error::{Error, Result};
+use crate::rex::{self, Object, Source, Value};
+
+/// The start of the footer line that marks a file rendered by `rata
+/// install`.
+pub const FOOTER_PREFIX: &str = "#@ generated from ";
+
+/// A config source.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SourceFile {
+    /// Its path.
+    pub path: PathBuf,
+    /// Its path relative to `$RATA`, with `/` separators:
+    /// `core/cfg/service.toml`.
+    pub rel: String,
+    /// The package directory: `core`.
+    pub package: String,
+    /// The file name: `service.toml`.
+    pub name: String,
+}
+
+impl SourceFile {
+    /// The output path relative to `$RATA`: `work/cfg/service.toml`.
+    pub fn target_rel(&self) -> String {
+        format!("work/cfg/{}", self.name)
+    }
+}
+
+/// A source that could not be installed, and why.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct FileError {
+    /// The source, relative to `$RATA`.
+    pub source: String,
+    /// What is wrong, ready to print.
+    pub message: String,
+}
+
+/// What [`install`] did.
+#[derive(Debug, Default)]
+pub struct Report {
+    /// Each source installed (or, with `check`, rendered) and its output,
+    /// relative to `$RATA`.
+    pub files: Vec<(String, String)>,
+    /// Output files that were removed because their source is gone.
+    pub removed: Vec<String>,
+    /// Problems. If there are any, nothing was changed.
+    pub errors: Vec<FileError>,
+}
+
+impl Report {
+    /// Whether everything rendered and validated.
+    pub fn ok(&self) -> bool {
+        self.errors.is_empty()
+    }
+}
+
+fn io_err(context: String) -> impl FnOnce(io::Error) -> Error {
+    move |e| Error::io(context, e)
+}
+
+/// Every `$RATA/<package>/cfg/*.toml` except `work/cfg`, sorted by package
+/// and name. Two sources with the same file name are an error.
+pub fn sources(rata: &Rata) -> Result<Vec<SourceFile>> {
+    let root = rata.root();
+    let mut out = Vec::new();
+    let entries = fs::read_dir(root).map_err(io_err(format!("cannot read {}", root.display())))?;
+    let mut packages: Vec<String> = entries
+        .filter_map(|e| e.ok())
+        .filter(|e| e.file_type().is_ok_and(|t| t.is_dir()))
+        .map(|e| e.file_name().to_string_lossy().into_owned())
+        .filter(|n| n != "work" && !n.starts_with('.'))
+        .collect();
+    packages.sort();
+    for package in packages {
+        let cfg = root.join(&package).join("cfg");
+        let Ok(files) = fs::read_dir(&cfg) else {
+            continue;
+        };
+        let mut names: Vec<String> = files
+            .filter_map(|e| e.ok())
+            .filter(|e| e.file_type().is_ok_and(|t| t.is_file()))
+            .map(|e| e.file_name().to_string_lossy().into_owned())
+            .filter(|n| n.ends_with(".toml") && !n.starts_with('.'))
+            .collect();
+        names.sort();
+        for name in names {
+            out.push(SourceFile {
+                path: cfg.join(&name),
+                rel: format!("{package}/cfg/{name}"),
+                package: package.clone(),
+                name,
+            });
+        }
+    }
+    for (i, a) in out.iter().enumerate() {
+        if let Some(b) = out[i + 1..].iter().find(|b| b.name == a.name) {
+            return Err(Error::Install(format!(
+                "{} and {} would both install work/cfg/{}; rename one of them",
+                a.rel, b.rel, a.name
+            )));
+        }
+    }
+    Ok(out)
+}
+
+/// The rex environment for rendering `src`: the built-ins and `rata`.
+pub fn template_env(rata: &Rata, src: &SourceFile) -> rex::Env {
+    let version = env!("CARGO_PKG_VERSION");
+    let mut parts = version
+        .split(['.', '-', '+'])
+        .map(|p| p.parse::<i64>().unwrap_or(0));
+    let mut o = Object::new();
+    o.insert("root".into(), Value::from(rata.root_str()));
+    o.insert("version".into(), Value::from(version));
+    o.insert(
+        "version_major".into(),
+        Value::Int(parts.next().unwrap_or(0)),
+    );
+    o.insert(
+        "version_minor".into(),
+        Value::Int(parts.next().unwrap_or(0)),
+    );
+    o.insert(
+        "version_patch".into(),
+        Value::Int(parts.next().unwrap_or(0)),
+    );
+    o.insert("file".into(), Value::from(src.rel.as_str()));
+    o.insert("target".into(), Value::from(src.target_rel()));
+    o.insert("package".into(), Value::from(src.package.as_str()));
+    let mut env = rex::Env::new();
+    env.set("rata", Value::object(o));
+    env
+}
+
+/// The footer line for a file rendered from `src` at `when`.
+pub fn footer(src: &SourceFile, when: &str) -> String {
+    format!(
+        "{FOOTER_PREFIX}{} by rata install {} at {when}",
+        src.rel,
+        env!("CARGO_PKG_VERSION")
+    )
+}
+
+/// Whether `text` was rendered by `rata install` (it ends with a footer).
+pub fn is_generated(text: &str) -> bool {
+    text.lines()
+        .rev()
+        .find(|l| !l.trim().is_empty())
+        .is_some_and(|l| l.starts_with(FOOTER_PREFIX))
+}
+
+/// Render one source. Returns the output text, or the error ready to
+/// print.
+pub fn render(rata: &Rata, src: &SourceFile, when: &str) -> std::result::Result<String, String> {
+    let text = fs::read_to_string(&src.path).map_err(|e| match e.kind() {
+        io::ErrorKind::InvalidData => format!("error: {} is not valid UTF-8", src.rel),
+        _ => format!("error: cannot read {}: {e}", src.rel),
+    })?;
+    let source: Arc<Source> = Source::new(src.rel.clone(), text);
+    let env = template_env(rata, src);
+    let mut out = rex::template::render_toml(&env, &source).map_err(|e| e.to_string())?;
+    if !out.is_empty() && !out.ends_with('\n') {
+        out.push('\n');
+    }
+    out.push_str(&footer(src, when));
+    out.push('\n');
+    validate(rata, &src.name, &out).map_err(|e| annotate_text(&e.to_string(), &out))?;
+    Ok(out)
+}
+
+/// Check rendered text: the files rata reads get their full checks; any
+/// other file must be valid TOML.
+fn validate(rata: &Rata, name: &str, text: &str) -> Result<()> {
+    let path = Path::new("work").join("cfg").join(name);
+    match name {
+        "service.toml" => crate::config::Config::parse(text, &path).map(|_| ()),
+        #[cfg(feature = "monitor")]
+        "monitor.toml" => crate::monitor::MonitorConfig::parse(text, &path).map(|_| ()),
+        #[cfg(feature = "archive")]
+        "archive.toml" => crate::archive::ArchiveConfig::parse(text, &path, rata).map(|_| ()),
+        #[cfg(feature = "cron")]
+        "cron.toml" => crate::cron::CronConfig::parse(text, &path).map(|_| ()),
+        _ => {
+            let _ = rata;
+            toml::from_str::<toml::Table>(text)
+                .map(|_| ())
+                .map_err(|e| Error::ConfigParse {
+                    path,
+                    message: e.to_string().trim_end().to_string(),
+                })
+        }
+    }
+}
+
+/// The source file and line that line `line` (1-based) of a rendered file
+/// came from, using its `#@` markers and footer.
+pub fn source_line(text: &str, line: usize) -> Option<(String, usize)> {
+    let lines: Vec<&str> = text.lines().collect();
+    if line == 0 || line > lines.len() {
+        return None;
+    }
+    for m in (0..line - 1).rev() {
+        let l = lines[m];
+        if l.starts_with("#@ ")
+            && !l.starts_with(FOOTER_PREFIX)
+            && let Some((file, n)) = marker_target(l)
+        {
+            return Some((file, n + (line - 1 - m - 1)));
+        }
+    }
+    let footer = lines.iter().rev().find(|l| l.starts_with(FOOTER_PREFIX))?;
+    let file = footer[FOOTER_PREFIX.len()..].split(' ').next()?.to_string();
+    Some((file, line))
+}
+
+/// The `[file:line]` at the end of a marker line.
+fn marker_target(l: &str) -> Option<(String, usize)> {
+    let inner = l.trim_end().strip_suffix(']')?;
+    let open = inner.rfind('[')?;
+    let (file, n) = inner[open + 1..].rsplit_once(':')?;
+    Some((file.to_string(), n.parse().ok()?))
+}
+
+/// The first line number a config error message mentions.
+fn error_line(message: &str) -> Option<usize> {
+    // `work/cfg/x.toml:12:5: ...` (ConfigInvalid) or the toml crate's
+    // `TOML parse error at line 12, column 5`.
+    if let Some(i) = message.find("at line ") {
+        let digits: String = message[i + 8..]
+            .chars()
+            .take_while(|c| c.is_ascii_digit())
+            .collect();
+        return digits.parse().ok();
+    }
+    let first = message.lines().next()?;
+    let mut parts = first.split(':');
+    parts.next()?;
+    parts.next()?.trim().parse().ok()
+}
+
+/// `message`, followed by where its line came from, if the rendered
+/// `text` says.
+fn annotate_text(message: &str, text: &str) -> String {
+    let mut out = format!("error: {message}");
+    if let Some((file, line)) = error_line(message).and_then(|l| source_line(text, l)) {
+        out.push_str(&format!("\n  = source: {file}:{line}"));
+    }
+    out
+}
+
+/// For a config error in a rendered file in `work/cfg`, the source line
+/// it came from (`core/cfg/service.toml:15`), if the file says.
+pub fn error_source(error: &Error) -> Option<String> {
+    let (path, message) = match error {
+        Error::ConfigParse { path, message } => (path, message.clone()),
+        Error::ConfigInvalid {
+            path, line, column, ..
+        } => (path, format!("x:{line}:{column}:")),
+        _ => return None,
+    };
+    let text = fs::read_to_string(path).ok()?;
+    if !is_generated(&text) {
+        return None;
+    }
+    let (file, line) = source_line(&text, error_line(&message)?)?;
+    Some(format!("{file}:{line}"))
+}
+
+/// `.toml` files in `work/cfg` that `rata install` did not write.
+pub fn unmanaged(rata: &Rata) -> Result<Vec<PathBuf>> {
+    let dir = rata.cfg_dir();
+    let Ok(entries) = fs::read_dir(&dir) else {
+        return Ok(Vec::new());
+    };
+    let mut out: Vec<PathBuf> = entries
+        .filter_map(|e| e.ok())
+        .map(|e| e.path())
+        .filter(|p| p.extension().is_some_and(|x| x == "toml") && p.is_file())
+        .filter(|p| !fs::read_to_string(p).is_ok_and(|t| is_generated(&t)))
+        .collect();
+    out.sort();
+    Ok(out)
+}
+
+/// Move the files in `work/cfg` that `rata install` did not write into
+/// `core/cfg`, so they become sources. Returns their new paths.
+pub fn adopt(rata: &Rata) -> Result<Vec<PathBuf>> {
+    let files = unmanaged(rata)?;
+    let core = rata.core_cfg_dir();
+    for f in &files {
+        let dest = core.join(f.file_name().unwrap());
+        if dest.exists() {
+            return Err(Error::Install(format!(
+                "cannot adopt {}: {} already exists",
+                rata.display_path(f),
+                rata.display_path(&dest)
+            )));
+        }
+    }
+    fs::create_dir_all(&core).map_err(io_err(format!("cannot create {}", core.display())))?;
+    let mut moved = Vec::new();
+    for f in files {
+        let dest = core.join(f.file_name().unwrap());
+        set_writable(&f, true);
+        fs::copy(&f, &dest).map_err(io_err(format!(
+            "cannot copy {} to {}",
+            f.display(),
+            dest.display()
+        )))?;
+        set_writable(&rata.cfg_dir(), true);
+        fs::remove_file(&f).map_err(io_err(format!("cannot remove {}", f.display())))?;
+        moved.push(dest);
+    }
+    Ok(moved)
+}
+
+/// Render and validate every source and, unless `check` is set, replace
+/// `work/cfg` with the result. Files in `work/cfg` that `rata install`
+/// did not write stop it (see [`adopt`]).
+pub fn install(rata: &Rata, check: bool) -> Result<Report> {
+    recover(rata)?;
+    if !check {
+        let stray = unmanaged(rata)?;
+        if !stray.is_empty() {
+            let names: Vec<String> = stray.iter().map(|p| rata.display_path(p)).collect();
+            return Err(Error::Install(format!(
+                "work/cfg has files that rata install did not write: {}\n\
+                 Move them into core/cfg, where you can edit them, with: rata install --adopt",
+                names.join(", ")
+            )));
+        }
+    }
+    let srcs = sources(rata)?;
+    if srcs.is_empty() {
+        return Err(Error::Install(format!(
+            "no config sources found in {}{}*{}cfg",
+            rata.root().display(),
+            std::path::MAIN_SEPARATOR,
+            std::path::MAIN_SEPARATOR
+        )));
+    }
+    let when = crate::datetime::format(jiff::Timestamp::now());
+    let mut report = Report::default();
+    let mut rendered = Vec::new();
+    for s in &srcs {
+        match render(rata, s, &when) {
+            Ok(text) => rendered.push((s, text)),
+            Err(message) => report.errors.push(FileError {
+                source: s.rel.clone(),
+                message,
+            }),
+        }
+        report.files.push((s.rel.clone(), s.target_rel()));
+    }
+    if !report.ok() || check {
+        return Ok(report);
+    }
+
+    let work = rata.work_dir();
+    let cfg = rata.cfg_dir();
+    let new = work.join("cfg.new");
+    let old = work.join("cfg.old");
+    fs::create_dir_all(&work).map_err(io_err(format!("cannot create {}", work.display())))?;
+    remove_tree(&new)?;
+    fs::create_dir(&new).map_err(io_err(format!("cannot create {}", new.display())))?;
+    for (s, text) in &rendered {
+        let p = new.join(&s.name);
+        fs::write(&p, text).map_err(io_err(format!("cannot write {}", p.display())))?;
+        set_writable(&p, false);
+    }
+    if let Ok(entries) = fs::read_dir(&cfg) {
+        let mut gone: Vec<String> = entries
+            .filter_map(|e| e.ok())
+            .map(|e| e.file_name().to_string_lossy().into_owned())
+            .filter(|n| !rendered.iter().any(|(s, _)| &s.name == n))
+            .map(|n| format!("work/cfg/{n}"))
+            .collect();
+        gone.sort();
+        report.removed = gone;
+    }
+    if cfg.exists() {
+        set_writable(&cfg, true);
+        fs::rename(&cfg, &old).map_err(io_err(format!(
+            "cannot rename {} to {}",
+            cfg.display(),
+            old.display()
+        )))?;
+    }
+    fs::rename(&new, &cfg).map_err(io_err(format!(
+        "cannot rename {} to {}",
+        new.display(),
+        cfg.display()
+    )))?;
+    set_writable(&cfg, false);
+    remove_tree(&old)?;
+    Ok(report)
+}
+
+/// Finish or undo an install that was interrupted.
+fn recover(rata: &Rata) -> Result<()> {
+    let work = rata.work_dir();
+    let cfg = rata.cfg_dir();
+    let old = work.join("cfg.old");
+    if old.exists() {
+        if cfg.exists() {
+            remove_tree(&old)?;
+        } else {
+            fs::rename(&old, &cfg).map_err(io_err(format!(
+                "cannot rename {} back to {}",
+                old.display(),
+                cfg.display()
+            )))?;
+        }
+    }
+    remove_tree(&work.join("cfg.new"))
+}
+
+/// Make a file or directory writable (`true`) or read-only (`false`).
+/// Errors are ignored: a later step reports anything that matters.
+pub fn set_writable(path: &Path, writable: bool) {
+    let Ok(meta) = fs::metadata(path) else {
+        return;
+    };
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        let mode = match (meta.is_dir(), writable) {
+            (true, true) => 0o755,
+            (true, false) => 0o555,
+            (false, true) => 0o644,
+            (false, false) => 0o444,
+        };
+        let _ = fs::set_permissions(path, fs::Permissions::from_mode(mode));
+    }
+    #[cfg(not(unix))]
+    {
+        // Windows ignores the read-only attribute on directories.
+        if !meta.is_dir() {
+            let mut perms = meta.permissions();
+            #[allow(clippy::permissions_set_readonly_false)]
+            perms.set_readonly(!writable);
+            let _ = fs::set_permissions(path, perms);
+        }
+    }
+}
+
+/// Remove a directory tree that may hold read-only files.
+fn remove_tree(dir: &Path) -> Result<()> {
+    if !dir.exists() {
+        return Ok(());
+    }
+    make_tree_writable(dir);
+    fs::remove_dir_all(dir).map_err(io_err(format!("cannot remove {}", dir.display())))
+}
+
+fn make_tree_writable(dir: &Path) {
+    set_writable(dir, true);
+    if let Ok(entries) = fs::read_dir(dir) {
+        for e in entries.filter_map(|e| e.ok()) {
+            let p = e.path();
+            if e.file_type().is_ok_and(|t| t.is_dir()) {
+                make_tree_writable(&p);
+            } else {
+                set_writable(&p, true);
+            }
+        }
+    }
+}
+
+/// Render one output file by name (`service.toml`) without installing it.
+pub fn print(rata: &Rata, name: &str) -> Result<std::result::Result<String, String>> {
+    let srcs = sources(rata)?;
+    let Some(src) = srcs
+        .iter()
+        .find(|s| s.name == name || s.rel == name || s.target_rel() == name)
+    else {
+        let names: Vec<&str> = srcs.iter().map(|s| s.name.as_str()).collect();
+        return Err(Error::Install(format!(
+            "no source for {name} (sources: {})",
+            if names.is_empty() {
+                "none".to_string()
+            } else {
+                names.join(", ")
+            }
+        )));
+    };
+    let when = crate::datetime::format(jiff::Timestamp::now());
+    Ok(render(rata, src, &when))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn setup() -> (tempfile::TempDir, Rata) {
+        let tmp = tempfile::tempdir().unwrap();
+        fs::create_dir_all(tmp.path().join("core/cfg")).unwrap();
+        let rata = Rata::from_path(tmp.path()).unwrap();
+        (tmp, rata)
+    }
+
+    fn cleanup(rata: &Rata) {
+        make_tree_writable(&rata.work_dir());
+    }
+
+    const SERVICE: &str = "{% const n = 2 %}\n{% for i in range(0, n) %}\n[[service]]\nname = \"W{{ i }}\"\nstart = \"worker {{ i }}\"\n{% end %}\n";
+
+    #[test]
+    fn installs_read_only_and_replaces() {
+        let (_tmp, rata) = setup();
+        fs::write(rata.core_cfg_dir().join("service.toml"), SERVICE).unwrap();
+        fs::write(rata.core_cfg_dir().join("extra.toml"), "a = {{ 1 + 1 }}\n").unwrap();
+        let r = install(&rata, false).unwrap();
+        assert!(r.ok(), "{:?}", r.errors);
+        assert_eq!(r.files.len(), 2);
+        let svc = fs::read_to_string(rata.config_path()).unwrap();
+        assert!(svc.contains("name = \"W1\""), "{svc}");
+        assert!(is_generated(&svc));
+        let c = crate::config::Config::load(&rata).unwrap();
+        assert_eq!(c.services.len(), 2);
+        let extra = fs::read_to_string(rata.cfg_dir().join("extra.toml")).unwrap();
+        assert!(extra.starts_with("a = 2\n"));
+        assert!(
+            fs::write(rata.config_path(), "x").is_err(),
+            "output is read-only"
+        );
+
+        // A source removed: its output goes away on the next install.
+        fs::remove_file(rata.core_cfg_dir().join("extra.toml")).unwrap();
+        let r = install(&rata, false).unwrap();
+        assert_eq!(r.removed, vec!["work/cfg/extra.toml"]);
+        assert!(!rata.cfg_dir().join("extra.toml").exists());
+        assert!(!rata.work_dir().join("cfg.old").exists());
+        cleanup(&rata);
+    }
+
+    #[test]
+    fn errors_change_nothing_and_name_the_source() {
+        let (_tmp, rata) = setup();
+        fs::write(rata.core_cfg_dir().join("service.toml"), SERVICE).unwrap();
+        install(&rata, false).unwrap();
+        let before = fs::read_to_string(rata.config_path()).unwrap();
+
+        // A rex error.
+        fs::write(
+            rata.core_cfg_dir().join("service.toml"),
+            "[[service]]\nname = {{ \"a\" + 1 }}\nstart = \"x\"\n",
+        )
+        .unwrap();
+        let r = install(&rata, false).unwrap();
+        assert!(!r.ok());
+        assert!(
+            r.errors[0].message.contains("--> core/cfg/service.toml:2:"),
+            "{}",
+            r.errors[0].message
+        );
+        assert_eq!(fs::read_to_string(rata.config_path()).unwrap(), before);
+
+        // A config error after a loop, mapped back through the markers.
+        fs::write(
+            rata.core_cfg_dir().join("service.toml"),
+            "{% for i in [1, 2] %}\n[[service]]\nname = \"W{{ i }}\"\nstart = \"x {{ i }}\"\n{% end %}\n[[service]]\nname = \"BAD\"\nstart = \"\"\n",
+        )
+        .unwrap();
+        let r = install(&rata, false).unwrap();
+        assert!(!r.ok());
+        let m = &r.errors[0].message;
+        assert!(m.contains("= source: core/cfg/service.toml:8"), "{m}");
+        assert_eq!(fs::read_to_string(rata.config_path()).unwrap(), before);
+        cleanup(&rata);
+    }
+
+    #[test]
+    fn check_changes_nothing() {
+        let (_tmp, rata) = setup();
+        fs::write(rata.core_cfg_dir().join("service.toml"), SERVICE).unwrap();
+        let r = install(&rata, true).unwrap();
+        assert!(r.ok());
+        assert!(!rata.cfg_dir().exists());
+    }
+
+    #[test]
+    fn duplicate_sources_are_an_error() {
+        let (tmp, rata) = setup();
+        fs::write(rata.core_cfg_dir().join("x.toml"), "").unwrap();
+        fs::create_dir_all(tmp.path().join("addon/cfg")).unwrap();
+        fs::write(tmp.path().join("addon/cfg/x.toml"), "").unwrap();
+        let e = install(&rata, false).unwrap_err().to_string();
+        assert!(e.contains("addon/cfg/x.toml and core/cfg/x.toml"), "{e}");
+    }
+
+    #[test]
+    fn refuses_hand_written_files_until_adopted() {
+        let (_tmp, rata) = setup();
+        fs::create_dir_all(rata.cfg_dir()).unwrap();
+        fs::write(rata.cfg_dir().join("service.toml"), "# mine\n").unwrap();
+        let e = install(&rata, false).unwrap_err().to_string();
+        assert!(e.contains("rata install --adopt"), "{e}");
+        let moved = adopt(&rata).unwrap();
+        assert_eq!(moved, vec![rata.core_cfg_dir().join("service.toml")]);
+        let r = install(&rata, false).unwrap();
+        assert!(r.ok(), "{:?}", r.errors);
+        assert!(
+            fs::read_to_string(rata.config_path())
+                .unwrap()
+                .starts_with("# mine\n")
+        );
+        cleanup(&rata);
+    }
+
+    #[test]
+    fn recovers_an_interrupted_swap() {
+        let (_tmp, rata) = setup();
+        fs::write(rata.core_cfg_dir().join("service.toml"), SERVICE).unwrap();
+        install(&rata, false).unwrap();
+        let work = rata.work_dir();
+        set_writable(&rata.cfg_dir(), true);
+        fs::rename(rata.cfg_dir(), work.join("cfg.old")).unwrap();
+        fs::create_dir(work.join("cfg.new")).unwrap();
+        install(&rata, false).unwrap();
+        assert!(rata.config_path().is_file());
+        assert!(!work.join("cfg.old").exists());
+        assert!(!work.join("cfg.new").exists());
+        cleanup(&rata);
+    }
+
+    #[test]
+    fn rata_names() {
+        let (_tmp, rata) = setup();
+        fs::write(
+            rata.core_cfg_dir().join("x.toml"),
+            "a = {{ [rata.file, rata.target, rata.package, rata.version_major >= 0] }}\nb = {{ rata.root }}\n",
+        )
+        .unwrap();
+        let srcs = sources(&rata).unwrap();
+        let out = render(&rata, &srcs[0], "now").unwrap();
+        assert!(
+            out.starts_with("a = [\"core/cfg/x.toml\", \"work/cfg/x.toml\", \"core\", true]\n"),
+            "{out}"
+        );
+        assert!(
+            out.contains("\n#@ generated from core/cfg/x.toml by rata install "),
+            "{out}"
+        );
+        assert!(out.ends_with(" at now\n"), "{out}");
+    }
+
+    #[test]
+    fn config_errors_name_their_source() {
+        let (_tmp, rata) = setup();
+        fs::create_dir_all(rata.cfg_dir()).unwrap();
+        // A rendered file (it has the footer) whose line 3 came from line 7.
+        let text = "#@ for x: pass 1 of 1   [core/cfg/service.toml:6]\n[[service]]\nname = \"\"\nstart = \"x\"\n#@ generated from core/cfg/service.toml by rata install 0.7.0 at now\n";
+        fs::write(rata.config_path(), text).unwrap();
+        let e = crate::config::Config::load(&rata).unwrap_err();
+        assert_eq!(
+            error_source(&e).as_deref(),
+            Some("core/cfg/service.toml:7"),
+            "{e}"
+        );
+
+        // A parse error is mapped too.
+        fs::write(
+            rata.config_path(),
+            format!(
+                "x = = 1\n{}\n",
+                "#@ generated from core/cfg/service.toml by rata install 0.7.0 at now"
+            ),
+        )
+        .unwrap();
+        let e = crate::config::Config::load(&rata).unwrap_err();
+        assert_eq!(
+            error_source(&e).as_deref(),
+            Some("core/cfg/service.toml:1"),
+            "{e}"
+        );
+
+        // A hand-written file is not.
+        fs::write(rata.config_path(), "[[service]]\nname = \"\"\n").unwrap();
+        let e = crate::config::Config::load(&rata).unwrap_err();
+        assert_eq!(error_source(&e), None);
+    }
+
+    #[test]
+    fn print_renders_one_file() {
+        let (_tmp, rata) = setup();
+        fs::write(rata.core_cfg_dir().join("x.toml"), "a = {{ 2 * 3 }}\n").unwrap();
+        for name in ["x.toml", "core/cfg/x.toml", "work/cfg/x.toml"] {
+            let out = print(&rata, name).unwrap().unwrap();
+            assert!(out.starts_with("a = 6\n"), "{out}");
+        }
+        let e = print(&rata, "y.toml").unwrap_err().to_string();
+        assert!(e.contains("no source for y.toml (sources: x.toml)"), "{e}");
+        assert!(!rata.cfg_dir().exists(), "print changes nothing");
+    }
+
+    #[test]
+    fn adopt_refuses_to_overwrite_a_source() {
+        let (_tmp, rata) = setup();
+        fs::create_dir_all(rata.cfg_dir()).unwrap();
+        fs::write(rata.cfg_dir().join("service.toml"), "# mine\n").unwrap();
+        fs::write(rata.core_cfg_dir().join("service.toml"), "# source\n").unwrap();
+        let e = adopt(&rata).unwrap_err().to_string();
+        assert!(e.contains("already exists"), "{e}");
+        assert!(rata.config_path().is_file(), "nothing was moved");
+    }
+
+    #[test]
+    fn invalid_utf8_source_is_reported() {
+        let (_tmp, rata) = setup();
+        fs::write(rata.core_cfg_dir().join("x.toml"), b"a = \"\xff\"\n").unwrap();
+        let r = install(&rata, true).unwrap();
+        assert!(
+            r.errors[0]
+                .message
+                .contains("core/cfg/x.toml is not valid UTF-8"),
+            "{:?}",
+            r.errors
+        );
+    }
+
+    #[test]
+    fn no_sources_is_an_error() {
+        let (_tmp, rata) = setup();
+        let e = install(&rata, false).unwrap_err().to_string();
+        assert!(e.contains("no config sources found"), "{e}");
+    }
+
+    #[test]
+    fn source_lines() {
+        let text = "a\n#@ for x: pass 1 of 2   [core/cfg/s.toml:3]\nb\nc\n#@ end for   [core/cfg/s.toml:9]\nd\n#@ generated from core/cfg/s.toml by rata install 0.7.0 at now\n";
+        assert_eq!(source_line(text, 1), Some(("core/cfg/s.toml".into(), 1)));
+        assert_eq!(source_line(text, 4), Some(("core/cfg/s.toml".into(), 4)));
+        assert_eq!(source_line(text, 6), Some(("core/cfg/s.toml".into(), 9)));
+    }
+}

@@ -404,6 +404,15 @@ impl ArchiveConfig {
                     ));
                 }
             }
+            let root_n = normalize(root);
+            if dir.file_name().is_some_and(|n| n == "cfg")
+                && dir.parent().and_then(|p| p.parent()) == Some(root_n.as_path())
+            {
+                return Err(invalid(
+                    r.path.span().start,
+                    "path must not be a config directory (*/cfg): those are config sources".into(),
+                ));
+            }
 
             if r.patterns.get_ref().is_empty() {
                 return Err(invalid(
@@ -737,6 +746,10 @@ mod tests {
         assert!(
             err("[[rule]]\npath = \"work/cfg\"\nmatch = [\"*\"]\ndelete_after = \"1d\"\n")
                 .contains("must not be work/cfg")
+        );
+        assert!(
+            err("[[rule]]\npath = \"core/cfg\"\nmatch = [\"*\"]\ndelete_after = \"1d\"\n")
+                .contains("must not be a config directory")
         );
         assert!(
             err("[[rule]]\npath = \"work/log\"\nmatch = []\ndelete_after = \"1d\"\n")

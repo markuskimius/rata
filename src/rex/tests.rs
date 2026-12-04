@@ -1,0 +1,796 @@
+//! Tests for the language and the built-ins. Most cases come from the
+//! examples in `docs/rex.md`.
+
+use super::*;
+
+/// Evaluate and show the value as rex text.
+fn ev(src: &str) -> String {
+    match Env::new().eval(src, "test") {
+        Ok(v) => v.to_string(),
+        Err(e) => panic!("{src}\n{e}"),
+    }
+}
+
+/// Evaluate, expecting an error; return its code.
+fn code(src: &str) -> String {
+    match Env::new().eval(src, "test") {
+        Ok(v) => panic!("{src}: expected an error, got {v}"),
+        Err(e) => e.code.to_string(),
+    }
+}
+
+fn check(cases: &[(&str, &str)]) {
+    for (src, want) in cases {
+        assert_eq!(ev(src), *want, "{src}");
+    }
+}
+
+fn check_err(cases: &[(&str, &str)]) {
+    for (src, want) in cases {
+        assert_eq!(code(src), *want, "{src}");
+    }
+}
+
+#[test]
+fn literals() {
+    check(&[
+        ("42", "42"),
+        ("1_000", "1000"),
+        ("0x1F", "31"),
+        ("0o17", "15"),
+        ("0b101", "5"),
+        ("1.5", "1.5"),
+        ("1e3", "1000.0"),
+        ("2.5e-3", "0.0025"),
+        ("-9223372036854775808", "-9223372036854775808"),
+        ("null", "null"),
+        ("true", "true"),
+        ("nan", "nan"),
+        ("-inf", "-inf"),
+        (r#""a\n\"b\"""#, r#""a\n\"b\"""#),
+        (r#""\u00e9\u{1F600}\ud83d\ude00""#, "\"é😀😀\""),
+        (r"'C:\logs'", r#""C:\\logs""#),
+        ("\"a\r\nb\"", r#""a\nb""#),
+        ("'a\r\nb'", r#""a\nb""#),
+        ("[1, \"a\", null,]", r#"[1, "a", null]"#),
+        (r#"{"a": 1, "b-c": 2}"#, r#"{"a": 1, "b-c": 2}"#),
+        ("1 /* inline */ + # to the end\n 2", "3"),
+        ("1e300", "1e300"),
+        ("0.1", "0.1"),
+        ("3.0", "3.0"),
+    ]);
+    check_err(&[
+        ("012", "rex.syntax.number"),
+        ("0x", "rex.syntax.number"),
+        ("1e400", "rex.syntax.number"),
+        ("9223372036854775808", "rex.syntax.number"),
+        ("99999999999999999999", "rex.syntax.number"),
+        ("1__0", "rex.syntax.number"),
+        ("12abc", "rex.syntax.number"),
+        (r#""\q""#, "rex.syntax.escape"),
+        (r#""\ud800""#, "rex.syntax.escape"),
+        (r#""abc"#, "rex.syntax.unclosed"),
+        ("/* x", "rex.syntax.unclosed"),
+        (r#"{"a": 1, "a": 2}"#, "rex.syntax.key"),
+        ("1 +", "rex.syntax.token"),
+        ("a < b < c", "rex.syntax.token"),
+        ("const local = 1", "rex.syntax.reserved"),
+        ("let x = 1; x", "rex.syntax.reserved"),
+        ("1 & 2", "rex.syntax.token"),
+    ]);
+}
+
+#[test]
+fn json_is_rex() {
+    let doc = r#"{"name": "x", "n": [1, 2.5, -3, 1E5, true, false, null],
+                 "o": {"k\/": "\b\f\n\r\t\u0041"}}"#;
+    assert_eq!(
+        ev(doc),
+        r#"{"name": "x", "n": [1, 2.5, -3, 100000.0, true, false, null], "o": {"k/": "\b\f\n\r\tA"}}"#
+    );
+}
+
+#[test]
+fn arithmetic() {
+    check(&[
+        ("1 + 2 * 3", "7"),
+        ("7 / 2", "3.5"),
+        ("6 / 2", "3.0"),
+        ("7 // 2", "3"),
+        ("-7 // 2", "-4"),
+        ("7.5 // 2", "3.0"),
+        ("-7 % 2", "1"),
+        ("7 % -2", "-1"),
+        ("-7.0 % 2", "1.0"),
+        ("2 ** 3", "8"),
+        ("-2 ** 2", "-4"),
+        ("2 ** 3 ** 2", "512"),
+        ("2.0 ** -1", "0.5"),
+        ("1 + 1.5", "2.5"),
+        ("1.0 / 0", "inf"),
+        ("-1 / 0.0", "-inf"),
+        ("0.0 / 0", "nan"),
+        ("1.0 % 0", "nan"),
+        ("1.0 // 0", "inf"),
+        ("\"a\" + \"b\"", "\"ab\""),
+        ("[1] + [2, 3]", "[1, 2, 3]"),
+        ("(1 + 2) * 3", "9"),
+        ("-(-3)", "3"),
+        ("0 ** 0", "1"),
+        ("(-1) ** 3", "-1"),
+    ]);
+    check_err(&[
+        ("1 / 0", "rex.value.division"),
+        ("1 // 0", "rex.value.division"),
+        ("1 % 0", "rex.value.division"),
+        ("0 / 0", "rex.value.division"),
+        ("9223372036854775807 + 1", "rex.value.overflow"),
+        ("-9223372036854775808 // -1", "rex.value.overflow"),
+        ("2 ** 64", "rex.value.overflow"),
+        ("2 ** -1", "rex.value.argument"),
+        ("\"api-\" + 1", "rex.type.operand"),
+        ("-\"x\"", "rex.type.operand"),
+        ("1 < \"2\"", "rex.type.operand"),
+    ]);
+}
+
+#[test]
+fn comparison() {
+    check(&[
+        ("1 == 1.0", "true"),
+        ("1 != \"1\"", "true"),
+        ("[1, {\"a\": 2}] == [1.0, {\"a\": 2}]", "true"),
+        ("{\"a\": 1, \"b\": 2} == {\"b\": 2, \"a\": 1}", "true"),
+        ("nan == nan", "false"),
+        ("nan < 1", "false"),
+        ("9007199254740993 == 9007199254740992.0", "false"),
+        ("9007199254740993 > 9007199254740992.0", "true"),
+        ("\"a\" < \"b\"", "true"),
+        ("2 <= 2.0", "true"),
+        ("1 < 1.5", "true"),
+        ("-1 > -1.5", "true"),
+    ]);
+    check_err(&[("upper == upper", "rex.type.operand")]);
+}
+
+#[test]
+fn logic() {
+    check(&[
+        ("true && false", "false"),
+        ("false && error(\"x\")", "false"),
+        ("true || error(\"x\")", "true"),
+        ("!true", "false"),
+        ("null ?? 5", "5"),
+        ("0 ?? 5", "0"),
+        ("1 ?? error(\"x\")", "1"),
+        ("true ? 1 : error(\"x\")", "1"),
+        ("false ? 1 : 2", "2"),
+        ("false ? 1 : true ? 2 : 3", "2"),
+    ]);
+    check_err(&[
+        ("1 && true", "rex.type.condition"),
+        ("!0", "rex.type.condition"),
+        ("\"\" ? 1 : 2", "rex.type.condition"),
+    ]);
+}
+
+#[test]
+fn constants_and_scope() {
+    check(&[
+        ("const a = 2; a * 3", "6"),
+        ("const a = 2", "2"),
+        ("const a = 2;", "2"),
+        ("1 + 2; 3 + 4", "7"),
+        ("(const t = 1) + t", "2"),
+        (
+            "const fact = fn(n) { n <= 1 ? 1 : n * fact(n - 1) }; fact(5)",
+            "120",
+        ),
+        (
+            "const even = fn(n) { n == 0 ? true : odd(n - 1) };
+             const odd = fn(n) { n == 0 ? false : even(n - 1) };
+             even(10)",
+            "true",
+        ),
+        (
+            "const f = fn() { const a = 2; a }; const a = 1; [f(), a]",
+            "[2, 1]",
+        ),
+        ("const upper = 5; upper", "5"),
+        ("const f = fn(x, y) { x + y }; f(const a = 1, 2); a", "1"),
+        ("const a = const b = 1; a + b", "2"),
+    ]);
+    check_err(&[
+        ("const a = 1; const a = 2", "rex.name.duplicate"),
+        ("const x = x + 1", "rex.name.uninitialized"),
+        ("false ? (const x = 1) : 0; x", "rex.name.uninitialized"),
+        ("prot", "rex.name.unknown"),
+        ("{host: 1}", "rex.name.unknown"),
+        ("_", "rex.name.unknown"),
+        ("fn(x) { const x = 1 }", "rex.name.duplicate"),
+    ]);
+}
+
+#[test]
+fn unknown_name_hints() {
+    let e = Env::new()
+        .eval("const port = 1; prot + 1", "t")
+        .unwrap_err();
+    assert_eq!(e.hint.as_deref(), Some("did you mean `port`?"));
+    let e = Env::new().eval("{host: 1}", "t").unwrap_err();
+    assert!(e.hint.unwrap().contains("\"host\": ..."));
+    let e = Env::new().eval("uper(\"x\")", "t").unwrap_err();
+    assert_eq!(e.hint.as_deref(), Some("did you mean `upper`?"));
+}
+
+#[test]
+fn access() {
+    check(&[
+        (r#"const o = {"db": {"host": "x"}}; o.db.host"#, r#""x""#),
+        (r#"const o = {"db": {"host": "x"}}; o.db?.port"#, "null"),
+        (r#"const o = {"db": {"host": "x"}}; o?.cache?.size"#, "null"),
+        (r#"const o = {"db": {"host": "x"}}; o?.cache.size"#, "null"),
+        (r#"const o = {"db": {"host": "x"}}; o.db?.["port"]"#, "null"),
+        (
+            r#"const o = {"db": {"host": "x"}}; o.db?.port ?? 5432"#,
+            "5432",
+        ),
+        (
+            r#"const db = {"host": "x", "user": null}; db["port", 5432]"#,
+            "5432",
+        ),
+        (
+            r#"const db = {"host": "x", "user": null}; db["user", "admin"]"#,
+            "null",
+        ),
+        ("[10, 20][5, 0]", "0"),
+        ("[10, 20][-1]", "20"),
+        ("null?.[\"k\", 1]", "null"),
+        (r#"{}?.["k", 1]"#, "1"),
+        (r#"{"k": null}?.["k", 1]"#, "null"),
+        (r#"{"k": 5}?.["k", 1]"#, "5"),
+        (r#"{"k": null}?.["k"] ?? 1"#, "1"),
+        (r#"const k = "a"; {k: 1}"#, r#"{"a": 1}"#),
+        (r#"const k = "a"; {k: 1}[k]"#, "1"),
+        (r#"{"if": 1}.if"#, "1"),
+        ("null?.a.b.c", "null"),
+        ("[1, 2]?.[5]", "null"),
+    ]);
+    check_err(&[
+        (r#"{"a": 1}.b"#, "rex.value.key"),
+        ("[1, 2][5]", "rex.value.index"),
+        (r#"[1, 2]["a"]"#, "rex.type.index"),
+        (r#"{"a": 1}[0]"#, "rex.type.index"),
+        (r#""abc"[0]"#, "rex.type.index"),
+        ("5?.x", "rex.type.index"),
+        ("null.x", "rex.type.index"),
+        ("{1: \"x\"}", "rex.type.key"),
+        (r#"const k = "a"; {k: 1, k: 2}"#, "rex.value.duplicate"),
+    ]);
+}
+
+#[test]
+fn functions() {
+    check(&[
+        ("const double = fn(x) { x * 2 }; double(4)", "8"),
+        ("map([1, 2], fn(x) { x * 2 })", "[2, 4]"),
+        ("map([1, 2], fn(x) { const y = x * 2; y + 1 })", "[3, 5]"),
+        ("fn(x) { x + 1 }(2)", "3"),
+        ("const add = fn(a) { fn(b) { a + b } }; add(1)(2)", "3"),
+        ("fn(x) { const y = x * 2 }(3)", "6"),
+        ("fn(x) { x + 1; }(1)", "2"),
+        (
+            "const c = fn(host, port = 5432, user = \"u\") { [host, port, user] }; c(\"db\")",
+            r#"["db", 5432, "u"]"#,
+        ),
+        (
+            "const c = fn(host, port = 5432) { [host, port] }; c(\"db\", null)",
+            r#"["db", null]"#,
+        ),
+        ("fn(w, h = w) { w * h }(3)", "9"),
+        (
+            "const log = fn(level, ...parts) { level + \": \" + join(parts, \" \") }; log(\"warn\", \"disk\", \"90%\")",
+            r#""warn: disk 90%""#,
+        ),
+        (
+            "const log = fn(level, ...parts) { level + \": \" + join(parts, \" \") }; log(\"ok\")",
+            r#""ok: ""#,
+        ),
+        ("fn(a, b) { a - b }(...[5, 3])", "2"),
+        ("map([\"a\", \"b\"], upper)", r#"["A", "B"]"#),
+        ("fn(...xs) { len(xs) }()", "0"),
+        (
+            "const base = 8080; const port = fn(n, start = base) { start + n }; port(1)",
+            "8081",
+        ),
+    ]);
+    check_err(&[
+        ("fn(x) { x }()", "rex.type.arguments"),
+        ("fn(x) { x }(1, 2)", "rex.type.arguments"),
+        ("5(1)", "rex.type.call"),
+        ("upper(5)", "rex.type.arguments"),
+        ("upper()", "rex.type.arguments"),
+        ("fn(a = 1, b) { a }", "rex.syntax.pattern"),
+        ("fn(...) { 1 }", "rex.syntax.pattern"),
+        ("fn(...a, b) { 1 }", "rex.syntax.pattern"),
+        ("fn() { }", "rex.syntax.token"),
+    ]);
+}
+
+#[test]
+fn destructuring_and_spread() {
+    check(&[
+        ("const [host, port] = [\"db\", 5432]; port", "5432"),
+        ("const [first, ...rest] = [1, 2, 3]; rest", "[2, 3]"),
+        ("const [a, ...] = [1, 2, 3]; a", "1"),
+        ("const [_, second] = [1, 2]; second", "2"),
+        ("const [a, b = 0] = [1]; [a, b]", "[1, 0]"),
+        (
+            r#"const {"host": h, "port": p = 5432, ...} = {"host": "x", "user": "u"}; [h, p]"#,
+            r#"["x", 5432]"#,
+        ),
+        (
+            r#"const {"host": h, ...others} = {"host": "x", "port": 1}; others"#,
+            r#"{"port": 1}"#,
+        ),
+        (
+            r#"const [k, {"port": p}] = ["a", {"port": 1}]; [k, p]"#,
+            r#"["a", 1]"#,
+        ),
+        (
+            r#"map(entries({"a": 1}), fn([k, v]) { k + "=" + str(v) })"#,
+            r#"["a=1"]"#,
+        ),
+        ("const a = [1]; const b = [3]; [...a, 2, ...b]", "[1, 2, 3]"),
+        (
+            r#"const d = {"host": "x", "port": 1}; {...d, "port": 8081}"#,
+            r#"{"host": "x", "port": 8081}"#,
+        ),
+        (r#"{"a": 1, ...{"a": 2}}"#, r#"{"a": 2}"#),
+    ]);
+    check_err(&[
+        ("const [a, b] = [1, 2, 3]", "rex.value.pattern"),
+        ("const [a, b] = [1]", "rex.value.pattern"),
+        (
+            r#"const {"host": h} = {"host": "x", "port": 1}"#,
+            "rex.value.pattern",
+        ),
+        (r#"const {"port": p} = {}"#, "rex.value.pattern"),
+        ("const [a] = {}", "rex.type.pattern"),
+        ("const {} = []", "rex.type.pattern"),
+        ("[...{}]", "rex.type.spread"),
+        ("{...[1]}", "rex.type.spread"),
+        ("fn(x) { x }(...5)", "rex.type.spread"),
+        ("const [...a, b] = [1]", "rex.syntax.pattern"),
+    ]);
+}
+
+#[test]
+fn types_and_conversion() {
+    check(&[
+        ("type(1)", r#""int""#),
+        ("type(1.0)", r#""float""#),
+        ("type(upper)", r#""function""#),
+        ("str(255, 16)", r#""ff""#),
+        ("str(-255, 2)", r#""-11111111""#),
+        ("str(3.0)", r#""3.0""#),
+        ("str(1e300)", r#""1e300""#),
+        ("str(null)", r#""null""#),
+        ("int(-3.7)", "-3"),
+        ("int(3.7)", "3"),
+        ("int(\"ff\", 16)", "255"),
+        ("int(\"-42\")", "-42"),
+        ("float(\"1e3\")", "1000.0"),
+        ("float(\"-inf\")", "-inf"),
+        ("float(2)", "2.0"),
+        ("bool(\"true\")", "true"),
+        ("truthy(0)", "false"),
+        ("truthy(nan)", "false"),
+        ("truthy({})", "false"),
+        ("truthy(\"x\")", "true"),
+        ("truthy(upper)", "true"),
+        ("fixed(2, 3)", r#""2.000""#),
+        ("fixed(2.5, 0)", r#""3""#),
+        ("fixed(-2.5, 0)", r#""-3""#),
+        ("fixed(0.125, 2)", r#""0.13""#),
+        ("fixed(-0.001, 2)", r#""0.00""#),
+        ("fixed(1.005, 2)", r#""1.00""#),
+        ("fixed(999.5, 0)", r#""1000""#),
+        (
+            r#"to_json({"a": [1, 2.0, "x", null]})"#,
+            r#""{\"a\":[1,2.0,\"x\",null]}""#,
+        ),
+        (
+            r#"from_json("{\"a\": [1, 2.5, -3e2]}")"#,
+            r#"{"a": [1, 2.5, -300.0]}"#,
+        ),
+        ("is_nan(nan)", "true"),
+        ("is_inf(-inf)", "true"),
+        ("is_inf(1)", "false"),
+    ]);
+    check_err(&[
+        ("int(nan)", "rex.value.convert"),
+        ("int(1e30)", "rex.value.convert"),
+        ("int(\"abc\")", "rex.value.convert"),
+        ("int(\"1_000\")", "rex.value.convert"),
+        ("int(\" 1\")", "rex.value.convert"),
+        ("bool(\"yes\")", "rex.value.convert"),
+        ("float(\"1.\")", "rex.value.convert"),
+        ("float(\"1e400\")", "rex.value.convert"),
+        ("str([1])", "rex.type.arguments"),
+        ("str(1.5, 16)", "rex.type.arguments"),
+        ("to_json(nan)", "rex.value.json"),
+        ("to_json(upper)", "rex.value.json"),
+        (r#"from_json("{")"#, "rex.value.json"),
+        (r#"from_json("01")"#, "rex.value.json"),
+        (r#"from_json("{\"a\":1,\"a\":2}")"#, "rex.value.json"),
+    ]);
+}
+
+#[test]
+fn math() {
+    check(&[
+        ("abs(-3)", "3"),
+        ("abs(-2.5)", "2.5"),
+        ("sign(-2.5)", "-1"),
+        ("sign(0)", "0"),
+        ("min(3, 1, 2)", "1"),
+        ("max(1, 2.5)", "2.5"),
+        ("max(1, nan)", "nan"),
+        ("clamp(5, 0, 3)", "3"),
+        ("clamp(-1, 0, 3)", "0"),
+        ("floor(-3.7)", "-4"),
+        ("ceil(-3.7)", "-3"),
+        ("trunc(-3.7)", "-3"),
+        ("round(-3.7)", "-4"),
+        ("round(-3.5)", "-4"),
+        ("round(2.5)", "3"),
+        ("round(-2.5)", "-3"),
+        ("round(3.14159, 2)", "3.14"),
+        ("round(2.675, 2)", "2.67"),
+        ("round(2.5, 0)", "3.0"),
+        ("round(5)", "5"),
+        ("sqrt(4)", "2.0"),
+        ("sqrt(-1)", "nan"),
+        ("ln(0)", "-inf"),
+        ("log10(1000)", "3.0"),
+        ("log2(8)", "3.0"),
+        ("max(1, cpus() // 2) >= 1", "true"),
+    ]);
+    check_err(&[
+        ("abs(-9223372036854775808)", "rex.value.overflow"),
+        ("floor(inf)", "rex.value.convert"),
+        ("sign(nan)", "rex.value.convert"),
+        ("min(1)", "rex.type.arguments"),
+        ("clamp(1, 3, 0)", "rex.value.argument"),
+        ("round(1.5, 16)", "rex.value.argument"),
+    ]);
+}
+
+#[test]
+fn strings() {
+    check(&[
+        ("upper(\"straße\")", r#""STRASSE""#),
+        ("lower(\"ABC\")", r#""abc""#),
+        ("trim(\"  a b \\n\")", r#""a b""#),
+        ("trim_start(\"  a \")", r#""a ""#),
+        ("trim_end(\"  a \")", r#""  a""#),
+        ("starts_with(\"api-1\", \"api\")", "true"),
+        ("ends_with(\"x.log\", \".log\")", "true"),
+        ("strip_prefix(\"api-1\", \"api-\")", r#""1""#),
+        ("strip_prefix(\"x\", \"api-\")", r#""x""#),
+        ("strip_suffix(\"x.log\", \".log\")", r#""x""#),
+        ("replace(\"a-b-c\", \"-\", \"+\")", r#""a+b+c""#),
+        ("split(\"a,b,,c\", \",\")", r#"["a", "b", "", "c"]"#),
+        ("join([\"a\", \"b\"], \",\")", r#""a,b""#),
+        ("chars(\"hé\")", r#"["h", "é"]"#),
+        ("repeat(\"ab\", 2)", r#""abab""#),
+        ("pad_left(\"7\", 3, \"0\")", r#""007""#),
+        ("pad_right(\"ab\", 4)", r#""ab  ""#),
+        ("pad_left(\"abcd\", 2)", r#""abcd""#),
+        ("len(\"hé\")", "2"),
+        ("len([1, 2])", "2"),
+        ("len({\"a\": 1})", "1"),
+        ("contains(\"hello\", \"ell\")", "true"),
+        ("contains([1, 2], 2.0)", "true"),
+        ("index_of(\"héllo\", \"l\")", "2"),
+        ("index_of([1, 2], 3)", "null"),
+        ("slice(\"hello\", 1, 3)", r#""el""#),
+        ("slice([1, 2, 3], -2)", "[2, 3]"),
+        ("slice([1, 2, 3], 5)", "[]"),
+        ("slice(\"hello\", 3, 1)", r#""""#),
+    ]);
+    check_err(&[
+        ("split(\"a\", \"\")", "rex.value.argument"),
+        ("replace(\"a\", \"\", \"b\")", "rex.value.argument"),
+        ("repeat(\"a\", -1)", "rex.value.argument"),
+        ("join([1], \",\")", "rex.type.arguments"),
+        ("pad_left(\"a\", 3, \"xy\")", "rex.value.argument"),
+        ("contains({}, \"a\")", "rex.type.arguments"),
+    ]);
+}
+
+#[test]
+fn arrays() {
+    check(&[
+        ("filter([1, 5, 10], fn(x) { x > 3 })", "[5, 10]"),
+        ("all([1, 5, 10], fn(x) { x > 3 })", "false"),
+        ("any([1, 5, 10], fn(x) { x > 3 })", "true"),
+        ("all([], fn(x) { x > 3 })", "true"),
+        ("any([], fn(x) { x > 3 })", "false"),
+        ("all([1, \"x\"], fn(x) { x > 3 })", "false"),
+        ("reduce([1, 2, 3], 0, fn(acc, x) { acc + x })", "6"),
+        ("find([1, 5, 10], fn(x) { x > 3 })", "5"),
+        ("find([1], fn(x) { x > 3 })", "null"),
+        ("sort([3, 1.5, nan, 2])", "[1.5, 2, 3, nan]"),
+        ("sort([\"b\", \"a\"])", r#"["a", "b"]"#),
+        (
+            "sort_by([\"ccc\", \"a\", \"bb\"], fn(s) { len(s) })",
+            r#"["a", "bb", "ccc"]"#,
+        ),
+        ("reverse([1, 2])", "[2, 1]"),
+        ("unique([1, 2, 1.0, 3])", "[1, 2, 3]"),
+        ("flatten([1, [2, [3]]])", "[1, 2, [3]]"),
+        ("zip([1, 2, 3], [\"a\", \"b\"])", r#"[[1, "a"], [2, "b"]]"#),
+        ("enumerate([\"a\"])", r#"[[0, "a"]]"#),
+        ("range(0, 10, 3)", "[0, 3, 6, 9]"),
+        ("range(3, 0, -1)", "[3, 2, 1]"),
+        ("range(5, 0)", "[]"),
+        ("sum([1, 2, 3])", "6"),
+        ("sum([1, 2.5])", "3.5"),
+        ("sum([])", "0"),
+        ("map(range(0, 3), fn(i) { 8080 + i })", "[8080, 8081, 8082]"),
+        ("join(map([\"a\", \"b\"], upper), \",\")", r#""A,B""#),
+    ]);
+    check_err(&[
+        ("filter([1], fn(x) { 1 })", "rex.type.condition"),
+        ("sort([1, \"a\"])", "rex.type.arguments"),
+        ("sort([[1]])", "rex.type.arguments"),
+        ("range(0, 5, 0)", "rex.value.argument"),
+        ("range(0, 100000000)", "rex.limit.size"),
+        ("map([1], fn(a, b) { a })", "rex.type.arguments"),
+        ("sum([1, \"a\"])", "rex.type.arguments"),
+        ("sum([9223372036854775807, 1])", "rex.value.overflow"),
+    ]);
+}
+
+#[test]
+fn objects() {
+    check(&[
+        (r#"keys({"b": 1, "a": 2})"#, r#"["b", "a"]"#),
+        (r#"values({"b": 1, "a": 2})"#, "[1, 2]"),
+        (r#"entries({"a": 1})"#, r#"[["a", 1]]"#),
+        (r#"from_entries([["a", 1]])"#, r#"{"a": 1}"#),
+        (r#"has({"a": null}, "a")"#, "true"),
+        (r#"has({}, "a")"#, "false"),
+        (
+            r#"merge({"a": 1, "b": 1}, {"b": 2})"#,
+            r#"{"a": 1, "b": 2}"#,
+        ),
+        (
+            r#"merge_deep({"a": {"x": 1, "y": [1]}}, {"a": {"y": [2]}})"#,
+            r#"{"a": {"x": 1, "y": [2]}}"#,
+        ),
+        (r#"pick({"a": 1, "b": 2}, ["b", "c"])"#, r#"{"b": 2}"#),
+        (r#"omit({"a": 1, "b": 2}, ["b"])"#, r#"{"a": 1}"#),
+        (r#"map_values({"a": 1}, fn(v) { v * 10 })"#, r#"{"a": 10}"#),
+    ]);
+    check_err(&[
+        (
+            r#"from_entries([["a", 1], ["a", 2]])"#,
+            "rex.value.duplicate",
+        ),
+        ("from_entries([[1, 1]])", "rex.type.key"),
+        ("keys([])", "rex.type.arguments"),
+    ]);
+}
+
+#[test]
+fn paths() {
+    check(&[
+        ("path_base(\"/logs/app.log.gz\")", r#""app.log.gz""#),
+        ("path_stem(\"/logs/app.log.gz\")", r#""app.log""#),
+        ("path_ext(\"/logs/app.log.gz\")", r#""gz""#),
+        ("path_ext(\".bashrc\")", r#""""#),
+        ("path_ext(\"a\")", r#""""#),
+        ("path_dir(\"a\")", r#""""#),
+        ("path_is_absolute(\"relative\")", "false"),
+    ]);
+    if cfg!(windows) {
+        check(&[
+            (
+                "path_join(\"C:\\\\rata\", \"log\", \"a.log\")",
+                r#""C:\\rata\\log\\a.log""#,
+            ),
+            ("path_native(\"C:/rata/log\")", r#""C:\\rata\\log""#),
+            ("path_dir(\"C:\\\\\")", "null"),
+        ]);
+        check_err(&[("path_join(\"a\", \"\\\\b\")", "rex.value.path")]);
+    } else {
+        check(&[
+            (
+                "path_join(\"/opt/rata\", \"log\", \"api.log\")",
+                r#""/opt/rata/log/api.log""#,
+            ),
+            ("path_dir(\"/a/b.log\")", r#""/a""#),
+            ("path_dir(\"/\")", "null"),
+            ("path_native(\"a/b\")", r#""a/b""#),
+            ("path_is_absolute(\"/a\")", "true"),
+        ]);
+        check_err(&[("path_join(\"a\", \"/b\")", "rex.value.path")]);
+    }
+}
+
+#[test]
+fn regexes() {
+    check(&[
+        (r"re_test('api-8081', '\d+')", "true"),
+        (
+            r"re_match('api-8081', '(?<name>[a-z]+)-(\d+)')",
+            r#"{"text": "api-8081", "start": 0, "groups": ["api", "8081"], "named": {"name": "api"}}"#,
+        ),
+        (r"re_match('x', '\d')", "null"),
+        (r"re_match('x1', '(a)?(\d)').groups", r#"[null, "1"]"#),
+        (r"re_match('héllo1', '\d').start", "5"),
+        (
+            r"map(re_match_all('a1b22', '\d+'), fn(m) { m.text })",
+            r#"["1", "22"]"#,
+        ),
+        (r"re_replace('a1b22', '\d+', '#')", r##""a#b#""##),
+        (
+            r#"re_replace("api-8081", '([a-z]+)-(\d+)', "$2-$1")"#,
+            r#""8081-api""#,
+        ),
+        (r"re_split('a1b22c', '\d+')", r#"["a", "b", "c"]"#),
+    ]);
+    check_err(&[
+        ("re_test(\"a\", \"(\")", "rex.value.regex"),
+        (r"re_test('a', '(a)\1')", "rex.value.regex"),
+        ("re_test(\"a\", \"\\\\w{1000}{1000}\")", "rex.limit.regex"),
+    ]);
+}
+
+#[test]
+fn system_and_errors() {
+    check(&[
+        ("env(\"REX_TEST_SURELY_UNSET\", \"d\")", r#""d""#),
+        ("env(\"REX_TEST_SURELY_UNSET\", null) ?? \"x\"", r#""x""#),
+        (
+            "contains([\"linux\", \"macos\", \"windows\"], os()) || len(os()) > 0",
+            "true",
+        ),
+        ("len(arch()) > 0", "true"),
+        ("cpus() >= 1", "true"),
+        ("assert(true)", "true"),
+    ]);
+    check_err(&[
+        ("env(\"REX_TEST_SURELY_UNSET\")", "rex.value.env"),
+        ("error(\"set DB first\")", "rex.user.error"),
+        ("assert(1 > 2, \"no\")", "rex.user.assert"),
+        ("assert(1)", "rex.type.condition"),
+    ]);
+    let e = Env::new()
+        .eval(
+            "env(\"REX_TEST_SURELY_UNSET\", null) ?? error(\"set DB first\")",
+            "t",
+        )
+        .unwrap_err();
+    assert_eq!(e.message, "set DB first");
+}
+
+#[test]
+fn system_functions_can_be_turned_off() {
+    let mut env = Env::new();
+    env.set_system_functions(false);
+    assert_eq!(env.eval("os()", "t").unwrap_err().code, "rex.name.unknown");
+    assert!(env.eval("upper(\"a\")", "t").is_ok());
+}
+
+#[test]
+fn limits() {
+    check_err(&[
+        ("const f = fn(n) { f(n + 1) }; f(0)", "rex.limit.depth"),
+        ("repeat(\"x\", 100000000)", "rex.limit.size"),
+    ]);
+    let deep = format!("{}1{}", "(".repeat(300), ")".repeat(300));
+    assert_eq!(code(&deep), "rex.limit.nesting");
+    let deep = format!("{}1{}", "[".repeat(300), "]".repeat(300));
+    assert_eq!(code(&deep), "rex.limit.nesting");
+    let mut env = Env::new();
+    env.limits_mut().steps = 1000;
+    let e = env
+        .eval("reduce(range(0, 10000), 0, fn(a, x) { a + x })", "t")
+        .unwrap_err();
+    assert_eq!(e.code, "rex.limit.steps");
+    // Deep but allowed recursion does not overflow the stack.
+    assert_eq!(
+        ev("const f = fn(n) { n == 0 ? 0 : 1 + f(n - 1) }; f(250)"),
+        "250"
+    );
+    let nested = format!("{}1{}", "[".repeat(250), "]".repeat(250));
+    assert!(ev(&nested).starts_with("[[[["));
+}
+
+#[test]
+fn define_and_host_functions() {
+    let mut env = Env::new();
+    env.define(
+        "const base = 8080; const port = fn(n) { base + n };",
+        "defs",
+    )
+    .unwrap();
+    assert_eq!(env.eval("port(1)", "e").unwrap().to_string(), "8081");
+    assert_eq!(
+        env.define("const base = 1", "again").unwrap_err().code,
+        "rex.name.duplicate"
+    );
+    assert_eq!(
+        env.eval("const base = 1; base", "local")
+            .unwrap()
+            .to_string(),
+        "1"
+    );
+
+    env.register("mypkg.double", |args| match args {
+        [Value::Int(n)] => Ok(Value::Int(n * 2)),
+        _ => Err(Error::new("mypkg.bad", "wants one int")),
+    });
+    env.register("mypkg.name", |_| Ok(Value::from("pkg")));
+    assert_eq!(env.eval("mypkg.double(21)", "e").unwrap().to_string(), "42");
+    assert_eq!(
+        env.eval("mypkg.name()", "e").unwrap().to_string(),
+        "\"pkg\""
+    );
+    let e = env.eval("mypkg.double(\"x\")", "e").unwrap_err();
+    assert_eq!(e.code, "mypkg.bad");
+    assert!(e.location.is_some());
+
+    let mut o = Object::new();
+    o.insert("root".into(), Value::from("/opt/rata"));
+    env.set("rata", Value::object(o));
+    assert_eq!(
+        env.eval("rata.root", "e").unwrap().to_string(),
+        "\"/opt/rata\""
+    );
+}
+
+#[test]
+fn error_display() {
+    let mut env = Env::new();
+    env.define(
+        "const worker_name = fn(n) {\n  \"api-\" + n\n};",
+        "core/cfg/service.toml",
+    )
+    .unwrap();
+    let e = env.eval("worker_name(1)", "expr").unwrap_err();
+    assert_eq!(e.code, "rex.type.operand");
+    let loc = e.location.as_ref().unwrap();
+    assert_eq!(
+        (loc.source.as_str(), loc.line, loc.column),
+        ("core/cfg/service.toml", 2, 3)
+    );
+    assert_eq!(e.trace.len(), 1);
+    assert_eq!(e.trace[0].function, "fn worker_name");
+    assert_eq!(e.trace[0].called_from, "expr:1:12");
+    let text = e.to_string();
+    assert!(
+        text.starts_with("error[rex.type.operand]: cannot add string and int"),
+        "{text}"
+    );
+    assert!(text.contains("--> core/cfg/service.toml:2:3"), "{text}");
+    assert!(text.contains("2 |   \"api-\" + n"), "{text}");
+    assert!(text.contains("  |   ^^^^^^^^^^"), "{text}");
+    assert!(text.contains("= hint: convert with str()"), "{text}");
+    assert!(
+        text.contains("= in fn worker_name, defined at core/cfg/service.toml:1:21"),
+        "{text}"
+    );
+}
+
+#[test]
+fn values_are_thread_safe() {
+    fn assert_send_sync<T: Send + Sync>() {}
+    assert_send_sync::<Value>();
+    assert_send_sync::<Env>();
+    assert_send_sync::<Error>();
+}

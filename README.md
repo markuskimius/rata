@@ -73,23 +73,31 @@ cargo install rata
    $env:RATA = "C:\rata"            # PowerShell
    ```
 
-2. Set it up. `rata init` creates the directory layout, a `service.toml`
-   that runs the rata monitor and scheduler, a commented `monitor.toml`, an
-   `archive.toml` (see [Archiving](#archiving)), and a `cron.toml` that
-   runs `rata archive` every night (see [Scheduled jobs](#scheduled-jobs)):
+2. Set it up. `rata init` creates the directory layout and the config
+   sources in `$RATA/core/cfg`: a `service.toml` that runs the rata monitor
+   and scheduler, a commented `monitor.toml`, an `archive.toml` (see
+   [Archiving](#archiving)), and a `cron.toml` that runs `rata archive`
+   every night (see [Scheduled jobs](#scheduled-jobs)). Then it renders
+   them into `$RATA/work/cfg`, where rata reads them (see
+   [Config sources](#config-sources-and-rata-install)):
 
    ```sh
    rata init                        # or: rata init /opt/rata
    ```
 
-3. Add your services to `$RATA/work/cfg/service.toml` (see
-   [`docs/service.example.toml`](docs/service.example.toml)):
+3. Add your services to `$RATA/core/cfg/service.toml` (see
+   [`docs/service.example.toml`](docs/service.example.toml)), then install
+   the config:
 
    ```toml
    [[service]]
    name = "WEB_API"
    description = "Web API Server"
    start = "${RATA}/bin/api --port 8080"
+   ```
+
+   ```sh
+   rata install
    ```
 
 4. Check the config, start your services, and watch them:
@@ -114,6 +122,7 @@ cargo install rata
 | `rata job log [-f] [--path] NAME` | Print a job's latest log |
 | `rata archive [-n]` | Compress, move, or delete old files, as `archive.toml` says |
 | `rata check` | Validate the config and show what each service matches |
+| `rata install [--check] [--print FILE] [--adopt]` | Render the config sources into `work/cfg` |
 | `rata init [DIR]` | Set up a new install in an empty directory |
 | `rata help [COMMAND]` | Show help (also `-h`, `--help`) |
 
@@ -135,7 +144,7 @@ shows the version.
 
 For `mon` and `status`, 3 (nothing could be checked) wins over the levels;
 otherwise the worst level shown sets the code. Commands that act on
-something (`start`, `stop`, `restart`, `archive`, `init`, `check`, and
+something (`start`, `stop`, `restart`, `archive`, `init`, `install`, `check`, and
 `job start`, `stop`, and `restart`) return only 0 or 3. `rata job start
 -w` returns the job's own exit code. These are the Nagios plugin codes (0 OK, 1 WARNING, 2
 CRITICAL, 3 UNKNOWN), so `rata mon -q` works as a Nagios or Icinga check.
@@ -143,9 +152,55 @@ Any other code means rata crashed (101) or was stopped by a signal (128 +
 the signal number; 130 for Ctrl-C). rata 0.4 and earlier used different
 codes; see the [CHANGELOG](CHANGELOG.md).
 
+## Config sources and `rata install`
+
+rata reads its config from `$RATA/work/cfg`, but you edit the **sources**:
+`$RATA/core/cfg/*.toml` (written by `rata init`), and `cfg/*.toml` in any
+other directory under `$RATA`, such as an add-on package's. `rata install`
+renders every source into `$RATA/work/cfg` with the same name:
+
+- Every file is rendered and checked first, with the same checks as `rata
+  check`. If any fails, nothing changes, and the error names the source
+  file and line.
+- Otherwise the new files replace the old ones, a file whose source is gone
+  is removed, and `work/cfg` is made read-only, so it is not edited by
+  mistake.
+- Two sources with the same file name are an error.
+- Running services are not restarted.
+
+`rata install --check` renders and checks without changing anything, and
+`rata install --print service.toml` prints one rendered file.
+
+The sources are TOML templates that can use **rex**, the rata expression
+language ([`docs/rex.md`](docs/rex.md)):
+
+```toml
+{%
+  const base    = 8080;
+  const workers = ["W1", "W2", "W3"];
+%}
+{% for [i, name] in enumerate(workers) %}
+[[service]]
+name  = "{{ name }}"
+start = "${RATA}/bin/worker --id {{ lower(name) }} --port {{ base + i }}"
+{% end %}
+```
+
+`{{ ... }}` writes a value, `{% ... %}` defines names, and `{% if %}` and
+`{% for %}` choose and repeat lines. Plain TOML is a valid source, so a
+file without any of these is copied as it is. Each rendered file ends with
+a `#@ generated from` line, and `#@` lines in it name the source line of
+what follows, so you can find where a rendered line came from.
+
+### Upgrading to rata 0.7
+
+Installs set up by rata 0.6 and earlier have hand-edited files in
+`work/cfg`. `rata install` refuses to replace them; run `rata install
+--adopt` once to move them into `core/cfg` and install them from there.
+
 ## Configuration
 
-`$RATA/work/cfg/service.toml`:
+`$RATA/core/cfg/service.toml` (installed as `$RATA/work/cfg/service.toml`):
 
 ```toml
 version = 1                                    # optional; only 1 is accepted
@@ -817,13 +872,16 @@ archiving never holds them up.
 
 To add archiving to an install set up before rata 0.4, copy
 [`docs/init.archive.toml`](docs/init.archive.toml) to
-`$RATA/work/cfg/archive.toml`.
+`$RATA/core/cfg/archive.toml` and run `rata install`.
 
 ## Directory layout
 
 ```text
 $RATA/
+├── core/cfg/              config sources (edit these, then run rata install)
+├── <package>/cfg/         config sources of add-on packages
 └── work/
+    ├── cfg/               config rendered by rata install (read-only)
     ├── cfg/service.toml   service configuration
     ├── cfg/monitor.toml   monitor configuration (optional)
     ├── cfg/archive.toml   rules for rata archive (optional)
@@ -835,7 +893,7 @@ $RATA/
     └── run/               lock files; cron/ for jobs; on Windows, bin/ with program copies
 ```
 
-`rata init` creates all of it. rata creates `log/` and `run/` if they are
+`rata init` creates all of it (`work/cfg` through `rata install`). rata creates `log/` and `run/` if they are
 missing, the monitor creates `monitor/`, and rata-cron creates the rest.
 
 ## Using rata as a library
@@ -852,7 +910,8 @@ rata = { version = "0.6", default-features = false, features = ["service"] }
 | `monitor` | `monitor` and the `rata-monitor` binary: sampling, the CSV files, `monitor.toml` (implies `service`) |
 | `archive` | `archive`: `archive.toml` and compressing, moving, and deleting old files (implies `monitor`) |
 | `cron` | `cron` and the `rata-cron` binary: `cron.toml`, schedules, runners, and the run CSV (implies `monitor`) |
-| `cli` *(default)* | The `rata` command-line interface (implies `service`, `monitor`, `archive`, and `cron`) |
+| `rex` | `rex`: the rata expression language and its TOML templates; `install`: rendering config sources |
+| `cli` *(default)* | The `rata` command-line interface (implies `service`, `monitor`, `archive`, `cron`, and `rex`) |
 
 ```rust,no_run
 use rata::{Config, Rata};
@@ -869,6 +928,19 @@ fn main() -> rata::Result<()> {
     }
     Ok(())
 }
+```
+
+With the `rex` feature, programs can evaluate rex themselves and add
+functions of their own:
+
+```rust,ignore
+let mut env = rata::rex::Env::new();
+env.register("mypkg.double", |args| match args {
+    [rata::rex::Value::Int(n)] => Ok(rata::rex::Value::Int(n * 2)),
+    _ => Err(rata::rex::Error::new("mypkg.arguments", "double takes one int")),
+});
+env.define("const base = 8080;", "defs")?;
+let v = env.eval("mypkg.double(base)", "expr")?; // 16160
 ```
 
 `rata::archive::protected_files` lists the files that may still be written

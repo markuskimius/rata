@@ -6,6 +6,32 @@ follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Added
+
+- rex, the rata expression language (`docs/rex.md`): constants
+  (`const`), functions (`fn(x) { ... }`) with defaults, rest parameters,
+  destructuring, and spread; ints, floats with `nan` and `inf`, strings,
+  arrays, objects, and null; strict types; 89 built-in functions for
+  conversion, math, strings, arrays, objects, paths, regex, and the
+  environment; resource limits; and errors with stable codes
+  (`rex.<category>.<kind>`), the source line, and the function calls that
+  led there. In the library behind the new `rex` feature
+  (`rata::rex::Env`), with host functions.
+- Config sources and `rata install`: you edit `$RATA/core/cfg/*.toml` (and
+  `cfg/*.toml` in other directories under `$RATA`), and `rata install`
+  renders them into a read-only `$RATA/work/cfg`. Sources are TOML
+  templates with `{{ ... }}`, `{% ... %}`, `{% if %}`, and `{% for %}`;
+  `#@` lines in the output name the source line of what follows. Every
+  file is checked before anything changes. `--check`, `--print FILE`, and
+  `--adopt` (move hand-written files from `work/cfg` into `core/cfg`).
+- A config error in a rendered file also names its source line.
+
+### Changed
+
+- `rata init` writes the config to `$RATA/core/cfg` and then runs `rata
+  install`.
+- `rata archive` refuses rules on any `*/cfg` directory.
+
 ## [0.6.0] - 2026-11-28
 
 ### Added

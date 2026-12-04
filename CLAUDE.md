@@ -7,7 +7,7 @@ sync with any behavior change.
 
 ## Layout
 
-- `src/env.rs`: `$RATA` validation and paths (`work/cfg`, `work/log`,
+- `src/env.rs`: `$RATA` validation and paths (`core/cfg`, `work/cfg`, `work/log`,
   `work/run`, `work/monitor`, `work/cron`, `work/log/cron`, `work/run/cron`).
 - `src/config.rs`: `service.toml` parsing and validation. Errors carry
   line and column. Unknown fields are rejected.
@@ -17,9 +17,23 @@ sync with any behavior change.
 - `src/datetime.rs`: the rata datetime format
   (`2026-11-26 14:30:00.000000000 -0400s`; `s` = DST, a space = standard
   time). Use it for every timestamp rata writes (not file names).
-- `src/init.rs`: `rata init`; templates are `docs/init.service.toml`,
+- `src/init.rs`: `rata init` writes `core/cfg`; templates are `docs/init.service.toml`,
   `docs/monitor.example.toml`, `docs/init.archive.toml`, and
-  `docs/init.cron.toml` (all `include_str!`, tested as valid).
+  `docs/init.cron.toml` (all `include_str!`, tested as valid). The CLI then
+  runs `rata install`.
+- `src/rex/` (feature `rex`): the rata expression language. `lex.rs`,
+  `parse.rs` (recursive descent; `End` says what ends the text: EOF,
+  `}}`, or `%}`), `resolve.rs` (names to frame slots before running;
+  unknown and duplicate names), `eval.rs` (tree-walking; `run` puts parsing
+  and evaluation on a 256 MiB-stack thread), `builtins/` (one table in
+  `mod.rs`), `json.rs`, `template.rs` (TOML-aware `{{ }}`/`{% %}`/`if`/`for`,
+  `#@` markers, line numbers kept), `error.rs` (codes `rex.<category>.<kind>`
+  are a stable API). Reference: `docs/rex.md`; design:
+  `docs/design/rex.md`. Every example in `docs/rex.md` has a test in
+  `src/rex/tests.rs`; keep them in sync.
+- `src/install.rs` (feature `rex`): `rata install` (sources `*/cfg/*.toml`,
+  render, validate, swap `work/cfg.new` in by rename, read-only output,
+  `--adopt`, `source_line` for mapping errors back through the markers).
 - `src/process/`: `mod.rs` holds the cross-platform scan (sysinfo);
   `unix.rs` handles setsid and signals; `windows.rs` handles the new
   process group, the CTRL_BREAK helper (`rata __ctrl-break`, hidden) and
@@ -85,10 +99,14 @@ sync with any behavior change.
 - Minimum Rust is 1.89, because of `File::try_lock` (and sysinfo 0.38 needs
   1.88). Do not bump sysinfo past 0.38 without raising the minimum.
 - Features: `cli` (the default) implies `service`, `monitor`, `archive`,
-  and `cron`; `archive` and `cron` imply `monitor` (`archive` adds
-  flate2); `monitor` implies `service`; the bare library has no process
-  code. CI checks the `--no-default-features`, `--features service`,
-  `--features monitor`, `--features archive`, and `--features cron` builds.
+  `cron`, and `rex`; `archive` and `cron` imply `monitor` (`archive` adds
+  flate2); `monitor` implies `service`; `rex` adds regex and sysinfo; the
+  bare library has no process code. CI checks the
+  `--no-default-features`, `--features service`, `--features monitor`,
+  `--features archive`, `--features cron`, and `--features rex` builds.
+- Config: users edit `*/cfg` sources; `work/cfg` is rendered and
+  read-only. Tests that write `work/cfg` directly still work (rata reads
+  it as before), but `rata install` refuses files without the footer.
 - Jobs: RATA_CRON never runs a job itself; every run (scheduled or `rata
   job start`) goes through a runner. Stopping RATA_CRON never stops a job.
   A skipped timed run is an error (`job.skipped`); a skipped `@reboot` or

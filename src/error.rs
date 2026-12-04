@@ -99,6 +99,10 @@ pub enum Error {
         message: String,
     },
 
+    /// `rata install` cannot run, or found problems; the message says why.
+    #[error("{0}")]
+    Install(String),
+
     /// A service named on the command line is not in the config.
     #[error("unknown service \"{name}\" (configured: {})", if configured.is_empty() { "none".to_string() } else { configured.join(", ") })]
     UnknownService {
