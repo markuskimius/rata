@@ -2,7 +2,10 @@
 //!
 //! ```text
 //! $RATA/
+//! ├── core/cfg/*.toml        config sources, written by `rata init`
+//! ├── <package>/cfg/*.toml   config sources of add-on packages
 //! └── work/
+//!     ├── cfg/               config rendered by `rata install` (read-only)
 //!     ├── cfg/service.toml   service configuration
 //!     ├── cfg/monitor.toml   monitor configuration (optional)
 //!     ├── cfg/archive.toml   archive rules for `rata archive` (optional)
@@ -72,6 +75,16 @@ impl Rata {
     /// The root directory as a string. This is the text `${RATA}` expands to.
     pub fn root_str(&self) -> &str {
         &self.root_str
+    }
+
+    /// `$RATA/core`
+    pub fn core_dir(&self) -> PathBuf {
+        self.root.join("core")
+    }
+
+    /// `$RATA/core/cfg`, the config sources `rata init` writes.
+    pub fn core_cfg_dir(&self) -> PathBuf {
+        self.core_dir().join("cfg")
     }
 
     /// `$RATA/work`

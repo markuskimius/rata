@@ -544,6 +544,9 @@ fn init_sets_up_an_empty_directory() {
     let svc = std::fs::read_to_string(root.join("work/cfg/service.toml")).unwrap();
     assert!(svc.contains("name          = \"RATA_MONITOR\""));
     assert!(root.join("work/monitor").is_dir());
+    // The sources are in core/cfg; work/cfg is rendered from them.
+    assert!(root.join("core/cfg/service.toml").is_file());
+    assert!(svc.contains("#@ generated from core/cfg/service.toml by rata install"));
 
     // The new install is valid.
     let mut c = Command::cargo_bin("rata").unwrap();
@@ -557,7 +560,7 @@ fn init_sets_up_an_empty_directory() {
     c.env("RATA", &root).arg("init");
     c.assert()
         .code(3)
-        .stderr(predicate::str::contains("is not empty (found work").and(
+        .stderr(predicate::str::contains("is not empty (found core").and(
             predicate::str::contains("rata init only sets up a new, empty directory"),
         ));
 
@@ -569,6 +572,9 @@ fn init_sets_up_an_empty_directory() {
     c.env("RATA", &hidden).arg("init");
     c.assert().code(0);
     assert!(hidden.join("work/cfg/monitor.toml").is_file());
+
+    make_writable(&root);
+    make_writable(&hidden);
 
     // No DIR and no RATA.
     let mut c = Command::cargo_bin("rata").unwrap();
@@ -583,6 +589,156 @@ fn init_sets_up_an_empty_directory() {
     c.assert()
         .code(3)
         .stderr(predicate::str::contains("DIR must be an absolute path"));
+}
+
+/// Make every file under `dir` writable again, so the temporary
+/// directory can be removed after `rata install` made work/cfg read-only.
+fn make_writable(dir: &Path) {
+    let Ok(entries) = std::fs::read_dir(dir) else {
+        return;
+    };
+    for e in entries.filter_map(|e| e.ok()) {
+        let p = e.path();
+        let mut perms = std::fs::metadata(&p).unwrap().permissions();
+        #[allow(clippy::permissions_set_readonly_false)]
+        perms.set_readonly(false);
+        let _ = std::fs::set_permissions(&p, perms);
+        if p.is_dir() {
+            make_writable(&p);
+        }
+    }
+}
+
+#[test]
+fn install_renders_sources_into_read_only_work_cfg() {
+    let env = Env::new("install");
+    let root = env.root().join("inst");
+    let mut c = Command::cargo_bin("rata").unwrap();
+    c.env_remove("RATA").arg("init").arg(&root);
+    c.assert().code(0);
+    std::fs::write(
+        root.join("core/cfg/service.toml"),
+        "{% const workers = [\"W1\", \"W2\"] %}\n\
+         {% for [i, name] in enumerate(workers) %}\n\
+         [[service]]\nname = \"{{ name }}\"\nstart = \"worker --port {{ 8080 + i }}\"\n\
+         {% end %}\n",
+    )
+    .unwrap();
+
+    // --check renders and validates without changing anything.
+    let mut c = Command::cargo_bin("rata").unwrap();
+    c.env("RATA", &root).args(["install", "--check"]);
+    c.assert()
+        .code(0)
+        .stdout(predicate::str::contains("All files are valid"));
+
+    let mut c = Command::cargo_bin("rata").unwrap();
+    c.env("RATA", &root).arg("install");
+    c.assert().code(0).stdout(
+        predicate::str::contains("Installed 4 files")
+            .and(predicate::str::contains("core/cfg/service.toml")),
+    );
+    let svc = std::fs::read_to_string(root.join("work/cfg/service.toml")).unwrap();
+    assert!(svc.contains("start = \"worker --port 8081\""), "{svc}");
+    assert!(svc.contains("#@ for [i, name] in enumerate(workers): pass 2 of 2"));
+    assert!(std::fs::write(root.join("work/cfg/service.toml"), "").is_err());
+
+    let mut c = Command::cargo_bin("rata").unwrap();
+    c.env("RATA", &root).arg("status");
+    c.assert()
+        .code(2)
+        .stdout(predicate::str::contains("W2").and(predicate::str::contains("stopped")));
+
+    // --print shows one rendered file.
+    let mut c = Command::cargo_bin("rata").unwrap();
+    c.env("RATA", &root)
+        .args(["install", "--print", "service.toml"]);
+    c.assert()
+        .code(0)
+        .stdout(predicate::str::contains("name = \"W1\""));
+
+    // An error names the source line and changes nothing.
+    std::fs::write(
+        root.join("core/cfg/service.toml"),
+        "[[service]]\nname = {{ \"W\" + 1 }}\nstart = \"x\"\n",
+    )
+    .unwrap();
+    let mut c = Command::cargo_bin("rata").unwrap();
+    c.env("RATA", &root).arg("install");
+    c.assert().code(3).stderr(
+        predicate::str::contains("error[rex.type.operand]: cannot add string and int")
+            .and(predicate::str::contains("--> core/cfg/service.toml:2:"))
+            .and(predicate::str::contains("work/cfg is unchanged")),
+    );
+    assert_eq!(
+        std::fs::read_to_string(root.join("work/cfg/service.toml")).unwrap(),
+        svc
+    );
+
+    // --print with an unknown file name.
+    let mut c = Command::cargo_bin("rata").unwrap();
+    c.env("RATA", &root)
+        .args(["install", "--print", "nope.toml"]);
+    c.assert()
+        .code(3)
+        .stderr(predicate::str::contains("no source for nope.toml"));
+    make_writable(&root);
+}
+
+#[test]
+fn install_adopts_hand_written_config() {
+    let env = Env::new("adopt");
+    env.write_config("[[service]]\nname = \"HAND\"\nstart = \"x\"\n");
+
+    // A 0.6 install: work/cfg was edited by hand and core/cfg is missing.
+    let mut c = Command::cargo_bin("rata").unwrap();
+    c.env("RATA", env.root()).arg("install");
+    c.assert().code(3).stderr(
+        predicate::str::contains("rata install did not write")
+            .and(predicate::str::contains("rata install --adopt")),
+    );
+
+    let mut c = Command::cargo_bin("rata").unwrap();
+    c.env("RATA", env.root()).args(["install", "--adopt"]);
+    c.assert().code(0).stdout(
+        predicate::str::contains("Adopted core").and(predicate::str::contains("Installed 1 files")),
+    );
+    let src = std::fs::read_to_string(env.root().join("core/cfg/service.toml")).unwrap();
+    assert!(src.contains("name = \"HAND\""));
+    let svc = std::fs::read_to_string(env.root().join("work/cfg/service.toml")).unwrap();
+    assert!(svc.starts_with(&src));
+    assert!(svc.contains("#@ generated from core/cfg/service.toml"));
+
+    // A config error in a rendered file names its source line.
+    make_writable(env.root());
+    std::fs::write(
+        env.root().join("work/cfg/service.toml"),
+        "[[service]]\nname = \"\"\nstart = \"x\"\n\
+         #@ generated from core/cfg/service.toml by rata install 0.7.0 at now\n",
+    )
+    .unwrap();
+    let mut c = Command::cargo_bin("rata").unwrap();
+    c.env("RATA", env.root()).arg("check");
+    c.assert().code(3).stderr(predicate::str::contains(
+        "= source: core/cfg/service.toml:2",
+    ));
+    make_writable(env.root());
+}
+
+#[test]
+fn help_describes_install() {
+    let mut c = Command::cargo_bin("rata").unwrap();
+    c.args(["help", "install"]);
+    c.assert().code(0).stdout(
+        predicate::str::contains("--check")
+            .and(predicate::str::contains("--adopt"))
+            .and(predicate::str::contains("docs/rex.md")),
+    );
+    let mut c = Command::cargo_bin("rata").unwrap();
+    c.arg("help");
+    c.assert().code(0).stdout(
+        predicate::str::contains("install").and(predicate::str::contains("$RATA/core/cfg")),
+    );
 }
 
 /// Path to the built `rata-monitor` binary.

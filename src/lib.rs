@@ -19,7 +19,8 @@
 //! | `monitor` | | [`monitor`](mod@monitor) and the `rata-monitor` binary (implies `service`) |
 //! | `archive` | | [`archive`](mod@archive): compressing, moving, and deleting old files (implies `monitor`) |
 //! | `cron` | | [`cron`](mod@cron): scheduled jobs and the `rata-cron` binary (implies `monitor`) |
-//! | `cli` | yes | `cli` and the `rata` binary (implies `service`, `monitor`, `archive`, and `cron`) |
+//! | `rex` | | [`rex`](mod@rex): the rata expression language, and [`install`](mod@install) |
+//! | `cli` | yes | `cli` and the `rata` binary (implies `service`, `monitor`, `archive`, `cron`, and `rex`) |
 //!
 //! Library users that do not need the CLI can depend on
 //! `rata = { version = "0.6", default-features = false, features = ["service"] }`.
@@ -32,6 +33,8 @@ pub mod datetime;
 pub mod env;
 pub mod error;
 pub mod init;
+#[cfg(feature = "rex")]
+pub mod install;
 pub mod logfile;
 
 #[cfg(feature = "archive")]
@@ -44,6 +47,8 @@ pub mod lock;
 pub mod monitor;
 #[cfg(feature = "service")]
 pub mod process;
+#[cfg(feature = "rex")]
+pub mod rex;
 #[cfg(feature = "service")]
 pub mod service;
 
