@@ -900,7 +900,7 @@ missing, the monitor creates `monitor/`, and rata-cron creates the rest.
 
 ```toml
 [dependencies]
-rata = { version = "0.6", default-features = false, features = ["service"] }
+rata = { version = "0.7", default-features = false, features = ["service"] }
 ```
 
 | Feature | Provides |

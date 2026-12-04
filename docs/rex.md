@@ -1,6 +1,6 @@
 # rex: the rata expression language
 
-Status: new in rata 0.7 (unreleased). The design notes, with the reasons
+Status: new in rata 0.7.0. The design notes, with the reasons
 behind these rules, are in [design/rex.md](design/rex.md).
 
 rex is a small expression language. rata uses it in config templates:

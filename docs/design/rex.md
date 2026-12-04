@@ -1,8 +1,7 @@
 # Design: rex and `rata install`
 
-Status: built on the `rex` branch for rata 0.7 (2026-12-03), not yet
-released. Steps 1 to 4 of the build order are done; the bindings for other
-languages are not.
+Status: built in rata 0.7.0 (2026-12-03). Steps 1 to 5 of the build order
+are done; the bindings for other languages (step 6) are not.
 [../rex.md](../rex.md) is the language reference; this file records the
 design and the reasons for it.
 
