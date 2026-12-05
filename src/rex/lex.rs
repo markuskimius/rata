@@ -6,6 +6,7 @@ use super::source::Span;
 /// Words that are keywords.
 pub const KEYWORDS: &[&str] = &[
     "null", "true", "false", "nan", "inf", "const", "fn", "if", "elif", "else", "for", "in", "end",
+    "include",
 ];
 
 /// Words reserved for later versions.

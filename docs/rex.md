@@ -1,7 +1,8 @@
 # rex: the rata expression language
 
-Status: new in rata 0.7.0. The design notes, with the reasons
-behind these rules, are in [design/rex.md](design/rex.md).
+Status: new in rata 0.7.0; template statements and `include` are new in
+0.8.0. The design notes, with the reasons behind these rules, are in
+[design/rex.md](design/rex.md).
 
 rex is a small expression language. rata uses it in config templates:
 `rata install` reads `$RATA/*/cfg/*.toml`, evaluates the rex in them, and
@@ -55,7 +56,7 @@ In short:
 | Whitespace | Spaces, tabs, and line breaks separate tokens and are otherwise ignored |
 | Comments | `#` to the end of the line; `/* ... */`, which does not nest |
 | Names | `[A-Za-z_][A-Za-z0-9_]*`, case-sensitive; `_` discards a value and cannot be read |
-| Keywords | `null true false nan inf const fn if elif else for in end` |
+| Keywords | `null true false nan inf const fn if elif else for in end include` |
 | Reserved for later | `var let global local while match import return break continue and or not then` |
 | Integer | `42`, `1_000`, `0x1F`, `0o17`, `0b101`; signed 64-bit; no leading zeros |
 | Float | `1.5`, `1e3`, `2.5e-3`; digits on both sides of `.`; a literal too large for a float is an error |
@@ -448,6 +449,30 @@ follow the rules of the operating system rex runs on. On Windows, both
 There is no `normalize`: removing `..` from the text gives the wrong
 answer when a symbolic link is involved.
 
+### Files
+
+Files can be read only when the program using rex turns file access on
+and gives a root directory. `rata install` does, with `$RATA` as the
+root. Without file access, `glob` is a `rex.io.disabled` error.
+
+| Function | Result |
+|---|---|
+| `glob(pattern)` | The files matching `pattern`, as an array of paths, sorted. `[]` if none match |
+
+- A relative pattern starts from the root and gives relative paths:
+  `glob("*/include/cron.toml")` → `["bar/include/cron.toml",
+  "foo/include/cron.toml"]`. An absolute pattern (`/etc/*.toml`,
+  `C:/x/*.toml`) gives absolute paths.
+- `/` separates the parts of a pattern on every system, and the paths
+  returned use `/`. `..` and `.` are allowed.
+- In each part, `*` matches any run of characters (including a leading
+  `.`) but never `/`, `?` matches one character, `[a-z]` and `[!a-z]`
+  match one character in or not in a set, `{a,b}` matches either
+  alternative, and `\` makes the next character literal.
+- Only files are returned, not directories.
+- A pattern without any of `* ? [ {` is a way to test whether a file
+  exists: `glob("core/cfg/extra.toml")` is `[]` or the one path.
+
 ### Regex
 
 Regexes use the syntax of Rust's `regex` crate: character classes,
@@ -506,16 +531,16 @@ const p = int(env("PORT")); assert(p > 1024, "PORT must be above 1024"); p
 ## TOML templates
 
 `rata install` renders each `$RATA/*/cfg/*.toml` (other than `work/cfg`)
-into `$RATA/work/cfg`. Three forms are recognized in a source file:
+into `$RATA/work/cfg`. Two forms are recognized in a source file:
 
 ```ebnf
 substitution = "{{" sequence "}}" ;
-block        = "{%" sequence "%}" ;
-tag          = "{%" ( "if" value
-                    | "elif" value
-                    | "else"
-                    | "for" pattern "in" value
-                    | "end" ) "%}" ;
+block        = "{%" item { item } "%}" ;
+item         = statement | expressions ;
+statement    = "if" value | "elif" value | "else"
+             | "for" pattern "in" value | "end"
+             | "include" value ;
+expressions  = value { ";" value } [ ";" ] ;
 ```
 
 Text inside a TOML comment is copied as it is, without looking for any
@@ -569,7 +594,8 @@ path  = "{{ rata.root }}/log"              # path  = "/opt/rata/log"
 
 ### Blocks: `{% ... %}`
 
-A block runs rex for its names and writes nothing:
+A block holds rex expressions and statements. Expressions run for their
+names; their values are ignored:
 
 ```toml
 {%
@@ -580,12 +606,25 @@ A block runs rex for its names and writes nothing:
 
 - A block starts at the beginning of a line (after any spaces), and
   nothing may follow its `%}` on the same line. It may span lines.
-- Its names are visible in every later line of the file. All blocks in a
-  file share one scope, so a name cannot be defined twice in a file.
-- Its value is ignored.
-- In the output, each of its lines becomes a blank line.
+- Names defined by its expressions are visible in every later line of
+  the file. All blocks in a file share one scope (except inside an `if`
+  branch or a `for` pass), so a name cannot be defined twice in a file.
+- In the output, each of its lines becomes a blank line, or a `#@`
+  marker for a statement.
 
-### Tags: `if` and `for`
+A statement starts with one of the words `if`, `elif`, `else`, `for`,
+`end`, or `include`:
+
+- The header of `if`, `elif`, `for`, and `include` ends at the end of
+  its line, or at `%}`. A line break inside `()`, `[]`, or `{}`, or in a
+  string, does not end it, so a long condition can be wrapped inside
+  brackets.
+- `else` and `end` stand alone.
+- Expressions end at `%}` or at a statement. An expression followed by a
+  statement needs a `;` between them; without one, the error is
+  ``missing `;` before `if` ``.
+
+### `if` and `for`
 
 ```toml
 {% if os() == "windows" %}
@@ -604,20 +643,75 @@ port = {{ 8080 + i }}
 {% end %}
 ```
 
-- Tags take up whole lines, as blocks do.
 - `if` and `elif` conditions must be bool. `for` needs an array
   (`rex.type.operand` otherwise); its pattern is matched against each
   element.
+- The body of an `if` branch or a `for` loop is everything up to the
+  next `elif`, `else`, or `end` at the same level: TOML lines, other
+  blocks, and statements in the same block. So an `if` may open in one
+  block and end in another, and a whole `if` may fit in one block:
+
+  ```toml
+  {%
+    const win = os() == "windows";
+    if win
+      include "core/include/windows-jobs.toml"
+    end
+  %}
+  ```
+
 - Each branch and each pass of a loop has its own scope: names defined
-  inside are not visible after `{% end %}`.
-- Tags can nest.
+  inside are not visible after its `end`.
+- Statements can nest. Every `if` and `for` must end in the file it
+  starts in.
+
+### `include`
+
+`include` renders other template files and writes them where the
+statement is. It takes a path, or an array of paths:
+
+```toml
+{% include "core/include/extra-jobs.toml" %}
+{% include glob("*/include/cron.toml") %}
+```
+
+- Relative paths start from the file root (`$RATA` for `rata install`),
+  and `..` is allowed; absolute paths are used as they are. File access
+  must be on (`rex.io.disabled` otherwise; see [Files](#files)).
+- A single path must exist (`rex.template.include_missing`). An array
+  may be empty, and then nothing is included; `glob()` returns `[]`
+  when nothing matches, so `include glob(...)` is how to include a file
+  only if it exists.
+- Each file is a full template, rendered in a scope of its own: it
+  cannot see the names of the file that includes it, and its names are
+  not visible after the `include`. For `rata install`, its `rata.file`
+  and `rata.package` describe the included file (see [Predefined
+  names](#predefined-names)).
+- An included file may include others. A file that includes itself,
+  directly or not, is an error (`rex.template.include_cycle`), and so is
+  nesting deeper than the limit (`rex.limit.include`).
+- `include` may be used inside `if` and `for`.
+
+TOML has no way to end a table, so a key after an `include` would belong
+to the last table of the included file. Two checks prevent that, so a
+mistake is found on every machine, not only where some file happens to be
+included:
+
+- In a file, after an `include` (even one that included nothing), a key
+  may not come before the next table header. Blank lines, comments, and
+  further includes are fine. Keep includes at the end of the file.
+- An included file must start with a table header, not a key: it holds
+  only tables such as `[[job]]` or `[[service]]`, and no `version`.
+
+Both are `rex.template.after_include` errors.
 
 ### Line markers: `#@`
 
-Tag lines become `#@` comments in the output. Each one ends with
-`[file:line]`, the source line of the next output line, so the source of
-any output line is the nearest `#@` above it plus the distance down from
-it. The last line of every output file is a `#@` footer.
+Statements become `#@` comments in the output, on their own line when
+they can be. Each one ends with `[file:line]`, the source line of the next
+output line, so the source of any output line is the nearest `#@` above
+it plus the distance down from it. The last line of every output file is
+a `#@` footer.
 
 Source `core/cfg/service.toml`:
 
@@ -666,12 +760,69 @@ Output `work/cfg/service.toml` on macOS:
 22  #@ generated from core/cfg/service.toml by rata install 0.7.0 at 2026-12-01 10:15:00.000000000 -0500
 ```
 
-- Without `for` loops, every output line has the same number as its
-  source line.
+- Without `for` loops and includes, every output line has the same
+  number as its source line.
 - A loop with no passes writes one marker: `#@ for name in workers: no
   passes`.
 - Conditions and values in markers are shortened to about 60
   characters.
+
+Each included file is written between a `begin` marker, which names every
+file it was included through, and an `end` marker. Source
+`core/cfg/cron.toml`:
+
+```toml
+ 1  version = 1
+ 2
+ 3  [[job]]
+ 4  name = "ARCHIVE"
+ 5  {% include glob("*/include/cron.toml") %}
+```
+
+with `foo/include/cron.toml`:
+
+```toml
+ 1  [[job]]
+ 2  name = "FOO_CLEANUP"
+ 3  {% include "foo/include/extra.toml" %}
+```
+
+and `foo/include/extra.toml`:
+
+```toml
+ 1  [[job]]
+ 2  name = "FOO_EXTRA"
+```
+
+gives (markers shortened here):
+
+```toml
+ 1  version = 1
+ 2
+ 3  [[job]]
+ 4  name = "ARCHIVE"
+ 5  #@ include glob("*/include/cron.toml")     [core/cfg/cron.toml:6]
+ 6  #@ begin foo/include/cron.toml, included from core/cfg/cron.toml:5 [foo/include/cron.toml:1]
+ 7  [[job]]
+ 8  name = "FOO_CLEANUP"
+ 9  #@ include "foo/include/extra.toml"        [foo/include/cron.toml:4]
+10  #@ begin foo/include/extra.toml, included from foo/include/cron.toml:3 ← core/cfg/cron.toml:5 [foo/include/extra.toml:1]
+11  [[job]]
+12  name = "FOO_EXTRA"
+13  #@ end foo/include/extra.toml              [foo/include/cron.toml:4]
+14  #@ end foo/include/cron.toml               [core/cfg/cron.toml:6]
+15  #@ generated from core/cfg/cron.toml by rata install 0.8.0 at 2026-12-05 10:15:00.000000000 -0500
+```
+
+When `rata install` reports an error in an included file, it names the
+file and line, and each file it was included from:
+
+```
+error: work/cfg/cron.toml:12:1: unknown field `shedule` ...
+  = source: foo/include/extra.toml:2
+  = included from foo/include/cron.toml:3
+  = included from core/cfg/cron.toml:5
+```
 
 ### Predefined names
 
@@ -680,9 +831,9 @@ Output `work/cfg/service.toml` on macOS:
 | `rata.root` | The `$RATA` directory |
 | `rata.version` | The rata version, such as `"0.7.0"` |
 | `rata.version_major`, `rata.version_minor`, `rata.version_patch` | Its parts as ints |
-| `rata.file` | The source file, relative to `$RATA`: `"core/cfg/service.toml"` |
-| `rata.target` | The output file, relative to `$RATA`: `"work/cfg/service.toml"` |
-| `rata.package` | The directory the source is in: `"core"` |
+| `rata.file` | The source file, relative to `$RATA`: `"core/cfg/service.toml"`. In an included file, its path as the `include` gave it: `"foo/include/cron.toml"` |
+| `rata.target` | The output file, relative to `$RATA`: `"work/cfg/service.toml"` (in an included file too) |
+| `rata.package` | The directory the source is in: `"core"`. In an included file, the first part of its path under `$RATA` (`"foo"`), or `""` for a file outside `$RATA` |
 
 `rata` cannot be changed, but a `const` in an inner scope may hide it.
 `rata.root` is fixed when `rata install` runs; in `command` lines, keep
@@ -698,6 +849,7 @@ using `${RATA}`, which is replaced when the service starts.
 | String length | 16 MiB | `rex.limit.size` |
 | Array or object size | 1 million entries | `rex.limit.size` |
 | Compiled regex size | 1 MiB | `rex.limit.regex` |
+| Template `include` nesting | 16 | `rex.limit.include` |
 
 A program using rex may change each limit.
 
@@ -727,13 +879,13 @@ error[rex.type.operand]: cannot add string and int
 
 | Kind | Example |
 |---|---|
-| `.token` | `1 +`, `a < b < c`, `f(x = 1)` |
+| `.token` | `1 +`, `a < b < c`, `f(x = 1)`; a statement right after an expression without `;` |
 | `.unclosed` | An unclosed string, comment, or bracket; reported where it opens |
 | `.number` | `0x`, `012`, `1e400`, an int too big for 64 bits |
 | `.escape` | `"\q"`, a `\u` escape of an unpaired surrogate |
 | `.key` | Duplicate literal keys: `{"a": 1, "a": 2}` |
 | `.pattern` | `[...a, ...b]`, a parameter without a default after one with a default |
-| `.reserved` | A reserved word used as a name: `const local = 1` |
+| `.reserved` | A reserved word or keyword used as a name: `const local = 1`, `const include = 1` |
 
 ### `rex.name`: a problem with a name
 
@@ -748,7 +900,7 @@ error[rex.type.operand]: cannot add string and int
 | Kind | Example |
 |---|---|
 | `.operand` | `"api-" + 1`, `-"x"`, `1 < "2"` |
-| `.condition` | A condition that is not a bool, in `? :`, `&&`, `\|\|`, `!`, `{% if %}`, or a callback |
+| `.condition` | A condition that is not a bool, in `? :`, `&&`, `\|\|`, `!`, `if`, or a callback |
 | `.call` | Calling something that is not a function: `5(1)` |
 | `.arguments` | The wrong number of arguments, or a built-in given the wrong type: `upper(5)` |
 | `.index` | `[1, 2]["a"]`, `{"a": 1}[0]`, `"abc"[0]`, `5?.x` |
@@ -775,7 +927,15 @@ error[rex.type.operand]: cannot add string and int
 
 ### `rex.limit`: a limit was reached
 
-See [Limits](#limits): `.depth`, `.nesting`, `.steps`, `.size`, `.regex`.
+See [Limits](#limits): `.depth`, `.nesting`, `.steps`, `.size`, `.regex`,
+`.include`.
+
+### `rex.io`: reading files
+
+| Kind | Example |
+|---|---|
+| `.disabled` | `glob()` or `include` when the program using rex has not turned file access on |
+| `.read` | A file or directory that exists but cannot be read |
 
 ### `rex.user`: raised on purpose
 
@@ -788,8 +948,11 @@ See [Limits](#limits): `.depth`, `.nesting`, `.steps`, `.size`, `.regex`.
 
 | Kind | Example |
 |---|---|
-| `.syntax` | An unclosed `{{` or `{%`; `{% end %}` without an opening tag; a missing `{% end %}`; `{% elif %}` after `{% else %}`; a block or tag that does not take up its whole line; an unknown tag word |
+| `.syntax` | An unclosed `{{` or `{%`; an `end` with nothing to end; an `if` or `for` without its `end`; `elif` or `else` without an `if`, or after `else`; a block that does not take up its whole lines |
 | `.render` | A value that cannot be written: `null`, a function, an array or object inside a TOML string, a multi-line `{{ }}` inside a TOML string, a non-string key, or a character a literal TOML string cannot hold |
+| `.include_missing` | `include "nope.toml"` when the file does not exist |
+| `.include_cycle` | A file that includes itself, directly or through others |
+| `.after_include` | A key after an `include`, before a table header; or an included file that starts with a key |
 
 ### Error fields
 
@@ -802,4 +965,5 @@ Programs using rex get each error as fields as well as text:
 | `source`, `line`, `column`, `end_line`, `end_column` | Where the error is |
 | `hint` | A likely fix, or empty |
 | `trace` | The function calls, innermost first, each with a name (or "fn at 5:20") and a position |
-| `template` | In a template, the `{% if %}` branch or `{% for %}` pass that was running |
+| `template` | In a template, the `if` branch or `for` pass that was running |
+| `included_from` | In an included template, where it was included from, nearest first (`core/cfg/cron.toml:5`) |

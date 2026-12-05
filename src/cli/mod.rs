@@ -221,6 +221,12 @@ is gone is removed, and work/cfg is made read-only: edit the sources, not
 the output. Each output file ends with a '#@ generated from' line, and
 '#@' lines in it name the source line of what follows.
 
+Sources may include other files ({% include path %}, relative to $RATA).
+The cron.toml and service.toml that rata init writes include every
+$RATA/<package>/include/cron.toml and service.toml, so other packages can
+add jobs and services; run rata install after adding or removing one.
+Each output lists the files its source included.
+
 Two sources with the same file name are an error. Files in work/cfg that
 rata install did not write stop it; --adopt moves them into core/cfg.
 Running services are not restarted. Exit status is 0 if every file was

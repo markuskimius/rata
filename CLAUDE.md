@@ -20,20 +20,35 @@ sync with any behavior change.
 - `src/init.rs`: `rata init` writes `core/cfg`; templates are `docs/init.service.toml`,
   `docs/monitor.example.toml`, `docs/init.archive.toml`, and
   `docs/init.cron.toml` (all `include_str!`, tested as valid). The CLI then
-  runs `rata install`.
+  runs `rata install`. The service and cron templates end with
+  `{% include glob("*/include/<name>.toml") %}`, so packages can add
+  services and jobs; tests render them (they are not plain TOML).
 - `src/rex/` (feature `rex`): the rata expression language. `lex.rs`,
   `parse.rs` (recursive descent; `End` says what ends the text: EOF,
-  `}}`, or `%}`), `resolve.rs` (names to frame slots before running;
+  `}}`, or `%}`; `block` splits a `{% %}` into statements and
+  expressions, a statement header ending at the end of its line outside
+  brackets), `resolve.rs` (names to frame slots before running;
   unknown and duplicate names), `eval.rs` (tree-walking; `run` puts parsing
   and evaluation on a 256 MiB-stack thread), `builtins/` (one table in
-  `mod.rs`), `json.rs`, `template.rs` (TOML-aware `{{ }}`/`{% %}`/`if`/`for`,
-  `#@` markers, line numbers kept), `error.rs` (codes `rex.<category>.<kind>`
+  `mod.rs`; `files.rs` has `glob`, which needs `Env::set_file_root`),
+  `json.rs`, `template.rs` (TOML-aware `{{ }}` and `{% %}` blocks whose
+  statements `if`/`for`/`include` nest across blocks; `#@` markers are
+  queued and placed lazily on their own line, line numbers kept; each
+  `include` renders a child template with `Env::include_env`, checks for
+  cycles, depth, and keys after an include, and writes `#@ begin`/`#@ end`
+  markers with the include chain), `error.rs` (codes `rex.<category>.<kind>`
   are a stable API). Reference: `docs/rex.md`; design:
   `docs/design/rex.md`. Every example in `docs/rex.md` has a test in
   `src/rex/tests.rs`; keep them in sync.
 - `src/install.rs` (feature `rex`): `rata install` (sources `*/cfg/*.toml`,
-  render, validate, swap `work/cfg.new` in by rename, read-only output,
-  `--adopt`, `source_line` for mapping errors back through the markers).
+  render with `$RATA` as the rex file root and each included file's own
+  `rata.file`/`rata.package`, validate, swap `work/cfg.new` in by rename,
+  read-only output, `--adopt`, `source_chain` for mapping errors back
+  through the markers, including the chain of includes).
+- `src/glob.rs` (feature `archive` or `rex`): extended globs (`[a-z]`,
+  `{a,b}`, `\` escapes), used by `archive.toml` and rex's `glob()`; the
+  monitor keeps its simpler matcher because Windows mount points contain
+  `\`. `archive::glob` re-exports it.
 - `src/process/`: `mod.rs` holds the cross-platform scan (sysinfo);
   `unix.rs` handles setsid and signals; `windows.rs` handles the new
   process group, the CTRL_BREAK helper (`rata __ctrl-break`, hidden) and
@@ -68,9 +83,7 @@ sync with any behavior change.
 - `src/bin/rata-cron.rs`: the `RATA_CRON` service's binary (also `__run`,
   `__launch`, and `__ctrl-break`).
 - `src/archive/` (feature `archive`): `config.rs` (`archive.toml`: rules,
-  calendar ages `h`/`d`/`w`/`mo`/`y`, `move_to` templates), `glob.rs`
-  (extended globs: `[a-z]`, `{a,b}`, `\` escapes; the monitor keeps its
-  simpler matcher because Windows mount points contain `\`), `mod.rs` (`decide` is the pure per-file
+  calendar ages `h`/`d`/`w`/`mo`/`y`, `move_to` templates), `mod.rs` (`decide` is the pure per-file
   decision; `run` scans, then compresses, moves, or deletes). Every action
   is on files in a rule's `path`; nothing under `move_to` is ever touched
   after a move, so `move_after` and `delete_after` are mutually exclusive.

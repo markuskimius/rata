@@ -24,6 +24,9 @@ pub struct Location {
     pub end_column: usize,
     /// The text of the first line, for showing the error.
     pub line_text: String,
+    /// If the source is an included template: where it was included
+    /// from, nearest first (`core/cfg/cron.toml:42`).
+    pub included_from: Vec<String>,
 }
 
 impl Location {
@@ -38,6 +41,7 @@ impl Location {
             end_line,
             end_column,
             line_text: src.line_text(line).to_string(),
+            included_from: Vec::new(),
         }
     }
 }
@@ -147,6 +151,9 @@ impl fmt::Display for Error {
         for t in &self.template {
             write!(f, "\n   = in {t}")?;
         }
+        for t in self.location.iter().flat_map(|l| &l.included_from) {
+            write!(f, "\n   = included from {t}")?;
+        }
         Ok(())
     }
 }
@@ -194,8 +201,14 @@ pub mod code {
     pub const LIMIT_STEPS: &str = "rex.limit.steps";
     pub const LIMIT_SIZE: &str = "rex.limit.size";
     pub const LIMIT_REGEX: &str = "rex.limit.regex";
+    pub const LIMIT_INCLUDE: &str = "rex.limit.include";
+    pub const IO_DISABLED: &str = "rex.io.disabled";
+    pub const IO_READ: &str = "rex.io.read";
     pub const USER_ERROR: &str = "rex.user.error";
     pub const USER_ASSERT: &str = "rex.user.assert";
     pub const TEMPLATE_SYNTAX: &str = "rex.template.syntax";
     pub const TEMPLATE_RENDER: &str = "rex.template.render";
+    pub const TEMPLATE_INCLUDE_MISSING: &str = "rex.template.include_missing";
+    pub const TEMPLATE_INCLUDE_CYCLE: &str = "rex.template.include_cycle";
+    pub const TEMPLATE_AFTER_INCLUDE: &str = "rex.template.after_include";
 }

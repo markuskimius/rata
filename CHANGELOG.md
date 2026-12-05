@@ -6,6 +6,53 @@ follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Added
+
+- Other packages can provide cron jobs and services: `rata install` adds
+  `$RATA/<package>/include/cron.toml` and `include/service.toml` to
+  `work/cfg/cron.toml` and `work/cfg/service.toml`, through
+  `{% include glob(...) %}` lines at the end of the sources `rata init`
+  writes. `rata install` lists the files each source included. For an
+  existing install, add these lines to the end of the sources:
+
+  ```toml
+  # $RATA/core/cfg/cron.toml
+  {% include glob("*/include/cron.toml") %}
+
+  # $RATA/core/cfg/service.toml
+  {% include glob("*/include/service.toml") %}
+  ```
+
+- Templates: one `{% ... %}` block can now hold rex and the statements
+  `if`, `elif`, `else`, `for`, `end`, and `include`, one per line, and an
+  `if` or `for` can open in one block and end in another.
+- Templates: `include` renders other template files in place: a path or
+  an array of paths, relative to `$RATA`. Each is rendered in a scope of
+  its own, with its own `rata.file` and `rata.package`. A key after an
+  include, or at the top of an included file, is an error
+  (`rex.template.after_include`), because TOML would put it in the
+  wrong table. `#@ begin` and `#@ end` markers show where each included
+  file came from, and errors name the chain of includes.
+- rex: `glob(pattern)` lists files, relative to the file root. File access
+  is off unless the program using rex turns it on
+  (`Env::set_file_root`); `rata install` turns it on with `$RATA` as the
+  root. New error codes `rex.io.disabled`, `rex.io.read`,
+  `rex.template.include_missing`, `rex.template.include_cycle`,
+  `rex.template.after_include`, and `rex.limit.include`.
+
+### Changed
+
+- **Breaking:** `include` is a rex keyword and cannot be a name.
+- A template statement's header ends at the end of its line unless the
+  line break is inside brackets, so a condition wrapped onto a second
+  line now needs parentheses around it.
+- Markers for multi-line statements are now on the statement's last
+  line, so lines after them map to the right source line.
+- Library: `rata::rex::Location` has a new field, `included_from`;
+  `Limits` has `include_depth`; `install::Report` has `included`. The
+  glob module moved from `rata::archive::glob` to `rata::glob` (the old
+  path still works).
+
 ## [0.7.0] - 2026-12-03
 
 ### Added

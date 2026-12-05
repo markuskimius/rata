@@ -794,3 +794,148 @@ fn values_are_thread_safe() {
     assert_send_sync::<Env>();
     assert_send_sync::<Error>();
 }
+
+/// Render a template; lines are trimmed at the end so marker padding
+/// does not matter.
+fn render_lines(env: &Env, name: &str, text: &str) -> Vec<String> {
+    let src = Source::new(name, text);
+    match template::render_toml(env, &src) {
+        Ok(out) => out
+            .lines()
+            .map(|l| match l.rfind(" [") {
+                Some(i) if l.starts_with("#@") => {
+                    format!("{} {}", l[..i].trim_end(), &l[i + 1..])
+                }
+                _ => l.to_string(),
+            })
+            .collect(),
+        Err(e) => panic!("{text}\n{e}"),
+    }
+}
+
+#[test]
+fn template_markers_example() {
+    if cfg!(windows) {
+        return;
+    }
+    let src = concat!(
+        "{%\n",
+        "  const workers = [\"W1\", \"W2\", \"W3\"];\n",
+        "%}\n",
+        "{% if os() == \"windows\" %}\n",
+        "[[service]]\n",
+        "name = \"WINHELPER\"\n",
+        "{% end %}\n",
+        "\n",
+        "{% for name in workers %}\n",
+        "[[service]]\n",
+        "name = \"{{ name }}\"\n",
+        "{% end %}\n",
+        "\n",
+        "[[service]]\n",
+        "name = \"RATA_MONITOR\"\n",
+    );
+    let lines = render_lines(&Env::new(), "core/cfg/service.toml", src);
+    assert_eq!(
+        lines,
+        [
+            "",
+            "",
+            "",
+            "#@ if os() == \"windows\" → false [core/cfg/service.toml:5]",
+            "",
+            "",
+            "#@ end if [core/cfg/service.toml:8]",
+            "",
+            "#@ for name in workers: pass 1 of 3, name = \"W1\" [core/cfg/service.toml:10]",
+            "[[service]]",
+            "name = \"W1\"",
+            "#@ for name in workers: pass 2 of 3, name = \"W2\" [core/cfg/service.toml:10]",
+            "[[service]]",
+            "name = \"W2\"",
+            "#@ for name in workers: pass 3 of 3, name = \"W3\" [core/cfg/service.toml:10]",
+            "[[service]]",
+            "name = \"W3\"",
+            "#@ end for [core/cfg/service.toml:13]",
+            "",
+            "[[service]]",
+            "name = \"RATA_MONITOR\"",
+        ]
+    );
+}
+
+#[test]
+fn template_statements_and_includes() {
+    let dir = tempfile::tempdir().unwrap();
+    let write = |p: &str, t: &str| {
+        let path = dir.path().join(p);
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        std::fs::write(path, t).unwrap();
+    };
+    write(
+        "core/cfg/cron.toml",
+        "version = 1\n\n[[job]]\nname = \"ARCHIVE\"\n{% include glob(\"*/include/cron.toml\") %}\n",
+    );
+    write(
+        "foo/include/cron.toml",
+        "[[job]]\nname = \"FOO_CLEANUP\"\n{% include \"foo/include/extra.toml\" %}\n",
+    );
+    write("foo/include/extra.toml", "[[job]]\nname = \"FOO_EXTRA\"\n");
+    write("bar/include/cron.toml", "[[job]]\nname = \"BAR\"\n");
+    let mut env = Env::new();
+    env.set_file_root(Some(dir.path().to_path_buf()));
+
+    // Files.
+    assert_eq!(
+        env.eval("glob(\"*/include/cron.toml\")", "t")
+            .unwrap()
+            .to_string(),
+        r#"["bar/include/cron.toml", "foo/include/cron.toml"]"#
+    );
+    assert_eq!(
+        env.eval("glob(\"core/cfg/extra.toml\")", "t")
+            .unwrap()
+            .to_string(),
+        "[]"
+    );
+
+    // The include example, without bar.
+    std::fs::remove_dir_all(dir.path().join("bar")).unwrap();
+    let text = std::fs::read_to_string(dir.path().join("core/cfg/cron.toml")).unwrap();
+    let lines = render_lines(&env, "core/cfg/cron.toml", &text);
+    assert_eq!(
+        lines,
+        [
+            "version = 1",
+            "",
+            "[[job]]",
+            "name = \"ARCHIVE\"",
+            "#@ include glob(\"*/include/cron.toml\") [core/cfg/cron.toml:6]",
+            "#@ begin foo/include/cron.toml, included from core/cfg/cron.toml:5 [foo/include/cron.toml:1]",
+            "[[job]]",
+            "name = \"FOO_CLEANUP\"",
+            "#@ include \"foo/include/extra.toml\" [foo/include/cron.toml:4]",
+            "#@ begin foo/include/extra.toml, included from foo/include/cron.toml:3 ← core/cfg/cron.toml:5 [foo/include/extra.toml:1]",
+            "[[job]]",
+            "name = \"FOO_EXTRA\"",
+            "#@ end foo/include/extra.toml [foo/include/cron.toml:4]",
+            "#@ end foo/include/cron.toml [core/cfg/cron.toml:6]",
+        ]
+    );
+
+    // A whole `if` in one block.
+    let src = "{%\n  const win = os() == \"windows\";\n  if win\n    include \"core/include/windows-jobs.toml\"\n  end\n%}\n";
+    if !cfg!(windows) {
+        let lines = render_lines(&env, "t.toml", src);
+        assert_eq!(lines[2], "#@ if win → false [t.toml:4]");
+    }
+
+    // A statement right after an expression needs a `;`.
+    let e = template::render_toml(
+        &env,
+        &Source::new("t.toml", "{%\n  const a = 1\n  if true\n  end\n%}\n"),
+    )
+    .unwrap_err();
+    assert_eq!(e.code, "rex.syntax.token");
+    assert!(e.message.contains("missing `;` before `if`"));
+}

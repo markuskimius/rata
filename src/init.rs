@@ -167,7 +167,6 @@ fn has_hidden_attribute(_entry: &fs::DirEntry) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::config::Config;
 
     #[test]
     fn creates_layout_in_missing_dir() {
@@ -179,11 +178,19 @@ mod tests {
         for d in [rata.log_dir(), rata.run_dir(), rata.monitor_dir()] {
             assert!(d.is_dir(), "{}", d.display());
         }
-        let c = Config::load_from(&rata.core_cfg_dir().join("service.toml")).unwrap();
-        assert_eq!(c.services.len(), 2);
-        assert_eq!(c.services[0].name, "RATA_MONITOR");
-        assert_eq!(c.services[1].name, "RATA_CRON");
-        assert!(c.services.iter().all(|s| s.explicit_stop));
+        #[cfg(feature = "rex")]
+        {
+            let text = fs::read_to_string(rata.core_cfg_dir().join("service.toml")).unwrap();
+            let mut env = crate::rex::Env::new();
+            env.set_file_root(Some(root.clone()));
+            let src = crate::rex::Source::new("core/cfg/service.toml", text);
+            let text = crate::rex::template::render_toml(&env, &src).unwrap();
+            let c = crate::config::Config::parse(&text, Path::new("service.toml")).unwrap();
+            assert_eq!(c.services.len(), 2);
+            assert_eq!(c.services[0].name, "RATA_MONITOR");
+            assert_eq!(c.services[1].name, "RATA_CRON");
+            assert!(c.services.iter().all(|s| s.explicit_stop));
+        }
         for name in ["monitor.toml", "archive.toml", "cron.toml"] {
             assert!(rata.core_cfg_dir().join(name).is_file(), "{name}");
         }

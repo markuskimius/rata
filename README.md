@@ -186,17 +186,68 @@ start = "${RATA}/bin/worker --id {{ lower(name) }} --port {{ base + i }}"
 {% end %}
 ```
 
-`{{ ... }}` writes a value, `{% ... %}` defines names, and `{% if %}` and
-`{% for %}` choose and repeat lines. Plain TOML is a valid source, so a
-file without any of these is copied as it is. Each rendered file ends with
-a `#@ generated from` line, and `#@` lines in it name the source line of
-what follows, so you can find where a rendered line came from.
+`{{ ... }}` writes a value. `{% ... %}` holds rex, which defines names,
+and the statements `if`, `for`, and `include`, which choose, repeat, and
+include lines; one block may hold several of them. Plain TOML is a valid
+source, so a file without any of these is copied as it is. Each rendered
+file ends with a `#@ generated from` line, and `#@` lines in it name the
+source line of what follows, so you can find where a rendered line came
+from.
+
+### Jobs and services from other packages
+
+An add-on package can bring its own cron jobs and services without
+editing core's files: it puts them in
+`$RATA/<package>/include/cron.toml` and
+`$RATA/<package>/include/service.toml`, and `rata install` adds them to
+`work/cfg/cron.toml` and `work/cfg/service.toml`. Run `rata install`
+after adding or removing a package.
+
+```toml
+# $RATA/foo/include/cron.toml
+[[job]]
+name     = "FOO_CLEANUP"
+schedule = "0 * * * *"
+command  = "${RATA}/{{ rata.package }}/bin/cleanup"
+```
+
+This works because the sources `rata init` writes end with an include:
+
+```toml
+{% include glob("*/include/cron.toml") %}
+```
+
+- A package's file holds only `[[job]]` or `[[service]]` tables, with no
+  `version` line. It may use rex; there, `rata.package` is the package's
+  directory name (`foo`).
+- Keep the include at the end of the source: a key after it would belong
+  to the last table of the last package, so `rata install` rejects it.
+- `rata install` lists the files each source included, and an error in
+  one names its file and line.
+- `include` takes any path relative to `$RATA` (or an absolute one), or
+  an array of paths. See [Includes in docs/rex.md](docs/rex.md#include).
 
 ### Upgrading to rata 0.7
 
 Installs set up by rata 0.6 and earlier have hand-edited files in
 `work/cfg`. `rata install` refuses to replace them; run `rata install
 --adopt` once to move them into `core/cfg` and install them from there.
+
+### Upgrading to rata 0.8
+
+To take jobs and services from other packages in an install set up
+before rata 0.8, add the include lines to the end of your sources, then
+run `rata install`:
+
+```toml
+# at the end of $RATA/core/cfg/cron.toml
+{% include glob("*/include/cron.toml") %}
+
+# at the end of $RATA/core/cfg/service.toml
+{% include glob("*/include/service.toml") %}
+```
+
+A name `include` in rex is now an error: it is a keyword.
 
 ## Configuration
 
@@ -880,6 +931,7 @@ To add archiving to an install set up before rata 0.4, copy
 $RATA/
 ├── core/cfg/              config sources (edit these, then run rata install)
 ├── <package>/cfg/         config sources of add-on packages
+├── <package>/include/     cron.toml and service.toml entries of add-on packages
 └── work/
     ├── cfg/               config rendered by rata install (read-only)
     ├── cfg/service.toml   service configuration

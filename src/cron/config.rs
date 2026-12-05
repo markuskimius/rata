@@ -438,8 +438,14 @@ command = ["sh", "-c", "true"]
     }
 
     #[test]
+    #[cfg(feature = "rex")]
     fn init_template_is_valid() {
-        let c = parse(crate::init::CRON_TEMPLATE).unwrap();
+        let dir = tempfile::tempdir().unwrap();
+        let mut env = crate::rex::Env::new();
+        env.set_file_root(Some(dir.path().to_path_buf()));
+        let src = crate::rex::Source::new("core/cfg/cron.toml", crate::init::CRON_TEMPLATE);
+        let text = crate::rex::template::render_toml(&env, &src).unwrap();
+        let c = parse(&text).unwrap();
         assert_eq!(c.jobs.len(), 1);
         assert_eq!(c.jobs[0].name, "ARCHIVE");
         assert_eq!(c.jobs[0].schedule_text(), "15 3 * * *, @reboot");

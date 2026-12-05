@@ -20,22 +20,54 @@ pub enum End {
     PercentBrace,
 }
 
-/// A parsed template directive (`{% ... %}`).
-#[derive(Debug)]
-pub enum Directive {
-    /// A block of rex.
-    Block(Expr),
+/// What an item of a template block (`{% ... %}`) is.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum StmtKind {
+    /// rex expressions, separated by `;`.
+    Exprs,
     /// `if value`
-    If(Expr),
+    If,
     /// `elif value`
-    Elif(Expr),
+    Elif,
     /// `else`
     Else,
     /// `for pattern in value`
-    For(Pattern, Expr),
+    For,
     /// `end`
     End,
+    /// `include value`
+    Include,
 }
+
+impl StmtKind {
+    /// The statement's word (`""` for expressions).
+    pub fn word(self) -> &'static str {
+        match self {
+            StmtKind::Exprs => "",
+            StmtKind::If => "if",
+            StmtKind::Elif => "elif",
+            StmtKind::Else => "else",
+            StmtKind::For => "for",
+            StmtKind::End => "end",
+            StmtKind::Include => "include",
+        }
+    }
+}
+
+/// An item of a template block: a statement, or rex expressions.
+#[derive(Debug, Clone, Copy)]
+pub struct BlockItem {
+    /// What it is.
+    pub kind: StmtKind,
+    /// The whole item, from its first token to its last.
+    pub span: Span,
+    /// The text after the statement's word (its header), or the
+    /// expressions, as a byte range to parse again when it runs.
+    pub body: (usize, usize),
+}
+
+/// Statement words: they start a statement in a template block.
+const STATEMENT_WORDS: &[&str] = &["if", "elif", "else", "for", "end", "include"];
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Closer {
@@ -192,39 +224,126 @@ impl<'a> Parser<'a> {
         Ok((e, after))
     }
 
-    /// Parse a template directive: the text after `{%`, up to and
-    /// including `%}`.
-    pub fn directive(mut self) -> Result<(Directive, usize)> {
-        let d = match self.tok.tok {
-            Tok::Kw("if") => {
-                self.bump()?;
-                Directive::If(self.value()?)
+    /// Parse a template block: the text after `{%`, up to and including
+    /// `%}`. Returns its items and the offset just after `%}`.
+    ///
+    /// A statement's header (`if`, `elif`, `for`, `include`) ends at the
+    /// end of its line, unless the line break is inside brackets, or at
+    /// `%}`. Expressions end at `%}` or at a `;` followed by a statement
+    /// word; a statement word right after an expression is an error.
+    pub fn block(mut self) -> Result<(Vec<BlockItem>, usize)> {
+        let mut items = Vec::new();
+        while !self.at(P::PercentBrace) {
+            if self.tok.tok == Tok::Eof {
+                return Err(self.unexpected("`%}`"));
             }
-            Tok::Kw("elif") => {
-                self.bump()?;
-                Directive::Elif(self.value()?)
-            }
-            Tok::Kw("else") => {
-                self.bump()?;
-                Directive::Else
-            }
-            Tok::Kw("end") => {
-                self.bump()?;
-                Directive::End
-            }
-            Tok::Kw("for") => {
-                self.bump()?;
-                let p = self.pattern()?;
-                if self.tok.tok != Tok::Kw("in") {
-                    return Err(self.unexpected("`in`"));
+            let start = self.tok.span.start;
+            let kind = match self.tok.tok {
+                Tok::Kw("if") => StmtKind::If,
+                Tok::Kw("elif") => StmtKind::Elif,
+                Tok::Kw("else") => StmtKind::Else,
+                Tok::Kw("for") => StmtKind::For,
+                Tok::Kw("end") => StmtKind::End,
+                Tok::Kw("include") => StmtKind::Include,
+                _ => StmtKind::Exprs,
+            };
+            match kind {
+                StmtKind::Else | StmtKind::End => {
+                    let t = self.bump()?;
+                    items.push(BlockItem {
+                        kind,
+                        span: t.span,
+                        body: (t.span.end, t.span.end),
+                    });
                 }
-                self.bump()?;
-                Directive::For(p, self.value()?)
+                StmtKind::If | StmtKind::Elif | StmtKind::For | StmtKind::Include => {
+                    let word = self.bump()?;
+                    let end = self.header_end(word.span.end)?;
+                    let hstart = self.tok.span.start.min(end);
+                    let max = self.max_depth;
+                    if kind == StmtKind::For {
+                        parse_for_header(self.src, hstart, end, max)?;
+                    } else {
+                        parse_header(self.src, hstart, end, max)?;
+                    }
+                    let last = self.src.text[..end].trim_end().len().max(word.span.end);
+                    items.push(BlockItem {
+                        kind,
+                        span: Span::new(start, last),
+                        body: (hstart, end),
+                    });
+                    self.seek(end)?;
+                }
+                StmtKind::Exprs => {
+                    loop {
+                        self.value()?;
+                        if self.eat(P::Semi)? {
+                            if self.at(P::PercentBrace) || self.at_statement_word() {
+                                break;
+                            }
+                            continue;
+                        }
+                        if let Tok::Kw(w) = self.tok.tok
+                            && self.at_statement_word()
+                        {
+                            return Err(self
+                                .error(
+                                    code::SYNTAX_TOKEN,
+                                    format!("missing `;` before `{w}`"),
+                                    self.tok.span,
+                                )
+                                .hint("end the expression before a statement with `;`"));
+                        }
+                        if !self.at(P::PercentBrace) {
+                            return Err(self.unexpected("`;` or `%}`"));
+                        }
+                        break;
+                    }
+                    items.push(BlockItem {
+                        kind,
+                        span: Span::new(start, self.prev_end),
+                        body: (start, self.tok.span.start),
+                    });
+                }
             }
-            _ => Directive::Block(self.sequence(Closer::End(End::PercentBrace))?),
-        };
+        }
+        if items.is_empty() {
+            return Err(self.unexpected("an expression or a statement"));
+        }
         let after = self.finish(End::PercentBrace)?;
-        Ok((d, after))
+        Ok((items, after))
+    }
+
+    fn at_statement_word(&self) -> bool {
+        matches!(self.tok.tok, Tok::Kw(w) if STATEMENT_WORDS.contains(&w))
+    }
+
+    /// Where a statement header that starts at `from` ends: at the first
+    /// line break outside brackets, or at `%}`.
+    fn header_end(&self, from: usize) -> Result<usize> {
+        let mut lex = Lexer::new(&self.src.text, from, self.end);
+        let mut depth = 0usize;
+        let mut prev_end = from;
+        loop {
+            let t = lex.next_token().map_err(|b| b.0.at(self.src, b.1))?;
+            let line_break = self.src.text[prev_end..t.span.start].contains('\n');
+            match t.tok {
+                Tok::Eof | Tok::P(P::PercentBrace) => return Ok(t.span.start),
+                _ if depth == 0 && line_break => return Ok(t.span.start),
+                Tok::P(P::LParen | P::LBracket | P::LBrace) => depth += 1,
+                Tok::P(P::RParen | P::RBracket | P::RBrace) => depth = depth.saturating_sub(1),
+                _ => {}
+            }
+            prev_end = t.span.end;
+        }
+    }
+
+    /// Continue parsing at `pos`.
+    fn seek(&mut self, pos: usize) -> Result<()> {
+        self.lex = Lexer::new(&self.src.text, pos, self.end);
+        self.prev_end = pos;
+        self.tok = self.lex.next_token().map_err(|b| b.0.at(self.src, b.1))?;
+        Ok(())
     }
 
     fn sequence(&mut self, closer: Closer) -> Result<Expr> {
@@ -659,8 +778,17 @@ impl<'a> Parser<'a> {
             }
             Tok::P(P::LBrace) => self.object(),
             Tok::Kw("if") => Err(self
-                .error(code::SYNTAX_TOKEN, "`if` is only for template tags", t.span)
+                .error(
+                    code::SYNTAX_TOKEN,
+                    "`if` is only for template statements",
+                    t.span,
+                )
                 .hint("use c ? a : b")),
+            Tok::Kw(w @ ("include" | "for" | "elif" | "else" | "end")) => Err(self.error(
+                code::SYNTAX_TOKEN,
+                format!("`{w}` is only for template statements"),
+                t.span,
+            )),
             Tok::Reserved(w) => Err(self.reserved_error(w, t.span)),
             _ => Err(self.unexpected("an expression")),
         }
@@ -877,6 +1005,39 @@ impl<'a> Parser<'a> {
         }
         Ok(r)
     }
+}
+
+/// Parse expressions in `src.text[start..end]` (a block item's body).
+pub fn parse_exprs(src: &Arc<Source>, start: usize, end: usize, max_depth: u32) -> Result<Expr> {
+    Ok(Parser::new(src, start, end, max_depth)?
+        .program(End::Eof)?
+        .0)
+}
+
+/// Parse a statement header that is one value: `if`, `elif`, `include`.
+pub fn parse_header(src: &Arc<Source>, start: usize, end: usize, max_depth: u32) -> Result<Expr> {
+    let mut p = Parser::new(src, start, end, max_depth)?;
+    let v = p.value()?;
+    p.finish(End::Eof)?;
+    Ok(v)
+}
+
+/// Parse a `for` header: `pattern in value`.
+pub fn parse_for_header(
+    src: &Arc<Source>,
+    start: usize,
+    end: usize,
+    max_depth: u32,
+) -> Result<(Pattern, Expr)> {
+    let mut p = Parser::new(src, start, end, max_depth)?;
+    let pat = p.pattern()?;
+    if p.tok.tok != Tok::Kw("in") {
+        return Err(p.unexpected("`in`"));
+    }
+    p.bump()?;
+    let v = p.value()?;
+    p.finish(End::Eof)?;
+    Ok((pat, v))
 }
 
 /// Parse a whole program.

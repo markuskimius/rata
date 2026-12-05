@@ -41,6 +41,8 @@ pub mod logfile;
 pub mod archive;
 #[cfg(feature = "cron")]
 pub mod cron;
+#[cfg(any(feature = "archive", feature = "rex"))]
+pub mod glob;
 #[cfg(feature = "service")]
 pub mod lock;
 #[cfg(feature = "monitor")]

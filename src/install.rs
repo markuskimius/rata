@@ -1,7 +1,8 @@
 //! `rata install`: render the config sources in `$RATA/*/cfg/*.toml` into
 //! a read-only `$RATA/work/cfg`.
 //!
-//! Each source is a rex TOML template (see `docs/rex.md`). Every file is
+//! Each source is a rex TOML template (see `docs/rex.md`). Templates may
+//! `include` other files; relative paths start from `$RATA`. Every file is
 //! rendered and validated before anything changes; then the new directory
 //! replaces the old one with two renames. The design is in
 //! `docs/design/rex.md`.
@@ -57,6 +58,9 @@ pub struct Report {
     pub files: Vec<(String, String)>,
     /// Output files that were removed because their source is gone.
     pub removed: Vec<String>,
+    /// For each source that included files: the source and the files, at
+    /// any depth, relative to `$RATA` unless written as absolute paths.
+    pub included: Vec<(String, Vec<String>)>,
     /// Problems. If there are any, nothing was changed.
     pub errors: Vec<FileError>,
 }
@@ -143,7 +147,42 @@ pub fn template_env(rata: &Rata, src: &SourceFile) -> rex::Env {
     o.insert("package".into(), Value::from(src.package.as_str()));
     let mut env = rex::Env::new();
     env.set("rata", Value::object(o));
+    env.set_file_root(Some(rata.root().to_path_buf()));
+    env.set_include_env(|parent, path| {
+        let mut env = parent.clone();
+        if let Some(Value::Object(o)) = parent.get("rata") {
+            let mut o = (*o).clone();
+            o.insert("file".into(), Value::from(path));
+            o.insert("package".into(), Value::from(package_of(path).as_str()));
+            env.set("rata", Value::object(o));
+        }
+        env
+    });
     env
+}
+
+/// The package an included file is in: the first part of its path under
+/// `$RATA`, or `""` if it is outside `$RATA`.
+pub fn package_of(path: &str) -> String {
+    if path.starts_with('/') || path.starts_with('\\') || path.get(1..2) == Some(":") {
+        return String::new();
+    }
+    let mut parts: Vec<&str> = Vec::new();
+    for p in path.split(['/', '\\']) {
+        match p {
+            "" | "." => {}
+            ".." => {
+                if parts.pop().is_none() {
+                    return String::new();
+                }
+            }
+            p => parts.push(p),
+        }
+    }
+    if parts.len() < 2 {
+        return String::new();
+    }
+    parts[0].to_string()
 }
 
 /// The footer line for a file rendered from `src` at `when`.
@@ -166,20 +205,33 @@ pub fn is_generated(text: &str) -> bool {
 /// Render one source. Returns the output text, or the error ready to
 /// print.
 pub fn render(rata: &Rata, src: &SourceFile, when: &str) -> std::result::Result<String, String> {
+    render_full(rata, src, when).map(|r| r.text)
+}
+
+/// Render one source, and say which files it included.
+pub fn render_full(
+    rata: &Rata,
+    src: &SourceFile,
+    when: &str,
+) -> std::result::Result<rex::template::Rendered, String> {
     let text = fs::read_to_string(&src.path).map_err(|e| match e.kind() {
         io::ErrorKind::InvalidData => format!("error: {} is not valid UTF-8", src.rel),
         _ => format!("error: cannot read {}: {e}", src.rel),
     })?;
     let source: Arc<Source> = Source::new(src.rel.clone(), text);
     let env = template_env(rata, src);
-    let mut out = rex::template::render_toml(&env, &source).map_err(|e| e.to_string())?;
+    let rendered = rex::template::render_toml_full(&env, &source).map_err(|e| e.to_string())?;
+    let mut out = rendered.text;
     if !out.is_empty() && !out.ends_with('\n') {
         out.push('\n');
     }
     out.push_str(&footer(src, when));
     out.push('\n');
     validate(rata, &src.name, &out).map_err(|e| annotate_text(&e.to_string(), &out))?;
-    Ok(out)
+    Ok(rex::template::Rendered {
+        text: out,
+        included: rendered.included,
+    })
 }
 
 /// Check rendered text: the files rata reads get their full checks; any
@@ -209,22 +261,55 @@ fn validate(rata: &Rata, name: &str, text: &str) -> Result<()> {
 /// The source file and line that line `line` (1-based) of a rendered file
 /// came from, using its `#@` markers and footer.
 pub fn source_line(text: &str, line: usize) -> Option<(String, usize)> {
+    source_chain(text, line).map(|(f, n, _)| (f, n))
+}
+
+/// Like [`source_line`], and also where the source file was included
+/// from, nearest first (`core/cfg/cron.toml:42`); empty unless it was
+/// included.
+pub fn source_chain(text: &str, line: usize) -> Option<(String, usize, Vec<String>)> {
     let lines: Vec<&str> = text.lines().collect();
     if line == 0 || line > lines.len() {
         return None;
     }
+    let footer = lines.iter().rev().find(|l| l.starts_with(FOOTER_PREFIX))?;
+    let top = footer[FOOTER_PREFIX.len()..].split(' ').next()?.to_string();
     for m in (0..line - 1).rev() {
         let l = lines[m];
         if l.starts_with("#@ ")
             && !l.starts_with(FOOTER_PREFIX)
             && let Some((file, n)) = marker_target(l)
         {
-            return Some((file, n + (line - 1 - m - 1)));
+            let chain = if file == top {
+                Vec::new()
+            } else {
+                include_chain(&lines[..=m], &file)
+            };
+            return Some((file, n + (line - 1 - m - 1), chain));
         }
     }
-    let footer = lines.iter().rev().find(|l| l.starts_with(FOOTER_PREFIX))?;
-    let file = footer[FOOTER_PREFIX.len()..].split(' ').next()?.to_string();
-    Some((file, line))
+    Some((top, line, Vec::new()))
+}
+
+/// The chain in the nearest `#@ begin <file>, included from ...` marker.
+fn include_chain(lines: &[&str], file: &str) -> Vec<String> {
+    let prefix = format!("#@ begin {file}, included from ");
+    for l in lines.iter().rev() {
+        if let Some(rest) = l.strip_prefix(&prefix) {
+            let rest = rest.rfind(" [").map_or(rest, |i| &rest[..i]).trim_end();
+            return rest.split(" ← ").map(str::to_string).collect();
+        }
+    }
+    Vec::new()
+}
+
+/// `file:line`, then a `= included from` line for each step of the chain.
+fn chain_text(file: &str, line: usize, chain: &[String]) -> String {
+    let mut s = format!("{file}:{line}");
+    for c in chain {
+        s.push_str(&format!("\n  = included from {c}"));
+    }
+    s
 }
 
 /// The `[file:line]` at the end of a marker line.
@@ -256,10 +341,29 @@ fn error_line(message: &str) -> Option<usize> {
 /// `text` says.
 fn annotate_text(message: &str, text: &str) -> String {
     let mut out = format!("error: {message}");
-    if let Some((file, line)) = error_line(message).and_then(|l| source_line(text, l)) {
-        out.push_str(&format!("\n  = source: {file}:{line}"));
+    if let Some((file, line, chain)) = error_line(message).and_then(|l| source_chain(text, l)) {
+        out.push_str(&format!(
+            "\n  = source: {}",
+            chain_text(&file, line, &chain)
+        ));
+    }
+    if let Some((file, line, chain)) = first_defined(message).and_then(|l| source_chain(text, l)) {
+        out.push_str(&format!(
+            "\n  = first defined: {}",
+            chain_text(&file, line, &chain)
+        ));
     }
     out
+}
+
+/// The line in a "(first defined on line N)" message.
+fn first_defined(message: &str) -> Option<usize> {
+    let i = message.find("first defined on line ")?;
+    let digits: String = message[i + 22..]
+        .chars()
+        .take_while(|c| c.is_ascii_digit())
+        .collect();
+    digits.parse().ok()
 }
 
 /// For a config error in a rendered file in `work/cfg`, the source line
@@ -276,8 +380,8 @@ pub fn error_source(error: &Error) -> Option<String> {
     if !is_generated(&text) {
         return None;
     }
-    let (file, line) = source_line(&text, error_line(&message)?)?;
-    Some(format!("{file}:{line}"))
+    let (file, line, chain) = source_chain(&text, error_line(&message)?)?;
+    Some(chain_text(&file, line, &chain))
 }
 
 /// `.toml` files in `work/cfg` that `rata install` did not write.
@@ -357,8 +461,13 @@ pub fn install(rata: &Rata, check: bool) -> Result<Report> {
     let mut report = Report::default();
     let mut rendered = Vec::new();
     for s in &srcs {
-        match render(rata, s, &when) {
-            Ok(text) => rendered.push((s, text)),
+        match render_full(rata, s, &when) {
+            Ok(r) => {
+                if !r.included.is_empty() {
+                    report.included.push((s.rel.clone(), r.included));
+                }
+                rendered.push((s, r.text));
+            }
             Err(message) => report.errors.push(FileError {
                 source: s.rel.clone(),
                 message,
@@ -746,5 +855,132 @@ mod tests {
         assert_eq!(source_line(text, 1), Some(("core/cfg/s.toml".into(), 1)));
         assert_eq!(source_line(text, 4), Some(("core/cfg/s.toml".into(), 4)));
         assert_eq!(source_line(text, 6), Some(("core/cfg/s.toml".into(), 9)));
+    }
+
+    #[cfg(feature = "cron")]
+    const CRON: &str = "version = 1\n\n[[job]]\nname = \"CORE\"\nschedule = \"@reboot\"\ncommand = \"x\"\n\n{% include glob(\"*/include/cron.toml\") %}\n";
+
+    #[cfg(feature = "cron")]
+    fn package(rata: &Rata, pkg: &str, file: &str, text: &str) {
+        let dir = rata.root().join(pkg).join("include");
+        fs::create_dir_all(&dir).unwrap();
+        fs::write(dir.join(file), text).unwrap();
+    }
+
+    #[cfg(feature = "cron")]
+    fn job(name: &str) -> String {
+        format!(
+            "[[job]]\nname = \"{name}\"\nschedule = \"@reboot\"\ncommand = \"{{{{ rata.package }}}}/bin/x\"\n"
+        )
+    }
+
+    #[test]
+    #[cfg(feature = "cron")]
+    fn packages_add_jobs() {
+        let (_tmp, rata) = setup();
+        fs::write(rata.core_cfg_dir().join("cron.toml"), CRON).unwrap();
+        let r = install(&rata, false).unwrap();
+        assert!(r.ok(), "{:?}", r.errors);
+        assert!(r.included.is_empty(), "no packages yet");
+
+        package(&rata, "foo", "cron.toml", &job("FOO"));
+        package(&rata, "bar", "cron.toml", &job("BAR"));
+        let r = install(&rata, false).unwrap();
+        assert!(r.ok(), "{:?}", r.errors);
+        assert_eq!(
+            r.included,
+            vec![(
+                "core/cfg/cron.toml".to_string(),
+                vec![
+                    "bar/include/cron.toml".to_string(),
+                    "foo/include/cron.toml".to_string()
+                ]
+            )]
+        );
+        let c = crate::cron::CronConfig::load(&rata).unwrap();
+        let names: Vec<&str> = c.jobs.iter().map(|j| j.name.as_str()).collect();
+        assert_eq!(names, ["CORE", "BAR", "FOO"]);
+        let text = fs::read_to_string(rata.cfg_dir().join("cron.toml")).unwrap();
+        assert!(text.contains("command = \"foo/bin/x\""), "{text}");
+        cleanup(&rata);
+    }
+
+    #[test]
+    #[cfg(feature = "cron")]
+    fn package_errors_name_the_package_file() {
+        let (_tmp, rata) = setup();
+        fs::write(rata.core_cfg_dir().join("cron.toml"), CRON).unwrap();
+        install(&rata, false).unwrap();
+        let before = fs::read_to_string(rata.cfg_dir().join("cron.toml")).unwrap();
+
+        // A config error in a package file.
+        package(
+            &rata,
+            "foo",
+            "cron.toml",
+            "[[job]]\nname = \"FOO\"\nshedule = \"@reboot\"\n",
+        );
+        let r = install(&rata, false).unwrap();
+        assert!(!r.ok());
+        let m = &r.errors[0].message;
+        assert!(
+            m.contains("= source: foo/include/cron.toml:3\n  = included from core/cfg/cron.toml:8"),
+            "{m}"
+        );
+        assert_eq!(
+            fs::read_to_string(rata.cfg_dir().join("cron.toml")).unwrap(),
+            before
+        );
+
+        // The same job name in two files.
+        package(&rata, "foo", "cron.toml", &job("CORE"));
+        let r = install(&rata, false).unwrap();
+        let m = &r.errors[0].message;
+        assert!(m.contains("duplicate job name"), "{m}");
+        assert!(m.contains("= source: foo/include/cron.toml:2"), "{m}");
+        assert!(m.contains("= first defined: core/cfg/cron.toml:4"), "{m}");
+
+        // A rex error in a package file.
+        package(&rata, "foo", "cron.toml", "[[job]]\nname = {{ nope }}\n");
+        let r = install(&rata, false).unwrap();
+        let m = &r.errors[0].message;
+        assert!(m.contains("--> foo/include/cron.toml:2:"), "{m}");
+        assert!(m.contains("= included from core/cfg/cron.toml:8"), "{m}");
+        cleanup(&rata);
+    }
+
+    #[test]
+    fn package_of_paths() {
+        assert_eq!(package_of("foo/include/cron.toml"), "foo");
+        assert_eq!(package_of("core/../foo/include/cron.toml"), "foo");
+        assert_eq!(package_of("../x/cron.toml"), "");
+        assert_eq!(package_of("/etc/cron.toml"), "");
+        assert_eq!(package_of("cron.toml"), "");
+    }
+
+    #[test]
+    fn source_chains() {
+        let text = concat!(
+            "[a]\n",
+            "#@ include \"foo/inc.toml\"          [core/cfg/s.toml:3]\n",
+            "#@ begin foo/inc.toml, included from core/cfg/s.toml:2 [foo/inc.toml:1]\n",
+            "[[job]]\n",
+            "x = 1\n",
+            "#@ end foo/inc.toml               [core/cfg/s.toml:3]\n",
+            "y = 2\n",
+            "#@ generated from core/cfg/s.toml by rata install 0.8.0 at now\n",
+        );
+        assert_eq!(
+            source_chain(text, 5),
+            Some((
+                "foo/inc.toml".into(),
+                2,
+                vec!["core/cfg/s.toml:2".to_string()]
+            ))
+        );
+        assert_eq!(
+            source_chain(text, 7),
+            Some(("core/cfg/s.toml".into(), 3, vec![]))
+        );
     }
 }

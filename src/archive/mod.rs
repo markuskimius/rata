@@ -31,7 +31,7 @@ use crate::error::{Error, Result};
 use crate::lock::Lock;
 
 pub mod config;
-pub mod glob;
+pub use crate::glob;
 
 pub use config::{Age, ArchiveConfig, Rule, Template, Then, Unit};
 pub use glob::Glob;

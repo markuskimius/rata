@@ -20,6 +20,7 @@
 //! caller's stack.
 
 use std::collections::{HashMap, HashSet};
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 mod ast;
@@ -57,6 +58,8 @@ pub struct Limits {
     pub entries: usize,
     /// The largest compiled regex, in bytes.
     pub regex_bytes: usize,
+    /// How deep template `include`s may nest.
+    pub include_depth: u32,
 }
 
 impl Default for Limits {
@@ -68,9 +71,15 @@ impl Default for Limits {
             string_bytes: 16 * 1024 * 1024,
             entries: 1_000_000,
             regex_bytes: 1024 * 1024,
+            include_depth: 16,
         }
     }
 }
+
+/// Makes the environment an included template is rendered in, from the
+/// including template's environment and the included file's path as
+/// written. See [`Env::set_include_env`].
+pub type IncludeEnvFn = dyn Fn(&Env, &str) -> Env + Send + Sync;
 
 /// An environment: the built-ins, names set by the program using rex,
 /// and names defined with [`Env::define`].
@@ -80,6 +89,8 @@ pub struct Env {
     defined: HashSet<Arc<str>>,
     limits: Limits,
     system: bool,
+    file_root: Option<Arc<Path>>,
+    include_env: Option<Arc<IncludeEnvFn>>,
 }
 
 impl Default for Env {
@@ -96,6 +107,7 @@ impl std::fmt::Debug for Env {
             .field("names", &names)
             .field("limits", &self.limits)
             .field("system", &self.system)
+            .field("file_root", &self.file_root)
             .finish()
     }
 }
@@ -109,6 +121,10 @@ impl Globals for Env {
             .get(name)
             .filter(|b| self.system || !b.system)
             .map(|b| Value::Func(Func::Builtin(b)))
+    }
+
+    fn file_root(&self) -> Option<&Path> {
+        self.file_root.as_deref()
     }
 }
 
@@ -164,6 +180,42 @@ impl Env {
             defined: HashSet::new(),
             limits: Limits::default(),
             system: true,
+            file_root: None,
+            include_env: None,
+        }
+    }
+
+    /// Turn file access on or off. With a root directory, `glob()` and
+    /// the template statement `include` work, and relative paths start
+    /// from `root`; without one (the default) they are `rex.io.disabled`
+    /// errors.
+    pub fn set_file_root(&mut self, root: Option<PathBuf>) {
+        self.file_root = root.map(Arc::from);
+    }
+
+    /// The file root, if file access is on.
+    pub fn file_root(&self) -> Option<&Path> {
+        self.file_root.as_deref()
+    }
+
+    /// Set how the environment of an included template is made. By
+    /// default it is a copy of the including template's environment (the
+    /// names a template defines are never passed on).
+    pub fn set_include_env(&mut self, f: impl Fn(&Env, &str) -> Env + Send + Sync + 'static) {
+        self.include_env = Some(Arc::new(f));
+    }
+
+    /// The environment for a template included as `path`.
+    pub fn include_env(&self, path: &str) -> Env {
+        match &self.include_env {
+            Some(f) => {
+                let mut e = f(self, path);
+                if e.include_env.is_none() {
+                    e.include_env = Some(f.clone());
+                }
+                e
+            }
+            None => self.clone(),
         }
     }
 
