@@ -1,40 +1,119 @@
-//! TOML templates: `{{ }}` substitutions, `{% %}` blocks, and `if`/`for`
-//! tags, with `#@` line markers. See "TOML templates" in `docs/rex.md`.
+//! TOML templates: `{{ }}` substitutions and `{% %}` blocks, which hold
+//! rex and the statements `if`, `for`, and `include`, with `#@` line
+//! markers. See "TOML templates" in `docs/rex.md`.
 //!
-//! Rendering keeps every output line on its source line's number, except
-//! inside `for` loops; the `#@` markers on tag lines say which source line
-//! the next output line comes from.
+//! Every output line keeps its source line's number until the first `for`
+//! pass or `include` adds lines: block lines and skipped lines become
+//! blank lines. Markers go on their statement's own line when they can,
+//! and each ends with the source line of the next output line.
 
 use std::collections::HashMap;
+use std::fs;
+use std::io;
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use super::Env;
 use super::error::{Error, Result, code};
 use super::eval::{self, Globals, Interp};
-use super::parse::{Directive, End, Parser};
+use super::parse::{self, BlockItem, End, Parser, StmtKind};
 use super::resolve::{self, Names};
 use super::source::{Source, Span};
 use super::value::{Value, format_float};
 
+/// A rendered template.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Rendered {
+    /// The output.
+    pub text: String,
+    /// Every file included, at any depth, in order, as its `include`
+    /// named it.
+    pub included: Vec<String>,
+}
+
 /// Render a TOML template. Markers name `source.name`.
 pub fn render_toml(env: &Env, source: &Arc<Source>) -> Result<String> {
+    Ok(render_toml_full(env, source)?.text)
+}
+
+/// Render a TOML template, and say which files it included. With file
+/// access on, `source.name` is taken as the template's path (relative to
+/// the file root) for finding include cycles.
+pub fn render_toml_full(env: &Env, source: &Arc<Source>) -> Result<Rendered> {
     eval::run(|| {
-        let items = scan(env, source)?;
-        let nodes = build(source, items)?;
-        let mut r = Renderer {
-            src: source,
-            scopes: Scopes {
-                base: env,
-                layers: vec![HashMap::new()],
-            },
-            out: String::new(),
-            pending_newlines: 0,
-            context: Vec::new(),
+        let mut shared = Shared {
+            included: Vec::new(),
+            open: Vec::new(),
         };
-        r.render(&nodes)?;
-        r.flush_pending();
-        Ok(r.out)
+        if let Some(root) = env.file_root() {
+            shared.open.push(identity(&root.join(&source.name)));
+        }
+        let text = render_file(env, source, Vec::new(), &mut shared)?;
+        Ok(Rendered {
+            text,
+            included: shared.included,
+        })
     })
+}
+
+/// A file's identity, for finding include cycles.
+fn identity(p: &Path) -> PathBuf {
+    p.canonicalize().unwrap_or_else(|_| p.to_path_buf())
+}
+
+/// State shared by a template and the templates it includes.
+struct Shared {
+    included: Vec<String>,
+    /// The files being rendered, outermost first.
+    open: Vec<PathBuf>,
+}
+
+/// Render one file. `chain` is where it was included from, nearest
+/// first; it is empty for the outermost file.
+fn render_file(
+    env: &Env,
+    src: &Arc<Source>,
+    chain: Vec<(String, usize)>,
+    shared: &mut Shared,
+) -> Result<String> {
+    let items = scan(env, src)?;
+    let nodes = build(src, items)?;
+    let top = chain.is_empty();
+    let mut r = Renderer {
+        src,
+        scopes: Scopes {
+            base: env,
+            layers: vec![HashMap::new()],
+        },
+        out: String::new(),
+        mapped: Some(1),
+        pending: Vec::new(),
+        chain,
+        guard: if top { None } else { Some(Guard::Start) },
+        line: LineState::Fresh,
+        shared,
+    };
+    r.render(&nodes)?;
+    if !r.out.is_empty() && !r.out.ends_with('\n') {
+        r.out.push('\n');
+        if let Some(m) = &mut r.mapped {
+            *m += 1;
+        }
+    }
+    if top {
+        // Blank lines for trailing blocks, so the output has as many lines
+        // as the source.
+        let end = src.text.lines().count() + 1;
+        r.flush(Some(end));
+        if let Some(m) = r.mapped
+            && m < end
+        {
+            r.pad(end - m);
+        }
+    } else {
+        r.flush(None);
+    }
+    Ok(r.out)
 }
 
 /// Where a substitution is.
@@ -50,14 +129,15 @@ enum Ctx {
     Literal,
 }
 
-#[derive(Debug)]
-enum TagKind {
-    Block,
-    If,
-    Elif,
-    Else,
-    For,
-    End,
+/// A statement or expressions from a block, with the line its marker
+/// goes on.
+#[derive(Debug, Clone, Copy)]
+struct Stmt {
+    item: BlockItem,
+    /// The line it starts on.
+    first_line: usize,
+    /// The line it ends on, where its marker goes.
+    line: usize,
 }
 
 #[derive(Debug)]
@@ -72,24 +152,15 @@ enum Item {
         lines: usize,
         open: Span,
     },
-    /// A whole-line `{% ... %}`.
-    Tag {
-        kind: TagKind,
-        /// Offset after `{%`.
-        expr: usize,
-        /// The `{%` .. `%}` span, for messages and markers.
-        span: Span,
-        /// Source lines (1-based) the tag occupies.
-        first_line: usize,
-        last_line: usize,
-    },
+    /// An item of a `{% ... %}` block.
+    Stmt(Stmt),
 }
 
 fn syntax(src: &Arc<Source>, msg: impl Into<String>, span: Span) -> Error {
     Error::new(code::TEMPLATE_SYNTAX, msg).at(src, span)
 }
 
-/// Phase 1: split the file into text, substitutions, and tags.
+/// Phase 1: split the file into text, substitutions, and block items.
 fn scan(env: &Env, src: &Arc<Source>) -> Result<Vec<Item>> {
     let text = src.text.as_str();
     let b = text.as_bytes();
@@ -119,7 +190,7 @@ fn scan(env: &Env, src: &Arc<Source>) -> Result<Vec<Item>> {
             }
             if text[j..].starts_with("{%") {
                 flush(&mut items, text_start, i);
-                let (d, after) = Parser::new(src, j + 2, n, max)?.directive()?;
+                let (block, after) = Parser::new(src, j + 2, n, max)?.block()?;
                 let mut k = after;
                 while k < n && (b[k] == b' ' || b[k] == b'\t' || b[k] == b'\r') {
                     k += 1;
@@ -132,21 +203,15 @@ fn scan(env: &Env, src: &Arc<Source>) -> Result<Vec<Item>> {
                     ));
                 }
                 let line_end = if k < n { k + 1 } else { k };
-                let kind = match d {
-                    Directive::Block(_) => TagKind::Block,
-                    Directive::If(_) => TagKind::If,
-                    Directive::Elif(_) => TagKind::Elif,
-                    Directive::Else => TagKind::Else,
-                    Directive::For(..) => TagKind::For,
-                    Directive::End => TagKind::End,
-                };
-                items.push(Item::Tag {
-                    kind,
-                    expr: j + 2,
-                    span: Span::new(j, after),
-                    first_line: src.line_col(j).0,
-                    last_line: src.line_col(after.saturating_sub(1)).0,
-                });
+                for item in block {
+                    items.push(Item::Stmt(Stmt {
+                        item,
+                        first_line: src.line_col(item.span.start).0,
+                        line: src
+                            .line_col(item.span.end.saturating_sub(1).max(item.span.start))
+                            .0,
+                    }));
+                }
                 i = line_end;
                 text_start = i;
                 line_start = true;
@@ -307,42 +372,35 @@ fn subst(src: &Arc<Source>, at: usize, ctx: Ctx, max: u32) -> Result<Item> {
 }
 
 #[derive(Debug)]
-struct TagRef {
-    expr: usize,
-    span: Span,
-    first_line: usize,
-    last_line: usize,
-}
-
-#[derive(Debug)]
 enum Node {
     Text(usize, usize),
     Subst {
         expr: usize,
         ctx: Ctx,
-        lines: usize,
     },
-    Block(TagRef),
+    Exprs(Stmt),
+    Include(Stmt),
     If {
-        branches: Vec<(TagRef, Vec<Node>)>,
-        else_: Option<(TagRef, Vec<Node>)>,
-        end: TagRef,
+        branches: Vec<(Stmt, Vec<Node>)>,
+        else_: Option<(Stmt, Vec<Node>)>,
+        end: Stmt,
     },
     For {
-        tag: TagRef,
+        stmt: Stmt,
         body: Vec<Node>,
-        end: TagRef,
+        end: Stmt,
     },
 }
 
-/// Phase 2: nest the items into `if` and `for` nodes.
+/// Phase 2: nest the items into `if` and `for` nodes. Statements nest
+/// across blocks, so text between blocks can be a body.
 fn build(src: &Arc<Source>, items: Vec<Item>) -> Result<Vec<Node>> {
     enum Open {
         If {
-            branches: Vec<(TagRef, Vec<Node>)>,
-            else_: Option<(TagRef, Vec<Node>)>,
+            branches: Vec<(Stmt, Vec<Node>)>,
+            else_: Option<(Stmt, Vec<Node>)>,
         },
-        For(TagRef),
+        For(Stmt),
     }
     let mut stack: Vec<(Open, Vec<Node>)> = Vec::new();
     let mut top: Vec<Node> = Vec::new();
@@ -351,97 +409,91 @@ fn build(src: &Arc<Source>, items: Vec<Item>) -> Result<Vec<Node>> {
             Some((_, nodes)) => nodes,
             None => &mut top,
         };
-        match item {
-            Item::Text(a, b) => current.push(Node::Text(a, b)),
-            Item::Subst {
-                expr, ctx, lines, ..
-            } => current.push(Node::Subst { expr, ctx, lines }),
-            Item::Tag {
-                kind,
-                expr,
-                span,
-                first_line,
-                last_line,
-            } => {
-                let tag = TagRef {
-                    expr,
-                    span,
-                    first_line,
-                    last_line,
+        let st = match item {
+            Item::Text(a, b) => {
+                current.push(Node::Text(a, b));
+                continue;
+            }
+            Item::Subst { expr, ctx, .. } => {
+                current.push(Node::Subst { expr, ctx });
+                continue;
+            }
+            Item::Stmt(st) => st,
+        };
+        let span = st.item.span;
+        match st.item.kind {
+            StmtKind::Exprs => current.push(Node::Exprs(st)),
+            StmtKind::Include => current.push(Node::Include(st)),
+            StmtKind::If => stack.push((
+                Open::If {
+                    branches: vec![(st, Vec::new())],
+                    else_: None,
+                },
+                Vec::new(),
+            )),
+            StmtKind::For => stack.push((Open::For(st), Vec::new())),
+            StmtKind::Elif | StmtKind::Else => {
+                let word = st.item.kind.word();
+                let Some((Open::If { branches, else_ }, nodes)) = stack.last_mut() else {
+                    return Err(syntax(
+                        src,
+                        format!("this `{word}` has no `if` to belong to"),
+                        span,
+                    ));
                 };
-                match kind {
-                    TagKind::Block => current.push(Node::Block(tag)),
-                    TagKind::If => stack.push((
-                        Open::If {
-                            branches: vec![(tag, Vec::new())],
-                            else_: None,
-                        },
-                        Vec::new(),
-                    )),
-                    TagKind::For => stack.push((Open::For(tag), Vec::new())),
-                    TagKind::Elif | TagKind::Else => {
-                        let Some((Open::If { branches, else_ }, nodes)) = stack.last_mut() else {
-                            return Err(syntax(src, "this tag has no {% if %} to belong to", span));
-                        };
-                        if else_.is_some() {
-                            return Err(syntax(
-                                src,
-                                "nothing may follow {% else %} but {% end %}",
-                                span,
-                            ));
+                if else_.is_some() {
+                    return Err(syntax(src, "nothing may follow `else` but `end`", span));
+                }
+                let body = std::mem::take(nodes);
+                branches.last_mut().unwrap().1 = body;
+                if st.item.kind == StmtKind::Elif {
+                    branches.push((st, Vec::new()));
+                } else {
+                    *else_ = Some((st, Vec::new()));
+                }
+            }
+            StmtKind::End => {
+                let Some((open, nodes)) = stack.pop() else {
+                    return Err(syntax(src, "this `end` has nothing to end", span));
+                };
+                let node = match open {
+                    Open::If {
+                        mut branches,
+                        mut else_,
+                    } => {
+                        match else_.as_mut() {
+                            Some(e) => e.1 = nodes,
+                            None => branches.last_mut().unwrap().1 = nodes,
                         }
-                        let body = std::mem::take(nodes);
-                        if let Some(target) = else_.as_mut() {
-                            target.1 = body;
-                        } else {
-                            branches.last_mut().unwrap().1 = body;
-                        }
-                        if let TagKind::Elif = kind {
-                            branches.push((tag, Vec::new()));
-                        } else {
-                            *else_ = Some((tag, Vec::new()));
+                        Node::If {
+                            branches,
+                            else_,
+                            end: st,
                         }
                     }
-                    TagKind::End => {
-                        let Some((open, nodes)) = stack.pop() else {
-                            return Err(syntax(src, "this {% end %} has nothing to end", span));
-                        };
-                        let node = match open {
-                            Open::If {
-                                mut branches,
-                                mut else_,
-                            } => {
-                                match else_.as_mut() {
-                                    Some(e) => e.1 = nodes,
-                                    None => branches.last_mut().unwrap().1 = nodes,
-                                }
-                                Node::If {
-                                    branches,
-                                    else_,
-                                    end: tag,
-                                }
-                            }
-                            Open::For(t) => Node::For {
-                                tag: t,
-                                body: nodes,
-                                end: tag,
-                            },
-                        };
-                        match stack.last_mut() {
-                            Some((_, nodes)) => nodes.push(node),
-                            None => top.push(node),
-                        }
-                    }
+                    Open::For(t) => Node::For {
+                        stmt: t,
+                        body: nodes,
+                        end: st,
+                    },
+                };
+                match stack.last_mut() {
+                    Some((_, nodes)) => nodes.push(node),
+                    None => top.push(node),
                 }
             }
         }
     }
     if let Some((open, _)) = stack.pop() {
-        let span = match &open {
-            Open::If { branches, .. } => branches[0].0.span,
-            Open::For(t) => t.span,
+        let (word, span) = match &open {
+            Open::If { branches, .. } => ("if", branches[0].0.item.span),
+            Open::For(t) => ("for", t.item.span),
         };
-        return Err(syntax(src, "this tag is never closed with {% end %}", span));
+        return Err(syntax(
+            src,
+            format!("this `{word}` is never closed with `end`"),
+            span,
+        ));
     }
     Ok(top)
 }
@@ -461,6 +513,10 @@ impl Globals for Scopes<'_> {
             }
         }
         Globals::get(self.base, name)
+    }
+
+    fn file_root(&self) -> Option<&Path> {
+        self.base.file_root()
     }
 }
 
@@ -482,12 +538,44 @@ impl Names for Scopes<'_> {
     }
 }
 
+/// A marker waiting for the next output line.
+struct Marker {
+    text: String,
+    /// The source line it belongs on.
+    home: usize,
+    /// For a `begin` marker: the file and line that come next.
+    target: Option<(String, usize)>,
+}
+
+/// What a key may not follow.
+enum Guard {
+    /// The start of an included file.
+    Start,
+    /// An `include` (`file:line`).
+    AfterInclude(String),
+}
+
+/// Where the output is within a line, for the key check.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum LineState {
+    /// At the start of a line, or only spaces so far.
+    Fresh,
+    /// Past the first character.
+    Decided,
+}
+
 struct Renderer<'a> {
     src: &'a Arc<Source>,
     scopes: Scopes<'a>,
     out: String,
-    pending_newlines: usize,
-    context: Vec<String>,
+    /// The source line the next output line maps to, if known.
+    mapped: Option<usize>,
+    pending: Vec<Marker>,
+    /// Where this file was included from, nearest first.
+    chain: Vec<(String, usize)>,
+    guard: Option<Guard>,
+    line: LineState,
+    shared: &'a mut Shared,
 }
 
 /// Shorten text for a marker.
@@ -503,71 +591,187 @@ fn shorten(s: &str, max: usize) -> String {
 }
 
 impl Renderer<'_> {
-    fn with_context(&self, mut e: Error) -> Error {
-        for c in self.context.iter().rev() {
-            e.template.push(c.clone());
-        }
-        e
+    fn max_nesting(&self) -> u32 {
+        self.scopes.base.limits().nesting
     }
 
-    fn push_text(&mut self, s: &str) {
-        if self.pending_newlines == 0 {
-            self.out.push_str(s);
-            return;
-        }
-        match s.find('\n') {
-            Some(i) => {
-                self.out.push_str(&s[..=i]);
-                for _ in 0..self.pending_newlines {
-                    self.out.push('\n');
-                }
-                self.pending_newlines = 0;
-                self.out.push_str(&s[i + 1..]);
-            }
-            None => self.out.push_str(s),
-        }
-    }
-
-    fn flush_pending(&mut self) {
-        if self.pending_newlines > 0 {
-            if !self.out.ends_with('\n') && !self.out.is_empty() {
-                self.out.push('\n');
-            }
-            for _ in 0..self.pending_newlines {
-                self.out.push('\n');
-            }
-            self.pending_newlines = 0;
-        }
-    }
-
-    fn blank_lines(&mut self, n: usize) {
+    fn pad(&mut self, n: usize) {
         for _ in 0..n {
-            self.push_text("\n");
+            self.out.push('\n');
+        }
+        if let Some(m) = &mut self.mapped {
+            *m += n;
         }
     }
 
-    fn marker(&mut self, text: &str, next_line: usize) {
+    fn write_marker(&mut self, text: &str, file: &str, line: usize) {
         let body = format!("#@ {text}");
-        let line = format!("{body:<52} [{}:{next_line}]\n", self.src.name);
-        self.push_text(&line);
+        self.out.push_str(&format!("{body:<52} [{file}:{line}]\n"));
     }
 
-    /// The source text of a tag's expression, for a marker.
-    fn tag_text(&self, t: &TagRef) -> String {
-        let inner = &self.src.text[t.expr..t.span.end.saturating_sub(2)];
-        shorten(inner.trim(), 60)
+    fn queue(&mut self, text: String, home: usize) {
+        self.pending.push(Marker {
+            text,
+            home,
+            target: None,
+        });
+    }
+
+    /// Write the waiting markers, each on its own line when the output
+    /// has not passed it. `next` is the source line of the text that
+    /// follows, if text follows.
+    fn flush(&mut self, next: Option<usize>) {
+        let pending = std::mem::take(&mut self.pending);
+        let n = pending.len();
+        for (i, m) in pending.into_iter().enumerate() {
+            let placed = match self.mapped {
+                Some(at) if at <= m.home => {
+                    self.pad(m.home - at);
+                    true
+                }
+                _ => false,
+            };
+            if let Some((file, line)) = m.target {
+                self.write_marker(&m.text, &file, line);
+                self.mapped = None;
+                continue;
+            }
+            let last = i + 1 == n;
+            let target = match next {
+                Some(s) if last && (!placed || s < m.home + 1) => s,
+                _ => m.home + 1,
+            };
+            let name = self.src.name.clone();
+            self.write_marker(&m.text, &name, target);
+            self.mapped = Some(target);
+        }
+    }
+
+    /// Before writing source line `s`: write waiting markers, and blank
+    /// lines for the lines in between.
+    fn sync(&mut self, s: usize) {
+        if !self.pending.is_empty() {
+            self.flush(Some(s));
+        }
+        match self.mapped {
+            Some(at) if at <= s => self.pad(s - at),
+            _ => {
+                let name = self.src.name.clone();
+                self.write_marker("continued", &name, s);
+                self.mapped = Some(s);
+            }
+        }
+    }
+
+    /// Sync if `offset` starts a source line.
+    fn sync_at(&mut self, offset: usize) {
+        if offset == 0 || self.src.text.as_bytes()[offset - 1] == b'\n' {
+            let line = self.src.line_col(offset).0;
+            self.sync(line);
+        }
+    }
+
+    /// Check one output character: after an `include`, or at the start of
+    /// an included file, a key may not come before a table header.
+    fn check(&mut self, c: char, span: Span) -> Result<()> {
+        match self.line {
+            LineState::Fresh => match c {
+                ' ' | '\t' | '\r' | '\n' => {}
+                '#' => self.line = LineState::Decided,
+                '[' => {
+                    self.guard = None;
+                    self.line = LineState::Decided;
+                }
+                _ => {
+                    match &self.guard {
+                        None => {}
+                        Some(Guard::Start) => {
+                            return Err(Error::new(
+                                code::TEMPLATE_AFTER_INCLUDE,
+                                "an included file must start with a table header, not a key",
+                            )
+                            .hint(
+                                "a key here would belong to the last table of the file \
+                                 that includes this one",
+                            )
+                            .at(self.src, span));
+                        }
+                        Some(Guard::AfterInclude(at)) => {
+                            return Err(Error::new(
+                                code::TEMPLATE_AFTER_INCLUDE,
+                                format!(
+                                    "a key after the include at {at} would belong to the \
+                                     last table of the included file"
+                                ),
+                            )
+                            .hint("put the include at the end of the file, or start a table here")
+                            .at(self.src, span));
+                        }
+                    }
+                    self.line = LineState::Decided;
+                }
+            },
+            LineState::Decided => {
+                if c == '\n' {
+                    self.line = LineState::Fresh;
+                }
+            }
+        }
+        Ok(())
+    }
+
+    /// Write TOML output that came from `span`.
+    fn write_toml(&mut self, s: &str, span: Span) -> Result<()> {
+        for c in s.chars() {
+            self.check(c, span)?;
+        }
+        self.out.push_str(s);
+        if let Some(m) = &mut self.mapped {
+            *m += s.matches('\n').count();
+        }
+        Ok(())
+    }
+
+    fn text(&mut self, a: usize, b: usize) -> Result<()> {
+        let src = self.src;
+        let mut i = a;
+        while i < b {
+            self.sync_at(i);
+            let j = src.text[i..b].find('\n').map_or(b, |k| i + k + 1);
+            let piece = &src.text[i..j];
+            for (k, c) in piece.char_indices() {
+                self.check(c, Span::new(i + k, i + k + c.len_utf8()))?;
+            }
+            self.out.push_str(piece);
+            if piece.ends_with('\n')
+                && let Some(m) = &mut self.mapped
+            {
+                *m += 1;
+            }
+            i = j;
+        }
+        Ok(())
+    }
+
+    /// The text of a statement, for a marker: `if x > 1`.
+    fn stmt_text(&self, st: &Stmt) -> String {
+        let word = st.item.kind.word();
+        let (a, b) = st.item.body;
+        let header = self.src.text[a..b].trim();
+        if header.is_empty() {
+            word.to_string()
+        } else {
+            format!("{word} {}", shorten(header, 60))
+        }
+    }
+
+    fn header(&self, st: &Stmt) -> Result<super::ast::Expr> {
+        let (a, b) = st.item.body;
+        parse::parse_header(self.src, a, b, self.max_nesting())
     }
 
     fn interp(&self) -> Interp<'_> {
         Interp::new(&self.scopes, *self.scopes.base.limits(), self.src.clone())
-    }
-
-    /// Evaluate a directive's expression (re-parsed for this scope).
-    fn directive(&mut self, t: &TagRef) -> Result<Directive> {
-        let max = self.scopes.base.limits().nesting;
-        Ok(Parser::new(self.src, t.expr, self.src.text.len(), max)?
-            .directive()?
-            .0)
     }
 
     fn eval_expr(&mut self, mut e: super::ast::Expr, defining: bool) -> Result<Value> {
@@ -587,11 +791,8 @@ impl Renderer<'_> {
         Ok(v)
     }
 
-    fn condition(&mut self, t: &TagRef) -> Result<bool> {
-        let e = match self.directive(t)? {
-            Directive::If(e) | Directive::Elif(e) => e,
-            _ => unreachable!("an if or elif tag"),
-        };
+    fn condition(&mut self, st: &Stmt) -> Result<bool> {
+        let e = self.header(st)?;
         let span = e.span;
         match self.eval_expr(e, false)? {
             Value::Bool(b) => Ok(b),
@@ -606,80 +807,62 @@ impl Renderer<'_> {
 
     fn render(&mut self, nodes: &[Node]) -> Result<()> {
         for node in nodes {
-            self.render_node(node).map_err(|e| self.with_context(e))?;
+            self.render_node(node)?;
         }
         Ok(())
     }
 
     fn render_node(&mut self, node: &Node) -> Result<()> {
         match node {
-            Node::Text(a, b) => {
-                let s = self.src.text[*a..*b].to_string();
-                self.push_text(&s);
-            }
-            Node::Subst { expr, ctx, lines } => {
-                let max = self.scopes.base.limits().nesting;
-                let (e, _) =
-                    Parser::new(self.src, *expr, self.src.text.len(), max)?.program(End::Braces)?;
+            Node::Text(a, b) => self.text(*a, *b)?,
+            Node::Subst { expr, ctx } => {
+                self.sync_at(expr - 2);
+                let (e, _) = Parser::new(self.src, *expr, self.src.text.len(), self.max_nesting())?
+                    .program(End::Braces)?;
                 let span = Span::new(expr - 2, expr - 2).to(e.span);
                 let v = self.eval_expr(e, false)?;
                 let s = render_value(&v, *ctx).map_err(|e| e.at(self.src, span))?;
-                self.push_text(&s);
-                self.pending_newlines += lines;
+                self.write_toml(&s, span)?;
             }
-            Node::Block(t) => {
-                let e = match self.directive(t)? {
-                    Directive::Block(e) => e,
-                    _ => unreachable!("a block"),
-                };
+            Node::Exprs(st) => {
+                let (a, b) = st.item.body;
+                let e = parse::parse_exprs(self.src, a, b, self.max_nesting())?;
                 self.eval_expr(e, true)?;
-                self.blank_lines(t.last_line - t.first_line + 1);
             }
+            Node::Include(st) => self.include(st)?,
             Node::If {
                 branches,
                 else_,
                 end,
             } => {
                 let mut taken = false;
-                for (tag, body) in branches {
-                    let text = self.tag_text(tag);
-                    let word = text.split(' ').next().unwrap_or("if").to_string();
+                for (st, body) in branches {
+                    let text = self.stmt_text(st);
                     if taken {
-                        self.marker(&format!("{text} → skipped"), tag.last_line + 1);
-                        self.blank_lines(tag.last_line - tag.first_line);
-                        self.skip(body);
+                        self.queue(format!("{text} → skipped"), st.line);
                         continue;
                     }
-                    let cond = self.condition(tag)?;
-                    self.marker(&format!("{text} → {cond}"), tag.last_line + 1);
-                    self.blank_lines(tag.last_line - tag.first_line);
+                    let cond = self.condition(st)?;
+                    self.queue(format!("{text} → {cond}"), st.line);
                     if cond {
                         taken = true;
+                        let word = st.item.kind.word();
                         self.scoped(
-                            format!("{word} at {}:{}", self.src.name, tag.first_line),
+                            format!("{word} at {}:{}", self.src.name, st.first_line),
                             body,
                         )?;
-                    } else {
-                        self.skip(body);
                     }
                 }
-                if let Some((tag, body)) = else_ {
+                if let Some((st, body)) = else_ {
                     let what = if taken { "skipped" } else { "taken" };
-                    self.marker(&format!("else → {what}"), tag.last_line + 1);
-                    self.blank_lines(tag.last_line - tag.first_line);
-                    if taken {
-                        self.skip(body);
-                    } else {
-                        self.scoped(
-                            format!("else at {}:{}", self.src.name, tag.first_line),
-                            body,
-                        )?;
+                    self.queue(format!("else → {what}"), st.line);
+                    if !taken {
+                        self.scoped(format!("else at {}:{}", self.src.name, st.first_line), body)?;
                     }
                 }
-                self.marker("end if", end.last_line + 1);
-                self.blank_lines(end.last_line - end.first_line);
+                self.queue("end if".into(), end.line);
             }
-            Node::For { tag, body, end } => self.render_for(tag, body, end)?,
+            Node::For { stmt, body, end } => self.render_for(stmt, body, end)?,
         }
         Ok(())
     }
@@ -687,28 +870,19 @@ impl Renderer<'_> {
     /// Render a body in a scope of its own.
     fn scoped(&mut self, context: String, body: &[Node]) -> Result<()> {
         self.scopes.layers.push(HashMap::new());
-        self.context.push(context);
         let r = self.render(body);
-        self.context.pop();
         self.scopes.layers.pop();
-        r
+        r.map_err(|mut e| {
+            e.template.push(context);
+            e
+        })
     }
 
-    /// Write blank lines for a skipped body, so later lines keep their
-    /// numbers.
-    fn skip(&mut self, body: &[Node]) {
-        let mut lines = 0;
-        count_lines(self.src, body, &mut lines);
-        self.blank_lines(lines);
-    }
-
-    fn render_for(&mut self, tag: &TagRef, body: &[Node], end: &TagRef) -> Result<()> {
-        let (mut pattern, e) = match self.directive(tag)? {
-            Directive::For(p, e) => (p, e),
-            _ => unreachable!("a for tag"),
-        };
+    fn render_for(&mut self, st: &Stmt, body: &[Node], end: &Stmt) -> Result<()> {
+        let (a, b) = st.item.body;
+        let (mut pattern, e) = parse::parse_for_header(self.src, a, b, self.max_nesting())?;
         let span = e.span;
-        let text = self.tag_text(tag);
+        let text = self.stmt_text(st);
         let items = match self.eval_expr(e, false)? {
             Value::Array(a) => a,
             v => {
@@ -721,7 +895,7 @@ impl Renderer<'_> {
         };
         let r = resolve::resolve_pattern(self.src, &mut pattern, &self.scopes)?;
         if items.is_empty() {
-            self.marker(&format!("{text}: no passes"), end.last_line + 1);
+            self.queue(format!("{text}: no passes"), end.line);
             return Ok(());
         }
         let n = items.len();
@@ -739,54 +913,144 @@ impl Renderer<'_> {
                 }
             }
             let bindings = shown.join(", ");
-            self.marker(
-                &format!("{text}: pass {} of {n}, {bindings}", k + 1),
-                tag.last_line + 1,
+            self.queue(
+                format!("{text}: pass {} of {n}, {bindings}", k + 1),
+                st.line,
             );
             self.scopes.layers.push(layer);
-            self.context.push(format!(
-                "for pass {} of {n} ({bindings}), {}:{}",
-                k + 1,
-                self.src.name,
-                tag.first_line
-            ));
             let res = self.render(body);
-            self.context.pop();
             self.scopes.layers.pop();
-            res?;
+            res.map_err(|mut e| {
+                e.template.push(format!(
+                    "for pass {} of {n} ({bindings}), {}:{}",
+                    k + 1,
+                    self.src.name,
+                    st.first_line
+                ));
+                e
+            })?;
         }
-        self.marker("end for", end.last_line + 1);
+        self.queue("end for".into(), end.line);
         Ok(())
     }
-}
 
-fn count_lines(src: &Source, nodes: &[Node], lines: &mut usize) {
-    for node in nodes {
-        match node {
-            Node::Text(a, b) => *lines += src.text[*a..*b].matches('\n').count(),
-            Node::Subst { lines: l, .. } => *lines += l,
-            Node::Block(t) => *lines += t.last_line - t.first_line + 1,
-            Node::If {
-                branches,
-                else_,
-                end,
-            } => {
-                for (t, body) in branches {
-                    *lines += t.last_line - t.first_line + 1;
-                    count_lines(src, body, lines);
-                }
-                if let Some((t, body)) = else_ {
-                    *lines += t.last_line - t.first_line + 1;
-                    count_lines(src, body, lines);
-                }
-                *lines += end.last_line - end.first_line + 1;
+    /// `include value`: render each file and write it here.
+    fn include(&mut self, st: &Stmt) -> Result<()> {
+        let e = self.header(st)?;
+        let span = e.span;
+        let paths: Vec<Arc<str>> = match self.eval_expr(e, false)? {
+            Value::Str(s) => vec![s],
+            Value::Array(a) => a
+                .iter()
+                .map(|v| match v {
+                    Value::Str(s) => Ok(s.clone()),
+                    v => Err(Error::new(
+                        code::TYPE_OPERAND,
+                        format!(
+                            "include needs strings, but the array holds {}",
+                            v.type_name()
+                        ),
+                    )
+                    .at(self.src, span)),
+                })
+                .collect::<Result<_>>()?,
+            v => {
+                return Err(Error::new(
+                    code::TYPE_OPERAND,
+                    format!(
+                        "include needs a string or an array of strings, not {}",
+                        v.type_name()
+                    ),
+                )
+                .at(self.src, span));
             }
-            Node::For { tag, body, end } => {
-                *lines += tag.last_line - tag.first_line + 1;
-                count_lines(src, body, lines);
-                *lines += end.last_line - end.first_line + 1;
-            }
+        };
+        let Some(root) = self.scopes.base.file_root().map(Path::to_path_buf) else {
+            return Err(
+                Error::new(code::IO_DISABLED, "include needs file access, which is off")
+                    .hint("the program using rex turns it on with Env::set_file_root")
+                    .at(self.src, span),
+            );
+        };
+        let text = self.stmt_text(st);
+        let here = (self.src.name.clone(), st.first_line);
+        let here_text = format!("{}:{}", here.0, here.1);
+        if paths.is_empty() {
+            self.queue(format!("{text}: no files"), st.line);
+        } else {
+            self.queue(text, st.line);
         }
+        let mut chain = vec![here];
+        chain.extend(self.chain.iter().cloned());
+        let from = chain
+            .iter()
+            .map(|(f, l)| format!("{f}:{l}"))
+            .collect::<Vec<_>>()
+            .join(" ← ");
+        for p in paths {
+            let limit = self.scopes.base.limits().include_depth;
+            if chain.len() > limit as usize {
+                return Err(Error::new(
+                    code::LIMIT_INCLUDE,
+                    format!("includes are nested more than {limit} deep"),
+                )
+                .at(self.src, span));
+            }
+            let full = root.join(&*p);
+            let id = identity(&full);
+            if self.shared.open.contains(&id) {
+                return Err(Error::new(
+                    code::TEMPLATE_INCLUDE_CYCLE,
+                    format!("{p} includes itself (it is already being rendered)"),
+                )
+                .at(self.src, span));
+            }
+            let body = match fs::read_to_string(&full) {
+                Ok(t) => t,
+                Err(e) if e.kind() == io::ErrorKind::NotFound => {
+                    return Err(Error::new(
+                        code::TEMPLATE_INCLUDE_MISSING,
+                        format!("cannot include {p}: there is no such file"),
+                    )
+                    .hint("to include a file only if it exists, use glob(\"path\")")
+                    .at(self.src, span));
+                }
+                Err(e) => {
+                    return Err(
+                        Error::new(code::IO_READ, format!("cannot include {p}: {e}"))
+                            .at(self.src, span),
+                    );
+                }
+            };
+            self.shared.included.push(p.to_string());
+            self.pending.push(Marker {
+                text: format!("begin {p}, included from {from}"),
+                home: st.line,
+                target: Some((p.to_string(), 1)),
+            });
+            self.flush(None);
+            let child_src = Source::new(p.to_string(), body);
+            let child_env = self.scopes.base.include_env(&p);
+            self.shared.open.push(id);
+            let r = render_file(&child_env, &child_src, chain.clone(), self.shared);
+            self.shared.open.pop();
+            let out = r.map_err(|e| match e.location {
+                Some(mut loc) => {
+                    loc.included_from.push(here_text.clone());
+                    Error {
+                        location: Some(loc),
+                        ..e
+                    }
+                }
+                None => e.at(self.src, span),
+            })?;
+            self.out.push_str(&out);
+            self.mapped = None;
+            self.line = LineState::Fresh;
+            self.queue(format!("end {p}"), st.line);
+        }
+        self.guard = Some(Guard::AfterInclude(here_text));
+        Ok(())
     }
 }
 
@@ -1054,11 +1318,12 @@ mod tests {
             lines[9].starts_with("#@ end for") && lines[9].ends_with(":7]"),
             "{out}"
         );
+        assert_eq!(&lines[10..12], ["", ""]);
         assert!(
-            lines[10].starts_with("#@ for x in []: no passes") && lines[10].ends_with(":10]"),
+            lines[12].starts_with("#@ for x in []: no passes") && lines[12].ends_with(":10]"),
             "{out}"
         );
-        assert_eq!(lines[11], "last = true");
+        assert_eq!(lines[13], "last = true");
     }
 
     #[test]
@@ -1120,9 +1385,12 @@ mod tests {
         let out = render(t);
         let lines: Vec<&str> = out.lines().collect();
         assert_eq!(lines.len(), 6);
-        assert!(lines[0].starts_with("#@ if [ 1, ] == [1] → true"), "{out}");
-        assert!(lines[0].ends_with("[core/cfg/t.toml:4]"), "{out}");
-        assert_eq!(&lines[3..], ["x = 1", lines[4], "y = 2"]);
+        assert_eq!(&lines[..2], ["", ""]);
+        assert!(lines[2].starts_with("#@ if [ 1, ] == [1] → true"), "{out}");
+        assert!(lines[2].ends_with("[core/cfg/t.toml:4]"), "{out}");
+        assert_eq!(lines[3], "x = 1");
+        assert!(lines[4].starts_with("#@ end if"), "{out}");
+        assert_eq!(lines[5], "y = 2");
     }
 
     #[test]
@@ -1147,5 +1415,304 @@ mod tests {
             e.template,
             vec!["for pass 2 of 2 (n = 2), core/cfg/t.toml:1"]
         );
+    }
+}
+
+#[cfg(test)]
+mod include_tests {
+    use super::*;
+    use std::fs;
+
+    /// A file root holding `files` (path, text).
+    fn root(files: &[(&str, &str)]) -> tempfile::TempDir {
+        let dir = tempfile::tempdir().unwrap();
+        for (p, t) in files {
+            let path = dir.path().join(p);
+            fs::create_dir_all(path.parent().unwrap()).unwrap();
+            fs::write(path, t).unwrap();
+        }
+        dir
+    }
+
+    fn env(dir: &tempfile::TempDir) -> Env {
+        let mut env = Env::new();
+        env.set_file_root(Some(dir.path().to_path_buf()));
+        env
+    }
+
+    fn render_in(dir: &tempfile::TempDir, name: &str) -> Result<Rendered> {
+        let text = fs::read_to_string(dir.path().join(name)).unwrap();
+        render_toml_full(&env(dir), &Source::new(name, text))
+    }
+
+    fn code_of(dir: &tempfile::TempDir, name: &str) -> String {
+        render_in(dir, name).unwrap_err().code.to_string()
+    }
+
+    const PKG_A: &str = "[[job]]\nname = \"A\"\n";
+    const PKG_B: &str = "[[job]]\nname = \"B\"\n";
+
+    fn body(out: &str) -> Vec<&str> {
+        out.lines()
+            .filter(|l| !l.is_empty() && !l.starts_with("#@"))
+            .collect()
+    }
+
+    #[test]
+    fn statements_in_one_block() {
+        let dir = root(&[
+            (
+                "core/cfg/t.toml",
+                concat!(
+                    "x = 1\n",
+                    "{%\n",
+                    "  const win = false;\n",
+                    "  const pkgs = glob(\"*/include/t.toml\");\n",
+                    "  if win\n",
+                    "    include \"nope.toml\"\n",
+                    "  end\n",
+                    "  for p in pkgs\n",
+                    "    include p\n",
+                    "  end\n",
+                    "%}\n",
+                ),
+            ),
+            ("a/include/t.toml", PKG_A),
+            ("b/include/t.toml", PKG_B),
+        ]);
+        let r = render_in(&dir, "core/cfg/t.toml").unwrap();
+        assert_eq!(
+            body(&r.text),
+            [
+                "x = 1",
+                "[[job]]",
+                "name = \"A\"",
+                "[[job]]",
+                "name = \"B\""
+            ]
+        );
+        assert_eq!(r.included, ["a/include/t.toml", "b/include/t.toml"]);
+        assert!(r.text.contains("#@ if win → false"), "{}", r.text);
+    }
+
+    #[test]
+    fn statements_across_blocks() {
+        let dir = root(&[(
+            "core/cfg/t.toml",
+            "{%\n  const on = true;\n  if on\n%}\na = 1\n{% else %}\nb = 2\n{% end %}\nc = 3\n",
+        )]);
+        let r = render_in(&dir, "core/cfg/t.toml").unwrap();
+        assert_eq!(body(&r.text), ["a = 1", "c = 3"]);
+        let lines: Vec<&str> = r.text.lines().collect();
+        assert_eq!(lines[4], "a = 1", "line numbers are kept:\n{}", r.text);
+        assert_eq!(lines[8], "c = 3", "{}", r.text);
+    }
+
+    #[test]
+    fn include_values() {
+        let dir = root(&[
+            ("core/cfg/one.toml", "{% include \"a/include/t.toml\" %}\n"),
+            (
+                "core/cfg/many.toml",
+                "{% include [\"a/include/t.toml\", \"b/include/t.toml\"] %}\n",
+            ),
+            ("core/cfg/none.toml", "a = 1\n{% include [] %}\n"),
+            (
+                "core/cfg/dotdot.toml",
+                "{% include \"core/../a/include/t.toml\" %}\n",
+            ),
+            ("core/cfg/missing.toml", "{% include \"nope.toml\" %}\n"),
+            ("core/cfg/int.toml", "{% include 1 %}\n"),
+            (
+                "core/cfg/array.toml",
+                "{% include [\"a/include/t.toml\", 1] %}\n",
+            ),
+            (
+                "core/cfg/skipped.toml",
+                "{% if false %}\n{% include \"nope.toml\" %}\n{% end %}\n",
+            ),
+            ("a/include/t.toml", PKG_A),
+            ("b/include/t.toml", PKG_B),
+        ]);
+        let r = render_in(&dir, "core/cfg/one.toml").unwrap();
+        assert_eq!(body(&r.text), ["[[job]]", "name = \"A\""]);
+        let r = render_in(&dir, "core/cfg/many.toml").unwrap();
+        assert_eq!(r.included, ["a/include/t.toml", "b/include/t.toml"]);
+        let r = render_in(&dir, "core/cfg/none.toml").unwrap();
+        assert!(r.text.contains("#@ include []: no files"), "{}", r.text);
+        assert!(r.included.is_empty());
+        let r = render_in(&dir, "core/cfg/dotdot.toml").unwrap();
+        assert_eq!(body(&r.text), ["[[job]]", "name = \"A\""]);
+        assert_eq!(
+            code_of(&dir, "core/cfg/missing.toml"),
+            "rex.template.include_missing"
+        );
+        assert_eq!(code_of(&dir, "core/cfg/int.toml"), "rex.type.operand");
+        assert_eq!(code_of(&dir, "core/cfg/array.toml"), "rex.type.operand");
+        assert!(render_in(&dir, "core/cfg/skipped.toml").is_ok());
+
+        let abs = dir.path().join("a/include/t.toml");
+        let text = format!("{{% include {:?} %}}\n", abs.to_string_lossy());
+        let r = render_toml_full(&env(&dir), &Source::new("core/cfg/x.toml", text)).unwrap();
+        assert_eq!(body(&r.text), ["[[job]]", "name = \"A\""]);
+    }
+
+    #[test]
+    fn file_access_is_off_by_default() {
+        for t in ["{% include \"a.toml\" %}\n", "a = {{ glob(\"*\") }}\n"] {
+            let e = render_toml(&Env::new(), &Source::new("t.toml", t)).unwrap_err();
+            assert_eq!(e.code, "rex.io.disabled", "{t}");
+        }
+    }
+
+    #[test]
+    fn cycles_and_depth() {
+        let dir = root(&[
+            ("a.toml", "{% include \"b.toml\" %}\n"),
+            ("b.toml", "{% include \"a.toml\" %}\n"),
+            ("self.toml", "{% include \"self.toml\" %}\n"),
+            ("d1.toml", "{% include \"d2.toml\" %}\n"),
+            ("d2.toml", "{% include \"d3.toml\" %}\n"),
+            ("d3.toml", "[t]\n"),
+        ]);
+        assert_eq!(code_of(&dir, "a.toml"), "rex.template.include_cycle");
+        assert_eq!(code_of(&dir, "self.toml"), "rex.template.include_cycle");
+        assert!(render_in(&dir, "d1.toml").is_ok());
+        let mut e = env(&dir);
+        e.limits_mut().include_depth = 1;
+        let text = fs::read_to_string(dir.path().join("d1.toml")).unwrap();
+        let err = render_toml(&e, &Source::new("d1.toml", text)).unwrap_err();
+        assert_eq!(err.code, "rex.limit.include");
+    }
+
+    #[test]
+    fn included_files_have_their_own_scope() {
+        let dir = root(&[
+            ("p.toml", "{% const x = 1 %}\n{% include \"c.toml\" %}\n"),
+            ("c.toml", "[t]\nx = {{ x }}\n"),
+            ("q.toml", "{% include \"d.toml\" %}\n[u]\ny = {{ y }}\n"),
+            ("d.toml", "{% const y = 1 %}\n[t]\n"),
+            ("r.toml", "{% include \"e.toml\" %}\n"),
+            ("e.toml", "[t]\nwho = {{ who }}\n"),
+        ]);
+        assert_eq!(code_of(&dir, "p.toml"), "rex.name.unknown");
+        assert_eq!(code_of(&dir, "q.toml"), "rex.name.unknown");
+        let mut e = env(&dir);
+        e.set("who", Value::from("parent"));
+        e.set_include_env(|parent, path| {
+            let mut e = parent.clone();
+            e.set("who", Value::from(path));
+            e
+        });
+        let text = fs::read_to_string(dir.path().join("r.toml")).unwrap();
+        let out = render_toml(&e, &Source::new("r.toml", text)).unwrap();
+        assert!(out.contains("who = \"e.toml\""), "{out}");
+    }
+
+    #[test]
+    fn keys_after_an_include() {
+        let dir = root(&[
+            ("pkg.toml", PKG_A),
+            ("empty.toml", ""),
+            ("key.toml", "{% include \"empty.toml\" %}\nx = 1\n"),
+            ("ok.toml", "{% include \"pkg.toml\" %}\n\n# c\n[t]\nx = 1\n"),
+            (
+                "subst.toml",
+                "{% include \"pkg.toml\" %}\n{{ \"k\" }} = 1\n",
+            ),
+            (
+                "branch.toml",
+                "{% include \"pkg.toml\" %}\n{% if true %}\nx = 1\n{% end %}\n",
+            ),
+            ("start.toml", "{% include \"bad.toml\" %}\n"),
+            ("bad.toml", "# c\nversion = 1\n[[job]]\n"),
+            ("startsubst.toml", "{% include \"badsubst.toml\" %}\n"),
+            ("badsubst.toml", "{{ \"k\" }} = 1\n"),
+        ]);
+        for f in [
+            "key.toml",
+            "subst.toml",
+            "branch.toml",
+            "start.toml",
+            "startsubst.toml",
+        ] {
+            assert_eq!(code_of(&dir, f), "rex.template.after_include", "{f}");
+        }
+        assert!(render_in(&dir, "ok.toml").is_ok());
+        let e = render_in(&dir, "key.toml").unwrap_err();
+        let loc = e.location.as_ref().unwrap();
+        assert_eq!((loc.source.as_str(), loc.line), ("key.toml", 2));
+        let e = render_in(&dir, "start.toml").unwrap_err();
+        let loc = e.location.as_ref().unwrap();
+        assert_eq!((loc.source.as_str(), loc.line), ("bad.toml", 2));
+        assert_eq!(loc.included_from, ["start.toml:1"]);
+    }
+
+    #[test]
+    fn markers_and_chains() {
+        let dir = root(&[
+            ("core/cfg/t.toml", "[a]\n{% include \"foo/inc.toml\" %}\n"),
+            (
+                "foo/inc.toml",
+                "[[job]]\nname = \"FOO\"\n{% include \"foo/extra.toml\" %}\n",
+            ),
+            ("foo/extra.toml", "[[job]]\nname = {{ 1 + \"x\" }}\n"),
+        ]);
+        let e = render_in(&dir, "core/cfg/t.toml").unwrap_err();
+        assert_eq!(e.code, "rex.type.operand");
+        assert_eq!(e.location.as_ref().unwrap().source, "foo/extra.toml");
+        assert_eq!(
+            e.location.as_ref().unwrap().included_from,
+            ["foo/inc.toml:3", "core/cfg/t.toml:2"]
+        );
+        let text = e.to_string();
+        assert!(
+            text.contains("= included from foo/inc.toml:3\n   = included from core/cfg/t.toml:2"),
+            "{text}"
+        );
+
+        fs::write(dir.path().join("foo/extra.toml"), "[[job]]\nname = \"X\"\n").unwrap();
+        let out = render_in(&dir, "core/cfg/t.toml").unwrap().text;
+        let lines: Vec<&str> = out.lines().collect();
+        let marker = |prefix: &str, target: &str| {
+            assert!(
+                lines
+                    .iter()
+                    .any(|l| l.starts_with(prefix) && l.ends_with(target)),
+                "{prefix} ... {target}\n{out}"
+            )
+        };
+        marker(
+            "#@ begin foo/inc.toml, included from core/cfg/t.toml:2 ",
+            "[foo/inc.toml:1]",
+        );
+        marker(
+            "#@ begin foo/extra.toml, included from foo/inc.toml:3 ← core/cfg/t.toml:2 ",
+            "[foo/extra.toml:1]",
+        );
+        marker("#@ end foo/extra.toml ", "[foo/inc.toml:4]");
+        marker("#@ end foo/inc.toml ", "[core/cfg/t.toml:3]");
+    }
+
+    #[test]
+    fn statement_syntax() {
+        let bad = |t: &str| render_toml(&Env::new(), &Source::new("t.toml", t)).unwrap_err();
+        let e = bad("{%\n  const a = 1\n  if true\n  end\n%}\n");
+        assert_eq!(e.code, "rex.syntax.token");
+        assert!(
+            e.message.contains("missing `;` before `if`"),
+            "{}",
+            e.message
+        );
+        // A header ends at the end of its line, except inside brackets.
+        let e = bad("{% if true\n  && false %}\n{% end %}\n");
+        assert_eq!(e.code, "rex.syntax.token");
+        let ok = "{% if [\n  true,\n][0] %}\nx = 1\n{% end %}\n";
+        assert!(render_toml(&Env::new(), &Source::new("t.toml", ok)).is_ok());
+        assert_eq!(bad("{% const include = 1 %}\n").code, "rex.syntax.reserved");
+        assert_eq!(bad("x = {{ include }}\n").code, "rex.syntax.token");
+        assert_eq!(bad("{% if %}\n{% end %}\n").code, "rex.syntax.token");
+        assert_eq!(bad("{% include %}\n").code, "rex.syntax.token");
+        assert_eq!(bad("{% for x in [1]\n%}\n").code, "rex.template.syntax");
     }
 }

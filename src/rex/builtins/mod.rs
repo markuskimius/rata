@@ -8,6 +8,7 @@ use super::eval::Interp;
 use super::value::{Object, Value};
 
 mod collections;
+pub(crate) mod files;
 mod math;
 mod paths;
 mod regexes;
@@ -140,6 +141,8 @@ pub static BUILTINS: &[Builtin] = &[
     b("path_ext", 1, 1, paths::ext),
     b("path_is_absolute", 1, 1, paths::is_absolute),
     b("path_native", 1, 1, paths::native),
+    // Files.
+    b("glob", 1, 1, files::glob),
     // Regex.
     b("re_test", 2, 2, regexes::test),
     b("re_match", 2, 2, regexes::match_),

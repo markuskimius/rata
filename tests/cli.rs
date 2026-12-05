@@ -686,6 +686,73 @@ fn install_renders_sources_into_read_only_work_cfg() {
 }
 
 #[test]
+fn packages_provide_services_and_jobs() {
+    let env = Env::new("packages");
+    let root = env.root().join("inst");
+    let mut c = Command::cargo_bin("rata").unwrap();
+    c.env_remove("RATA").arg("init").arg(&root);
+    c.assert().code(0);
+    let inc = root.join("foo/include");
+    std::fs::create_dir_all(&inc).unwrap();
+    std::fs::write(
+        inc.join("service.toml"),
+        format!(
+            "[[service]]\nname = \"FOO_SVC\"\nstart = {}\n",
+            env.svc("foo", &[])
+        ),
+    )
+    .unwrap();
+    std::fs::write(
+        inc.join("cron.toml"),
+        format!(
+            "[[job]]\nname = \"FOO_JOB\"\ndescription = \"from {{{{ rata.package }}}}\"\ncommand = {}\n",
+            env.svc("job", &["--exit-now", "0"])
+        ),
+    )
+    .unwrap();
+    let rata = |args: &[&str]| {
+        let mut c = Command::cargo_bin("rata").unwrap();
+        c.env("RATA", &root)
+            .env("RATA_LOCK_TIMEOUT", "5")
+            .timeout(Duration::from_secs(60))
+            .args(args);
+        c
+    };
+    rata(&["install"]).assert().code(0).stdout(
+        predicate::str::contains("    + foo/include/service.toml")
+            .and(predicate::str::contains("    + foo/include/cron.toml")),
+    );
+    let cron = std::fs::read_to_string(root.join("work/cfg/cron.toml")).unwrap();
+    assert!(cron.contains("description = \"from foo\""), "{cron}");
+    assert!(
+        cron.contains("#@ begin foo/include/cron.toml, included from core/cfg/cron.toml:"),
+        "{cron}"
+    );
+    rata(&["status"])
+        .assert()
+        .code(2)
+        .stdout(predicate::str::contains("FOO_SVC"));
+    rata(&["job", "start", "-w", "FOO_JOB"])
+        .assert()
+        .code(0)
+        .stdout(predicate::str::contains(
+            "rata-cron: FOO_JOB exited 0 after ",
+        ));
+
+    // A key after the include is an error, even with no packages.
+    let svc = root.join("core/cfg/service.toml");
+    make_writable(&root);
+    let text = std::fs::read_to_string(&svc).unwrap();
+    std::fs::write(&svc, format!("{text}oops = 1\n")).unwrap();
+    std::fs::remove_dir_all(root.join("foo")).unwrap();
+    rata(&["install"]).assert().code(3).stderr(
+        predicate::str::contains("error[rex.template.after_include]")
+            .and(predicate::str::contains("work/cfg is unchanged")),
+    );
+    make_writable(&root);
+}
+
+#[test]
 fn install_adopts_hand_written_config() {
     let env = Env::new("adopt");
     env.write_config("[[service]]\nname = \"HAND\"\nstart = \"x\"\n");
@@ -732,7 +799,8 @@ fn help_describes_install() {
     c.assert().code(0).stdout(
         predicate::str::contains("--check")
             .and(predicate::str::contains("--adopt"))
-            .and(predicate::str::contains("docs/rex.md")),
+            .and(predicate::str::contains("docs/rex.md"))
+            .and(predicate::str::contains("<package>/include/cron.toml")),
     );
     let mut c = Command::cargo_bin("rata").unwrap();
     c.arg("help");

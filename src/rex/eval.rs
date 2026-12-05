@@ -90,6 +90,12 @@ impl Closure {
 pub trait Globals: Sync {
     /// The value of `name`.
     fn get(&self, name: &str) -> Option<Value>;
+
+    /// The directory relative file paths start from, if file access is
+    /// on.
+    fn file_root(&self) -> Option<&std::path::Path> {
+        None
+    }
 }
 
 /// The evaluator's state for one run.
@@ -111,6 +117,12 @@ fn type_err(msg: impl Into<String>) -> Error {
 
 impl<'g> Interp<'g> {
     /// A new evaluator.
+    /// The directory relative file paths start from, if file access is
+    /// on.
+    pub fn file_root(&self) -> Option<&std::path::Path> {
+        self.globals.file_root()
+    }
+
     pub fn new(globals: &'g dyn Globals, limits: Limits, source: Arc<Source>) -> Interp<'g> {
         Interp {
             globals,

@@ -24,9 +24,15 @@ description   = "rata Scheduler"
 start         = "rata-cron"
 explicit_stop = true
 
-# Add your own services below. By convention, names are ALL CAPS.
+# Add your own services here, above the include. By convention, names are
+# ALL CAPS.
 #
 # [[service]]
 # name        = "WEB_API"
 # description = "Web API Server"
 # start       = "${RATA}/bin/api --port 8080"
+
+# Services provided by other packages, in $RATA/<package>/include/service.toml.
+# Keep this at the end of the file: a key after it would belong to the last
+# service of the last package. Run `rata install` after adding a package.
+{% include glob("*/include/service.toml") %}

@@ -45,3 +45,10 @@ description = "Compress and prune old files"
 schedule    = ["15 3 * * *", "@reboot"]
 command     = "rata archive"
 max_runtime = "30m"
+
+# Add your own jobs here, above the include.
+
+# Jobs provided by other packages, in $RATA/<package>/include/cron.toml.
+# Keep this at the end of the file: a key after it would belong to the last
+# job of the last package. Run `rata install` after adding a package.
+{% include glob("*/include/cron.toml") %}

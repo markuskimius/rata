@@ -1,7 +1,9 @@
 # Design: rex and `rata install`
 
 Status: built in rata 0.7.0 (2026-12-03). Steps 1 to 5 of the build order
-are done; the bindings for other languages (step 6) are not.
+are done; the bindings for other languages (step 6) are not. Template
+statements and install-time includes were added in 0.8.0 (see
+[Includes](#includes)).
 [../rex.md](../rex.md) is the language reference; this file records the
 design and the reasons for it.
 
@@ -26,6 +28,9 @@ Until now, `rata init` wrote the config files straight into
 - `<package>/cfg/<name>.toml` becomes `work/cfg/<name>.toml`.
 - Two sources with the same file name in different packages are an
   error, for now. Later designs may define merging or overriding.
+- Packages add entries to core's files with includes instead (see
+  [Includes](#includes)): `$RATA/<package>/include/` is never read by
+  itself, only through an `include` in a source.
 - Sources are UTF-8.
 
 ### Steps
@@ -80,11 +85,16 @@ Lines keep their numbers wherever possible:
 
 - a `{% %}` block becomes blank lines;
 - a multi-line `{{ }}` is written on one line followed by blank lines;
-- a tag line becomes a `#@` marker line;
+- a statement becomes a `#@` marker line, on the statement's own line
+  when the output has not passed it;
 - a skipped `if` branch becomes blank lines.
 
-Only `for` loops (with other than one pass) change the line count. Every
-marker ends with `[file:line]`, the source line of the next output line.
+Only `for` loops (with other than one pass) and includes change the line
+count. Every marker ends with `[file:line]`, the source line of the next
+output line. Markers are written lazily: a statement queues its marker,
+and the queue is written when the next text line comes, with blank lines
+before each marker to reach its own line. So a marker never needs to
+predict what comes after it.
 The last line of each file is a footer naming the source, the rata
 version, and the time (in the rata datetime format). The footer is last
 so that it moves nothing.
@@ -206,12 +216,78 @@ its own implementation, so results are identical everywhere.
 - Bindings are separate packages (add-ons), so the rata crate stays one
   package.
 
-## Includes (on hold)
+## Includes
 
-A TOML file including other TOML files at run time was discussed: an
-`include` key in any table, merging the included file's top level into
-that table; tables merge recursively, arrays of tables append, a key set
-twice is an error, cycles are errors. It is on hold until rex is done.
+Added in 0.8.0, so that other packages can provide cron jobs and
+services: `core/cfg/cron.toml` ends with
+`{% include glob("*/include/cron.toml") %}`, and `service.toml` with the
+same for `service.toml`.
+
+### Install time, not run time
+
+The 0.7 design put includes off until after rex, as run-time includes:
+any TOML reader would follow an `include` key. They are done at install
+time instead, as a template statement:
+
+- the files rata reads stay plain TOML, so `rata-monitor`, `rata-cron`,
+  `rata check`, and readers in other languages need no include logic;
+- errors in a package's file are found by `rata install`, before
+  anything changes, and named by file and line;
+- the output in `work/cfg` shows everything that is in effect.
+
+The cost is that adding or removing a package needs a `rata install`,
+which already holds for every change to a source.
+
+### One statement language
+
+Tags (`{% if x %}`) and blocks (`{% const ... %}`) were separate forms.
+To allow a whole `if` with an `include` in one multi-line block without
+a `{% %}` on every line, they are one form now: a block holds items,
+each a statement (`if`, `elif`, `else`, `for`, `end`, `include`) or rex
+expressions, and `{% if x %}` is a block holding one statement.
+Statements nest across blocks, so text between blocks can be a body.
+
+- No braces: the bodies end with `end`, as tags did. A statement header
+  ends at the end of its line (outside brackets) or at `%}`, so the
+  parser needs no other marker.
+- Rex expressions still end at `;`. A `;` is required between an
+  expression and a statement that follows it. The parser could tell
+  where the expression ends (statement words are keywords, and no
+  expression can contain them), but the rule is kept simple, with a
+  specific error.
+- `if`, `elif`, `else`, `for`, `in`, and `end` were already keywords;
+  `include` is new. Rex itself has no statements: `include` and the
+  control flow exist only in templates, so rex expressions stay free of
+  side effects.
+- Considered: `include` as a rex function that writes text. Rejected:
+  rex would gain a side effect that only works inside templates, and
+  the order of output from several calls in one block would be unclear.
+
+### Rules
+
+- `include X`: a string (one file, which must exist) or an array of
+  strings (each in order; `[]` includes nothing). Relative paths start
+  from the host's file root (`$RATA`), `..` is allowed, absolute paths
+  are used as they are.
+- `glob(pattern)` uses the same rule and returns sorted paths, relative
+  for a relative pattern, with `/`; `[]` if none match. Only files.
+- File access is off unless the host turns it on
+  (`Env::set_file_root`), since rex is embedded in other programs.
+- An included file renders in a fresh scope, with `rata.file` and
+  `rata.package` of its own (the host supplies them through
+  `Env::set_include_env`). No values are passed in, for now.
+- Includes nest, with a cycle check and a depth limit (16).
+- TOML cannot end a table, so text spliced into a file can capture keys:
+  a key after an include would join the included file's last table, and
+  a key at the top of an included file would join the includer's last
+  table. Both are `rex.template.after_include` errors, checked on the
+  rendered text even when nothing was included, so the mistake shows on
+  every machine, not just where a package is installed. Includes go at
+  the end of the file.
+- Markers: `#@ begin <file>, included from <file:line> ← ...` before an
+  included file, naming the whole chain, and `#@ end <file>` after it.
+  Errors in included files list the chain too (`= included from`).
+- `rata install` lists the files each source included.
 
 ## Build order
 
@@ -228,7 +304,9 @@ twice is an error, cycles are errors. It is on hold until rex is done.
 - Sources in `*/cfg/*.toml`, output in a read-only `work/cfg`,
   overwritten on every install; duplicate source names are an error.
 - A custom language named rex, with the syntax in the reference.
-- No preprocessor includes; run-time includes are on hold.
+- Includes at install time, as the template statement `include`;
+  `glob()` with file access the host turns on; no run-time includes.
+- One statement language in `{% %}` blocks; `include` is a keyword.
 - `const` only, values immutable; `var`, `let`, `global`, `local`,
   `while`, `match`, `import`, `return`, `break`, `continue`, `and`, `or`,
   `not`, `then` reserved.
@@ -240,10 +318,10 @@ twice is an error, cycles are errors. It is on hold until rex is done.
   destructuring (exact, with `...` and `...name`), and spread.
 - Division rules as above; `int()` truncates, `trunc()` too; `round()`
   takes halves away from zero.
-- 89 built-ins, including paths and regex (`regex` crate).
+- 90 built-ins, including paths, regex (`regex` crate), and `glob`.
 - Templates with `{{ }}` (multi-line outside strings, allowed as keys),
-  `{% %}` blocks (blank lines in the output), `if`/`elif`/`else`/`for`
-  tags, `#@` markers with `[file:line]`, a footer, and `rata.*` names
+  `{% %}` blocks (blank lines in the output) holding expressions and the
+  statements `if`/`elif`/`else`/`for`/`end`/`include`, `#@` markers with `[file:line]`, a footer, and `rata.*` names
   including the version parts.
 - Limits and error codes as in the reference; template codes are
   `rex.template.*`.
@@ -288,7 +366,7 @@ twice is an error, cycles are errors. It is on hold until rex is done.
 
 ## Later
 
-- Run-time TOML includes.
+- Passing values into an included file (`include X, {k: v}`).
 - Changeable variables (`var`), loops in rex itself, named arguments.
 - Trigonometry, date and time, bitwise operations, hashing and base64.
 - A `rata eval` command for trying expressions.

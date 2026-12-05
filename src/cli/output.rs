@@ -602,6 +602,11 @@ pub(super) fn install(r: &crate::install::Report, check: bool, quiet: bool) {
     let _ = writeln!(o, "{verb} {} files:", r.files.len());
     for (s, t) in &r.files {
         let _ = writeln!(o, "  {s:<width$}  ->  {t}");
+        if let Some((_, inc)) = r.included.iter().find(|(src, _)| src == s) {
+            for f in inc {
+                let _ = writeln!(o, "    + {f}");
+            }
+        }
     }
     for g in &r.removed {
         let _ = writeln!(o, "  removed {g}");

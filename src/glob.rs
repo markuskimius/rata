@@ -1,4 +1,4 @@
-//! File name patterns for `archive.toml`.
+//! File name patterns, for `archive.toml` and rex's `glob()`.
 //!
 //! | Pattern | Matches |
 //! |---|---|
@@ -58,6 +58,21 @@ impl Glob {
             text: text.to_string(),
             alts,
         })
+    }
+
+    /// The text the pattern matches, if it matches only one text (it has
+    /// no `*`, `?`, sets, or alternatives).
+    pub fn literal(&self) -> Option<String> {
+        match self.alts.as_slice() {
+            [one] => one
+                .iter()
+                .map(|t| match t {
+                    Tok::Lit(c) => Some(*c),
+                    _ => None,
+                })
+                .collect(),
+            _ => None,
+        }
     }
 
     /// Whether the pattern matches all of `name`.
