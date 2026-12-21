@@ -1,0 +1,29 @@
+# Benchmark prototype for RMP (rata messaging protocol): WebSocket framing,
+# envelope-first JSON, optional TLS, sleeping or busy-polling I/O. Not part
+# of the rata build; see README.md.
+[package]
+name = "rmp-bench"
+version = "0.0.0"
+edition = "2024"
+publish = false
+
+[workspace]
+
+[features]
+default = ["aws"]
+ring = ["rustls/ring", "rcgen/ring"]
+aws = ["rustls/aws_lc_rs", "rcgen/aws_lc_rs"]
+
+[dependencies]
+base64 = "0.22"
+hdrhistogram = "7"
+rcgen = { version = "0.14", default-features = false, features = ["pem"] }
+rustls = { version = "0.23", default-features = false, features = ["std", "tls12"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = { version = "1", features = ["raw_value"] }
+sha1_smol = "1"
+
+[profile.release]
+debug = false
+lto = "thin"
+codegen-units = 1

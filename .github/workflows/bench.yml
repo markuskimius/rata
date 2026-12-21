@@ -1,0 +1,55 @@
+name: RMP bench
+
+# Runs the RMP benchmark prototype (bench/rmp) on Linux. GitHub-hosted
+# runners are shared virtual machines, so treat the numbers as a rough
+# Linux baseline, not as tuned-hardware results.
+
+on:
+  push:
+    branches: [rmp]
+    paths:
+      - bench/rmp/**
+      - .github/workflows/bench.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: bench-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  linux:
+    name: linux loopback
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: bench/rmp
+    steps:
+      - uses: actions/checkout@v7
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Build
+        run: cargo build --release
+      - name: Run
+        run: |
+          B=target/release/rmp-bench
+          {
+            echo '## RMP bench, Linux loopback'
+            echo '```'
+            uname -sr
+            lscpu | grep -E 'Model name|^CPU\(s\)'
+            $B json --size 100
+            $B json --size 1000
+            $B latency --mode sleep --iters 100000
+            $B latency --mode busy --iters 100000
+            $B latency --mode sleep --tls --iters 100000
+            $B latency --mode busy --tls --iters 100000
+            for w in 1 16 64 256; do $B throughput --mode sleep --window $w --secs 4; done
+            $B throughput --mode busy --window 64 --secs 4
+            $B throughput --mode sleep --window 64 --conns 2 --secs 4
+            $B throughput --mode sleep --window 64 --tls --secs 4
+            $B throughput --mode sleep --window 64 --size 1000 --secs 4
+            $B throughput --mode sleep --window 64 --tls --size 1000 --secs 4
+            echo '```'
+          } 2>&1 | tee -a "$GITHUB_STEP_SUMMARY"
