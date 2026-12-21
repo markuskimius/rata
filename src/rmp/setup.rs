@@ -33,16 +33,20 @@ fn certs_from(path: &Path) -> Result<Vec<CertificateDer<'static>>, String> {
 /// TLS for a server, from this install's `host.key` and `host.crt` in
 /// `private`.
 pub fn server_tls(private: &Path) -> Result<Arc<rustls::ServerConfig>, String> {
-    let certs = certs_from(&private.join(pki::HOST_CRT))?;
-    let key_path = private.join(pki::HOST_KEY);
-    let key = PrivateKeyDer::from_pem_file(&key_path)
+    server_tls_files(&private.join(pki::HOST_CRT), &private.join(pki::HOST_KEY))
+}
+
+/// TLS for a server, from a PEM certificate chain and a PEM private key.
+pub fn server_tls_files(cert: &Path, key_path: &Path) -> Result<Arc<rustls::ServerConfig>, String> {
+    let certs = certs_from(cert)?;
+    let key = PrivateKeyDer::from_pem_file(key_path)
         .map_err(|e| format!("{}: {e}", key_path.display()))?;
     let cfg = rustls::ServerConfig::builder_with_provider(provider())
         .with_safe_default_protocol_versions()
         .map_err(|e| e.to_string())?
         .with_no_client_auth()
         .with_single_cert(certs, key)
-        .map_err(|e| format!("host.crt and host.key: {e}"))?;
+        .map_err(|e| format!("{} and {}: {e}", cert.display(), key_path.display()))?;
     Ok(Arc::new(cfg))
 }
 

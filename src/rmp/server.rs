@@ -75,6 +75,11 @@ impl<'a> Request<'a> {
         serde_json::from_str(text).map_err(|e| Reply::error(code::INVALID_CONTENT, e.to_string()))
     }
 
+    /// The warning codes the client asked to ignore.
+    pub fn ignored_codes(&self) -> &'a [String] {
+        self.ignore
+    }
+
     /// Whether the client asked to ignore warnings with `code`.
     pub fn ignored(&self, code: &str) -> bool {
         self.ignore.iter().any(|c| c == code)

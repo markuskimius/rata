@@ -116,6 +116,8 @@ Why RMP is shaped the way it is. The protocol itself is in
   (`rmp/conformance/`, scripted frames and expected answers) runs against
   every server, every client runs against the Rust server, and a CI job
   pairs each language's client with each server.
+- **C and C++** are in `rmp/c/` (see its README): opaque handles, JSON as
+  strings, errors in `rmp_error`, handlers called from any thread.
 - **Order**: configuration and tools (`rata cert`, `rata secret`,
   `rmp test`), the conformance suite, C and C++, Python, JavaScript, Java,
   then publishing for each registry.
