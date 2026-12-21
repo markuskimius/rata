@@ -40,8 +40,8 @@ is how many requests each connection keeps waiting (default 64).
   not the planned single event-loop thread. For one connection the waiting
   cost is the same kind (one system call and, in `sleep` mode, a wake-up).
 - `latency` reports round trips; one way is roughly half.
-- Results so far are from macOS, which is not the low-latency target.
-  The numbers that matter come from a tuned Linux machine.
+- Both result sets below are from one machine talking to itself. The
+  numbers that matter in the end come from two tuned Linux machines.
 
 ## Results: Apple M1 Pro, macOS, loopback, 2026-12-20
 
@@ -79,3 +79,37 @@ Busy polling was slower than sleeping on macOS (31 µs round trip, 777 k/s),
 likely because each spin is a system call and the spinning threads compete
 with the kernel's loopback work. It needs measuring on Linux with pinned
 cores before drawing conclusions.
+
+## Results: GitHub Actions, Linux, loopback, 2026-12-20
+
+A shared 4-vCPU virtual machine (AMD EPYC 9V74, kernel 7.0, Azure), not
+tuned. TLS uses aws-lc-rs.
+
+JSON only, per message (100 B reply content): server 163 ns, client 332 ns
+(566 ns with 1000 B content).
+
+Round trip, one request at a time (100 B reply content):
+
+| Mode | p50 | p99 | p99.9 | p99.99 | max |
+|---|---|---|---|---|---|
+| sleep, no TLS | 23.4 µs | 35.8 µs | 43.4 µs | 116 µs | 377 µs |
+| sleep, TLS | 25.2 µs | 38.7 µs | 47.7 µs | 75 µs | 503 µs |
+| busy, no TLS | 9.6 µs | 15.3 µs | 22.4 µs | 26.6 µs | 158 µs |
+| busy, TLS | 11.3 µs | 17.6 µs | 24.1 µs | 30.1 µs | 168 µs |
+
+Throughput, replies per second (100 B reply content):
+
+| Setup | Replies/s |
+|---|---|
+| sleep, 1 connection, 1 waiting | 39 k |
+| sleep, 1 connection, 16 waiting | 471 k |
+| sleep, 1 connection, 64 waiting | 1.00 M |
+| sleep, 1 connection, 256 waiting | 1.45 M |
+| busy, 1 connection, 64 waiting | 1.30 M |
+| sleep, 2 connections, 64 waiting | 1.73 M |
+| sleep, 1 connection, 64 waiting, TLS | 884 k |
+| sleep, 1 connection, 64 waiting, 1000 B content | 706 k |
+| sleep, 1 connection, 64 waiting, 1000 B content, TLS | 637 k |
+
+On Linux, unlike macOS, busy polling more than halves the round trip and
+tightens the tail: p99.99 drops from 116 µs to 27 µs.
