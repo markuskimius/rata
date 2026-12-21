@@ -1,0 +1,70 @@
+# Publishing the RMP libraries
+
+`.github/workflows/rmp-publish.yml` builds and publishes the RMP libraries
+for other languages, all with one version:
+
+| Package | Where |
+|---|---|
+| librata_rmp (C, C++) | archives for 6 targets on a GitHub Release `rmp-vX.Y.Z` |
+| `rata-rmp` (Python) | PyPI |
+| `rata-rmp` (JavaScript) | npm |
+| `io.github.markuskimius:rata-rmp` (Java) | Maven Central |
+
+Rust users get RMP from the `rata` crate (feature `rmp`), released with
+rata itself (see CLAUDE.md, "Releasing").
+
+## Releasing
+
+1. `rmp/set-version.sh X.Y.Z`, commit, push to `main`, and wait for CI.
+2. Optional: run the workflow by hand (Actions → Publish RMP libraries →
+   Run workflow). It builds every package and keeps them as artifacts, and
+   publishes nothing.
+3. `git tag -a rmp-vX.Y.Z -m "RMP libraries X.Y.Z" && git push origin rmp-vX.Y.Z`
+
+The tag must match the packages' version. The workflow builds everything
+first, then creates the GitHub Release, then publishes to PyPI, npm, and
+Maven Central. A registry that fails can be retried by re-running its job.
+
+## One-time setup
+
+**GitHub environments.** In the repository's Settings → Environments,
+create `pypi`, `npm`, and `maven-central`, each with a deployment rule
+allowing only tags matching `rmp-v*`.
+
+**PyPI** (no stored token). On pypi.org, under Your projects → Publishing,
+add a pending trusted publisher: project `rata-rmp`, owner `markuskimius`,
+repository `rata`, workflow `rmp-publish.yml`, environment `pypi`. The
+first release creates the project.
+
+**npm** (no stored token after the first release). Trusted publishing
+can't create a package, so publish the first version by hand:
+
+```sh
+cp LICENSE-MIT LICENSE-APACHE rmp/js/
+cd rmp/js && npm login && npm publish --access public
+```
+
+Then, on npmjs.com, open the package's Settings → Trusted Publisher and add
+GitHub Actions: user `markuskimius`, repository `rata`, workflow
+`rmp-publish.yml`, environment `npm`. Allow direct `npm publish` (new
+configurations may otherwise only allow staged publishing), and publish
+through the workflow within two days, or the configuration expires.
+
+**Maven Central** (stored credentials).
+
+1. Sign in to central.sonatype.com with GitHub as `markuskimius`; the
+   namespace `io.github.markuskimius` is verified from the GitHub account.
+2. Generate a user token (Account → Generate User Token) and store its two
+   parts as the `maven-central` environment's secrets `CENTRAL_USERNAME`
+   and `CENTRAL_PASSWORD`.
+3. Make a signing key, publish its public half, and store the private half:
+
+   ```sh
+   gpg --quick-generate-key "Mark Kim (rata-rmp releases)" ed25519 sign 5y
+   gpg --keyserver keyserver.ubuntu.com --send-keys KEYID
+   gpg --armor --export-secret-keys KEYID     # → secret MAVEN_GPG_PRIVATE_KEY
+   ```
+
+   and its passphrase as `MAVEN_GPG_PASSPHRASE`.
+
+**GitHub Release.** Nothing to set up: the workflow uses its own token.

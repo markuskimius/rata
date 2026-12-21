@@ -1,0 +1,240 @@
+# Build and publish the RMP libraries for other languages:
+#
+# - librata_rmp (C and C++): archives for 6 targets on a GitHub Release
+# - rata-rmp on PyPI (Python)
+# - rata-rmp on npm (JavaScript)
+# - io.github.markuskimius:rata-rmp on Maven Central (Java)
+#
+# Pushing a tag rmp-vX.Y.Z publishes all of them; every package's version
+# must be X.Y.Z (rmp/set-version.sh sets them). Running the workflow by hand,
+# or changing it on main or rmp, only builds the packages and keeps them as
+# artifacts, to check the build.
+# The one-time setup each registry needs is in rmp/PUBLISHING.md.
+#
+# Rust users get RMP from the rata crate (feature rmp), published by
+# release.yml with rata itself.
+name: Publish RMP libraries
+
+on:
+  push:
+    tags: ["rmp-v*"]
+    # Changes to this workflow build the packages, to check it (paths are
+    # ignored for tags, and only tags publish).
+    branches: [main, rmp]
+    paths: [".github/workflows/rmp-publish.yml"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  PUBLISH: ${{ startsWith(github.ref, 'refs/tags/rmp-v') }}
+
+jobs:
+  version:
+    name: Check versions
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.v.outputs.version }}
+    steps:
+      - uses: actions/checkout@v7
+      - id: v
+        run: |
+          py=$(sed -n 's/^version = "\(.*\)"/\1/p' rmp/python/pyproject.toml)
+          js=$(node -p "require('./rmp/js/package.json').version")
+          java=$(sed -n 's|^  <version>\(.*\)</version>|\1|p' rmp/java/pom.xml | head -1)
+          c=$(sed -n 's/^version = "\(.*\)"/\1/p' rmp/c/Cargo.toml)
+          echo "python $py, javascript $js, java $java, c $c"
+          if [ "$py" != "$js" ] || [ "$py" != "$java" ] || [ "$py" != "$c" ]; then
+            echo "::error::the RMP packages' versions differ; run rmp/set-version.sh"
+            exit 1
+          fi
+          if [ "$PUBLISH" = true ] && [ "${GITHUB_REF_NAME#rmp-v}" != "$py" ]; then
+            echo "::error::tag $GITHUB_REF_NAME doesn't match version $py"
+            exit 1
+          fi
+          echo "version=$py" >> "$GITHUB_OUTPUT"
+
+  c-build:
+    name: librata_rmp (${{ matrix.target }})
+    needs: version
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { target: x86_64-unknown-linux-gnu, runner: ubuntu-22.04 }
+          - { target: aarch64-unknown-linux-gnu, runner: ubuntu-22.04-arm }
+          - { target: x86_64-apple-darwin, runner: macos-latest }
+          - { target: aarch64-apple-darwin, runner: macos-latest }
+          - { target: x86_64-pc-windows-msvc, runner: windows-latest }
+          - { target: aarch64-pc-windows-msvc, runner: windows-11-arm }
+    runs-on: ${{ matrix.runner }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v7
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ matrix.target }}
+      - run: cargo build --locked --release --lib --target ${{ matrix.target }}
+        working-directory: rmp/c
+      - name: Package
+        run: |
+          name=librata_rmp-${{ needs.version.outputs.version }}-${{ matrix.target }}
+          mkdir -p "dist/$name/lib"
+          cp -R rmp/c/include rmp/c/README.md LICENSE-MIT LICENSE-APACHE "dist/$name/"
+          out=rmp/c/target/${{ matrix.target }}/release
+          for f in librata_rmp.a librata_rmp.so librata_rmp.dylib rata_rmp.lib rata_rmp.dll rata_rmp.dll.lib; do
+            if [ -f "$out/$f" ]; then cp "$out/$f" "dist/$name/lib/"; fi
+          done
+          ls -l "dist/$name/lib"
+          cd dist
+          if [[ "${{ matrix.target }}" == *windows* ]]; then
+            7z a -tzip "$name.zip" "$name" > /dev/null
+          else
+            tar czf "$name.tar.gz" "$name"
+          fi
+      - uses: actions/upload-artifact@v7
+        with:
+          name: c-${{ matrix.target }}
+          path: dist/librata_rmp-*.*
+
+  python-build:
+    name: Python package
+    needs: version
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.13"
+      - run: cp LICENSE-MIT LICENSE-APACHE rmp/python/
+      - run: |
+          python -m pip install --upgrade build twine
+          python -m build --outdir dist rmp/python
+          python -m twine check dist/*
+      - uses: actions/upload-artifact@v7
+        with:
+          name: python
+          path: dist/
+
+  js-build:
+    name: npm package
+    needs: version
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "24"
+      - run: cp LICENSE-MIT LICENSE-APACHE rmp/js/
+      - run: mkdir -p dist && npm pack --pack-destination ../../dist
+        working-directory: rmp/js
+      - uses: actions/upload-artifact@v7
+        with:
+          name: javascript
+          path: dist/
+
+  java-build:
+    name: Maven package
+    needs: version
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: "17"
+      - run: mvn -B -ntp package
+        working-directory: rmp/java
+      - uses: actions/upload-artifact@v7
+        with:
+          name: java
+          path: rmp/java/target/*.jar
+
+  # ------------------------------------------------------------ publishing
+  # Each publishing job runs in an environment that only rmp-v* tags may
+  # use (see rmp/PUBLISHING.md).
+
+  c-release:
+    name: GitHub Release (librata_rmp)
+    if: startsWith(github.ref, 'refs/tags/rmp-v')
+    needs: [version, c-build, python-build, js-build, java-build]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: c-*
+          merge-multiple: true
+          path: dist
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          gh release create "$TAG" dist/* --repo "$GITHUB_REPOSITORY" \
+            --title "RMP libraries ${TAG#rmp-v}" \
+            --notes "librata_rmp (C and C++) for 6 targets: the static and shared library, rata_rmp.h, and rata_rmp.hpp. The same version is on PyPI and npm (rata-rmp) and Maven Central (io.github.markuskimius:rata-rmp)."
+
+  pypi:
+    name: Publish to PyPI
+    if: startsWith(github.ref, 'refs/tags/rmp-v')
+    needs: [c-release]
+    runs-on: ubuntu-latest
+    environment: pypi
+    permissions:
+      id-token: write
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: python
+          path: dist
+      # Trusted publishing: no stored token.
+      - uses: pypa/gh-action-pypi-publish@v1.14.3
+
+  npm:
+    name: Publish to npm
+    if: startsWith(github.ref, 'refs/tags/rmp-v')
+    needs: [c-release]
+    runs-on: ubuntu-latest
+    environment: npm
+    permissions:
+      id-token: write
+    steps:
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "24"
+          registry-url: "https://registry.npmjs.org"
+      - uses: actions/download-artifact@v8
+        with:
+          name: javascript
+          path: dist
+      # Trusted publishing (OIDC): no stored token; needs npm 11.5 or later.
+      - run: npm install -g npm@latest
+      - run: npm publish --access public dist/rata-rmp-*.tgz
+
+  maven:
+    name: Publish to Maven Central
+    if: startsWith(github.ref, 'refs/tags/rmp-v')
+    needs: [c-release]
+    runs-on: ubuntu-latest
+    environment: maven-central
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: "17"
+          server-id: central
+          server-username: CENTRAL_USERNAME
+          server-password: CENTRAL_PASSWORD
+          gpg-private-key: ${{ secrets.MAVEN_GPG_PRIVATE_KEY }}
+          gpg-passphrase: MAVEN_GPG_PASSPHRASE
+      - run: mvn -B -ntp -P release deploy
+        working-directory: rmp/java
+        env:
+          CENTRAL_USERNAME: ${{ secrets.CENTRAL_USERNAME }}
+          CENTRAL_PASSWORD: ${{ secrets.CENTRAL_PASSWORD }}
+          MAVEN_GPG_PASSPHRASE: ${{ secrets.MAVEN_GPG_PASSPHRASE }}

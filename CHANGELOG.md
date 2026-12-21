@@ -59,6 +59,9 @@ follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   program can take over their port, and `rata install` checks that
   packages' `private` folders and files are owner-only (by their access
   lists) and makes `work/private` owner-only.
+- A workflow (`rmp-publish.yml`, tags `rmp-vX.Y.Z`) to publish the RMP
+  libraries: librata_rmp archives on a GitHub Release, and the packages on
+  PyPI, npm, and Maven Central. Setup: `rmp/PUBLISHING.md`.
 - Running RMP services pick up new secrets and certificates from
   `rata install` at their next connection, without restarting.
 
