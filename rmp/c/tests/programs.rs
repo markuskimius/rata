@@ -8,21 +8,31 @@ use std::io::{BufRead, BufReader};
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 
-/// The folder with librata_rmp (`target/<profile>`).
+/// The folder with librata_rmp (`target/<profile>`), building it first:
+/// `cargo test` builds only the Rust library for its tests.
 fn lib_dir() -> PathBuf {
+    static BUILT: std::sync::Once = std::sync::Once::new();
+    BUILT.call_once(|| {
+        let manifest = Path::new(env!("CARGO_MANIFEST_DIR")).join("Cargo.toml");
+        let ok = Command::new(env!("CARGO"))
+            .args(["build", "--lib", "--manifest-path"])
+            .arg(&manifest)
+            .status()
+            .unwrap()
+            .success();
+        assert!(ok, "cannot build librata_rmp");
+    });
+    let name = format!(
+        "librata_rmp.{}",
+        if cfg!(target_os = "macos") {
+            "dylib"
+        } else {
+            "so"
+        }
+    );
     let exe = std::env::current_exe().unwrap();
     exe.ancestors()
-        .find(|d| {
-            d.join(format!(
-                "librata_rmp.{}",
-                if cfg!(target_os = "macos") {
-                    "dylib"
-                } else {
-                    "so"
-                }
-            ))
-            .is_file()
-        })
+        .find(|d| d.join(&name).is_file())
         .expect("librata_rmp not built")
         .to_path_buf()
 }

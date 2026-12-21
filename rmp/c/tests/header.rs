@@ -18,9 +18,11 @@ fn header_is_current() {
     if std::env::var_os("RATA_RMP_WRITE_HEADER").is_some() {
         std::fs::write(&path, &out).unwrap();
     }
-    let current = std::fs::read(&path).unwrap_or_default();
+    // Git may check the file out with CRLF line endings (Windows).
+    let current =
+        String::from_utf8_lossy(&std::fs::read(&path).unwrap_or_default()).replace("\r\n", "\n");
     assert!(
-        current == out,
+        current == String::from_utf8_lossy(&out),
         "include/rata_rmp.h is out of date; update it with: RATA_RMP_WRITE_HEADER=1 cargo test --test header"
     );
 }
