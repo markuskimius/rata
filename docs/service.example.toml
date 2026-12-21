@@ -6,6 +6,11 @@
 # Config format version. Optional; only 1 is supported.
 version = 1
 
+# RMP (the rata messaging protocol) settings can go here, before the first
+# [[service]], as defaults for every service. See README.md, "Messaging".
+#host   = ["0.0.0.0", "::"]   # where RMP services listen (default: localhost)
+#secret = "*.secret"          # secrets services accept (default: none)
+
 # Each [[service]] table defines one service. Services start in the order
 # they appear here and stop in reverse order.
 
@@ -46,3 +51,23 @@ start = ["sh", "-c", "exec ${RATA}/bin/proxy --config ${RATA}/etc/proxy.conf"]
 # EXACTLY equals psline (or start, when psline is not set). Use the command
 # line shown by `rata check` or `rata status -v` ("near miss") to fill it in.
 psline = "${RATA}/bin/proxy --config ${RATA}/etc/proxy.conf"
+
+[[service]]
+name = "PRICE_FEED"
+start = "${RATA}/bin/feed"
+
+# Optional. The port this service serves RMP on. RMP settings (such as
+# secret, cert, max_message, busy_poll) can follow; see README.md.
+port = 7768
+
+[[service]]
+# A service without start is a remote one: rata never starts it, and it is
+# reached over RMP. host and port are required.
+name = "PROD2_MONITOR"
+host = "prod2.example.com"
+port = 7767
+
+# Optional. Trust only this authority certificate (in work/public, from a
+# package's public/ folder), or false for no TLS. Default: the operating
+# system's authorities and this install's own.
+cert = "prod2.crt"

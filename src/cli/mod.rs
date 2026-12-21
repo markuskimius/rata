@@ -24,6 +24,7 @@ use crate::service;
 mod job;
 mod mon;
 mod output;
+mod tls;
 
 use output::Printer;
 
@@ -85,6 +86,12 @@ Archiving:
   monitor files after 3 days and delete them after 90, and adds an ARCHIVE
   job that runs it every night.
 
+Messaging (RMP):
+  A service with a port serves RMP, the rata messaging protocol (JSON over
+  WebSocket, TLS by default); a [[service]] without start is a remote one.
+  'rata cert' shows this install's certificates, 'rata secret' makes shared
+  secrets, and the rmp command sends requests ('rmp test'). See docs/rmp.md.
+
 Config:
   Edit the config sources in $RATA/core/cfg (and other $RATA/*/cfg
   directories), then run 'rata install' to render them into the read-only
@@ -108,6 +115,38 @@ Exit codes:
      usage error (e.g. RATA not set, invalid service.toml)
 
 Run 'rata help <command>' for more on a specific command.";
+
+const CERT_AFTER_HELP: &str = "\
+rata install creates this install's certificate authority once, and issues
+and renews the server certificate its RMP services use (when it is missing,
+the host's names change, or a third of its lifetime is left). Other hosts
+trust this one through the authority's public certificate: copy
+work/public/ca.crt into a package's public/ folder there, and name it in the
+remote service's cert setting.
+
+  rata cert             show the authority and the server certificate
+  rata cert --pem       print work/public/ca.crt
+  rata cert new         create what is missing or due
+  rata cert new --host  issue a new server key and certificate now
+  rata cert new --ca    replace the authority (after a break-in, or near its
+                        expiry); copy the new ca.crt to every host that
+                        connects to this one
+
+rata never replaces the authority by itself; it warns a year before it
+expires.";
+
+const SECRET_AFTER_HELP: &str = "\
+A secret is a random value a client proves it holds, without sending it.
+Put secret files in a package's private/ folder (owner-only), and name them
+in a service's secret setting; rata install copies them to work/private.
+
+  rata secret FILE           create FILE, or show its secrets' fingerprints
+  rata secret FILE --rotate  add a new secret as the first line (clients
+                             prove the first; services accept every line)
+  rata secret -              print a new secret
+
+A secret itself is never shown: compare fingerprints to check that two hosts
+hold the same one.";
 
 const START_AFTER_HELP: &str = "\
 Starts each service whose start command (or psline) does not match a running
@@ -415,6 +454,30 @@ enum Command {
     #[command(help_template = SUB_TEMPLATE, after_help = CHECK_AFTER_HELP)]
     Check,
 
+    /// Show or replace this install's TLS certificates
+    #[command(help_template = SUB_TEMPLATE, after_help = CERT_AFTER_HELP)]
+    Cert {
+        #[command(subcommand)]
+        action: Option<CertCommand>,
+
+        /// Print the authority's public certificate (work/public/ca.crt),
+        /// to copy to other hosts
+        #[arg(long)]
+        pem: bool,
+    },
+
+    /// Create a secret, or show a secret file's fingerprints
+    #[command(help_template = SUB_TEMPLATE, after_help = SECRET_AFTER_HELP)]
+    Secret {
+        /// The .secret file (- prints a new secret instead)
+        #[arg(value_name = "FILE")]
+        file: String,
+
+        /// Add a new secret as the first line, keeping the others
+        #[arg(long)]
+        rotate: bool,
+    },
+
     /// Show this help, or help for a command
     #[command(help_template = SUB_TEMPLATE)]
     Help {
@@ -426,6 +489,22 @@ enum Command {
     /// Windows graceful-stop helper (internal)
     #[command(name = "__ctrl-break", hide = true)]
     CtrlBreak { pid: u32, allowed: Vec<u32> },
+}
+
+#[derive(Subcommand, Debug)]
+enum CertCommand {
+    /// Create what is missing or due; with --host or --ca, replace it now
+    #[command(help_template = SUB_TEMPLATE)]
+    New {
+        /// Issue a new server key and certificate under the same authority
+        #[arg(long)]
+        host: bool,
+
+        /// Create a new authority (and server certificate). Every host that
+        /// connects to this one needs the new work/public/ca.crt
+        #[arg(long, conflicts_with = "host")]
+        ca: bool,
+    },
 }
 
 #[derive(Subcommand, Debug)]
@@ -742,6 +821,14 @@ fn dispatch(cli: Cli) -> Result<u8, Error> {
             output::install(&report, check, quiet);
             Ok(if report.ok() { EXIT_OK } else { EXIT_FAILED })
         }
+        Command::Cert { action, pem } => {
+            let rata = Rata::from_env()?;
+            match action {
+                None => tls::show(&rata, pem),
+                Some(CertCommand::New { host, ca }) => tls::new(&rata, host, ca),
+            }
+        }
+        Command::Secret { file, rotate } => tls::secret(&file, rotate),
         Command::Check => {
             let (rata, config) = load()?;
             let all: Vec<_> = config.services.iter().collect();

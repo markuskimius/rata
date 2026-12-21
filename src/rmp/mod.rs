@@ -12,8 +12,12 @@
 pub mod auth;
 pub mod client;
 pub mod id;
+pub mod keys;
 pub mod msg;
+pub mod pki;
 pub mod server;
+pub mod setup;
+pub mod sock;
 pub mod ws;
 
 #[cfg(test)]

@@ -71,8 +71,11 @@ pub struct ClientOptions {
     pub request_timeout: Duration,
     /// The largest message accepted, in bytes.
     pub max_message: usize,
-    /// Set `TCP_NODELAY`.
-    pub nodelay: bool,
+    /// TCP settings.
+    pub tuning: super::sock::Tuning,
+    /// The partition letter for generated ids (default: `RMP_PARTITION`,
+    /// or `A`).
+    pub partition: Option<char>,
 }
 
 impl ClientOptions {
@@ -86,7 +89,8 @@ impl ClientOptions {
             connect_timeout: Duration::from_secs(5),
             request_timeout: Duration::from_secs(10),
             max_message: 1 << 20,
-            nodelay: true,
+            tuning: super::sock::Tuning::default(),
+            partition: None,
         }
     }
 }
@@ -261,9 +265,7 @@ impl Client {
         }
         let sock = sock.ok_or(last)?;
         let setup = |e: io::Error| Error::new(code::CONNECT_FAILED, e.to_string());
-        if opts.nodelay {
-            sock.set_nodelay(true).map_err(setup)?;
-        }
+        opts.tuning.apply(socket2::SockRef::from(&sock));
         sock.set_read_timeout(Some(opts.connect_timeout))
             .map_err(setup)?;
         sock.set_write_timeout(Some(opts.connect_timeout))
@@ -288,7 +290,12 @@ impl Client {
             wbuf: Vec::new(),
             msgbuf: Vec::new(),
             waiting: VecDeque::new(),
-            ids: IdGen::new(),
+            ids: match opts.partition {
+                Some(p) if super::id::valid_partition(p) => {
+                    IdGen::with(Box::new(super::id::DefaultIdPrefix::current()), p)
+                }
+                _ => IdGen::new(),
+            },
             rng: u64::from_ne_bytes(seed) | 1,
             opts,
             challenged: false,
@@ -368,6 +375,16 @@ impl Client {
     /// Whether the service asked for a secret.
     pub fn challenged(&self) -> bool {
         self.challenged
+    }
+
+    /// The address connected to.
+    pub fn peer_addr(&self) -> Option<std::net::SocketAddr> {
+        self.stream.tcp().peer_addr().ok()
+    }
+
+    /// Whether the connection uses TLS.
+    pub fn is_tls(&self) -> bool {
+        self.tls()
     }
 
     fn next_rand(&mut self) -> u64 {

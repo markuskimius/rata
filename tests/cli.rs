@@ -1834,3 +1834,177 @@ fn lost_runner(env: &Env) {
         env.run_lines()
     );
 }
+
+// ---------------------------------------------------------------- RMP
+
+/// A free TCP port on this machine.
+fn free_port() -> u16 {
+    std::net::TcpListener::bind("127.0.0.1:0")
+        .unwrap()
+        .local_addr()
+        .unwrap()
+        .port()
+}
+
+#[test]
+fn rmp_certs_secrets_and_requests() {
+    let env = Env::new("rmp");
+    let root = env.root().join("inst");
+    let rata = |args: &[&str]| {
+        let mut c = Command::cargo_bin("rata").unwrap();
+        c.env("RATA", &root)
+            .env("RATA_LOCK_TIMEOUT", "5")
+            .timeout(Duration::from_secs(60))
+            .args(args);
+        c
+    };
+    let rmp = |args: &[&str]| {
+        let mut c = Command::cargo_bin("rmp").unwrap();
+        c.env("RATA", &root)
+            .timeout(Duration::from_secs(60))
+            .args(args);
+        c
+    };
+    let mut c = Command::cargo_bin("rata").unwrap();
+    c.env_remove("RATA").arg("init").arg(&root);
+    c.assert().code(0);
+
+    // rata init created this install's authority and server certificate.
+    let ca_pem = root.join("work/public/ca.crt");
+    assert!(ca_pem.is_file());
+    rata(&["cert"]).assert().code(0).stdout(
+        predicate::str::contains("CA           rata CA")
+            .and(predicate::str::contains("server cert  ")),
+    );
+    rata(&["cert", "--pem"])
+        .assert()
+        .code(0)
+        .stdout(predicate::str::starts_with("-----BEGIN CERTIFICATE-----"));
+    rata(&["cert", "new"])
+        .assert()
+        .code(0)
+        .stdout(predicate::str::contains("server cert  kept"));
+    rata(&["cert", "new", "--host"])
+        .assert()
+        .code(0)
+        .stdout(predicate::str::contains("renewed"));
+
+    // A package with a secret and a copy of this install's CA, used by a
+    // remote service entry that points back at this machine.
+    let secret = root.join("ops/private/mon.secret");
+    rata(&["secret", secret.to_str().unwrap()])
+        .assert()
+        .code(0)
+        .stdout(predicate::str::starts_with("wrote "));
+    rata(&["secret", secret.to_str().unwrap()])
+        .assert()
+        .code(0)
+        .stdout(predicate::str::contains("presented"))
+        .stdout(predicate::str::contains("rmp1_").not());
+    std::fs::create_dir_all(root.join("ops/public")).unwrap();
+    std::fs::create_dir_all(root.join("ops/include")).unwrap();
+    std::fs::copy(&ca_pem, root.join("ops/public/self.crt")).unwrap();
+    let port = free_port();
+    std::fs::write(
+        root.join("ops/include/service.toml"),
+        format!(
+            "[[service]]\nname = \"SELF\"\nhost = \"localhost\"\nport = {port}\ncert = \"self.crt\"\nsecret = \"mon.secret\"\n"
+        ),
+    )
+    .unwrap();
+    std::fs::write(
+        root.join("core/cfg/service.toml"),
+        format!(
+            "[[service]]\nname = \"TESTRMP\"\nstart = {}\nport = {port}\nsecret = \"*.secret\"\n\n\
+             {{% include glob(\"*/include/service.toml\") %}}\n",
+            env.svc("rmp", &["--rmp", "TESTRMP"])
+        ),
+    )
+    .unwrap();
+    rata(&["install"])
+        .assert()
+        .code(0)
+        .stdout(predicate::str::contains("+ ops/include/service.toml"));
+    assert!(root.join("work/private/mon.secret").is_file());
+    assert!(root.join("work/public/self.crt").is_file());
+    rata(&["start", "TESTRMP"]).assert().code(0);
+    rata(&["start", "SELF"])
+        .assert()
+        .code(3)
+        .stderr(predicate::str::contains("is a remote service"));
+
+    // Wait for the server.
+    let deadline = std::time::Instant::now() + Duration::from_secs(10);
+    while rmp(&["test", "TESTRMP", "ping"])
+        .output()
+        .unwrap()
+        .status
+        .code()
+        != Some(0)
+    {
+        assert!(
+            std::time::Instant::now() < deadline,
+            "TESTRMP never answered"
+        );
+        std::thread::sleep(Duration::from_millis(100));
+    }
+
+    rmp(&["test", "TESTRMP", "echo", r#"{"a":1}"#])
+        .assert()
+        .code(0)
+        .stdout(predicate::str::contains("\"a\": 1"));
+    rmp(&["test", "SELF", "echo", "[1,2]", "--json"])
+        .assert()
+        .code(0)
+        .stdout("[1,2]\n");
+    rmp(&["test", "SELF", "big"])
+        .assert()
+        .code(1)
+        .stderr(predicate::str::contains("this request is big (big)"));
+    rmp(&["test", "SELF", "big", "--ignore", "big"])
+        .assert()
+        .code(0)
+        .stdout(predicate::str::contains("done"));
+    rmp(&["test", "SELF", "nope"])
+        .assert()
+        .code(2)
+        .stderr(predicate::str::contains("unknown_topic"));
+    rmp(&["test", &format!("127.0.0.1:{port}"), "ping", "--plain"])
+        .assert()
+        .code(3)
+        .stderr(predicate::str::contains("auth_required"));
+    rmp(&["test", "SELF", "ping", "-v"])
+        .assert()
+        .code(0)
+        .stderr(predicate::str::contains("TLS").and(predicate::str::contains("asked for; proved")));
+    rata(&["stop", "TESTRMP"]).assert().code(0);
+
+    // A remote service whose secret matches more than one file is an error,
+    // and so is a secret others can read.
+    std::fs::write(
+        root.join("ops/include/service.toml"),
+        format!("[[service]]\nname = \"SELF\"\nhost = \"localhost\"\nport = {port}\nsecret = \"*.secret\"\n"),
+    )
+    .unwrap();
+    rata(&[
+        "secret",
+        root.join("ops/private/other.secret").to_str().unwrap(),
+    ])
+    .assert()
+    .code(0);
+    rata(&["install"])
+        .assert()
+        .code(3)
+        .stderr(predicate::str::contains("secret matches 2 files"));
+    std::fs::remove_file(root.join("ops/private/other.secret")).unwrap();
+    rata(&["install"]).assert().code(0);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        std::fs::set_permissions(&secret, std::fs::Permissions::from_mode(0o644)).unwrap();
+        rata(&["install"])
+            .assert()
+            .code(3)
+            .stderr(predicate::str::contains("chmod 600 ops/private/mon.secret"));
+    }
+}

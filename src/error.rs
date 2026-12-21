@@ -122,6 +122,13 @@ pub enum Error {
         matches: Vec<String>,
     },
 
+    /// A service named on the command line is a remote service, which rata
+    /// doesn't start, stop, or watch.
+    #[error(
+        "\"{0}\" is a remote service (it has no start): rata only starts, stops, and checks services it runs"
+    )]
+    RemoteService(String),
+
     /// A job named on the command line is not in `cron.toml`.
     #[error("unknown job \"{name}\" (configured: {})", if configured.is_empty() { "none".to_string() } else { configured.join(", ") })]
     UnknownJob {

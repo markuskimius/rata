@@ -12,7 +12,8 @@ back in any order.
 
 Libraries for RMP are planned for C, C++, Rust, Python, Java, and
 JavaScript. rata's own services, starting with the monitor, are RMP
-servers, and the `rmp` command is a client.
+servers, and the `rmp` command is a client. How a rata install configures
+RMP (ports, certificates, secrets) is in the README, under "Messaging".
 
 Contents:
 

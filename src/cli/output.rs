@@ -580,17 +580,31 @@ pub(super) fn adopted(rata: &Rata, moved: &[std::path::PathBuf], quiet: bool) {
 
 /// The result of `rata install`.
 pub(super) fn install(r: &crate::install::Report, check: bool, quiet: bool) {
+    for w in &r.warnings {
+        let _ = writeln!(io::stderr(), "warning: {w}");
+    }
     if !r.ok() {
         let mut e = io::stderr().lock();
         for f in &r.errors {
             let _ = writeln!(e, "{}\n", f.message);
         }
-        let _ = writeln!(
-            e,
-            "error: {} of {} files failed; work/cfg is unchanged",
-            r.errors.len(),
-            r.files.len()
-        );
+        let files = r
+            .errors
+            .iter()
+            .filter(|f| f.source != "work/private")
+            .count();
+        if files > 0 {
+            let _ = writeln!(
+                e,
+                "error: {files} of {} files failed; work/cfg is unchanged",
+                r.files.len()
+            );
+        } else {
+            let _ = writeln!(
+                e,
+                "error: work/cfg, work/private, and work/public are unchanged"
+            );
+        }
         return;
     }
     if quiet {
@@ -610,6 +624,9 @@ pub(super) fn install(r: &crate::install::Report, check: bool, quiet: bool) {
     }
     for g in &r.removed {
         let _ = writeln!(o, "  removed {g}");
+    }
+    for n in &r.notes {
+        let _ = writeln!(o, "{n}");
     }
     if check {
         let _ = writeln!(o, "All files are valid; nothing was changed.");

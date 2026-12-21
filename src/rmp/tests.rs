@@ -545,3 +545,73 @@ fn closed_connections_are_reported() {
     .unwrap();
     assert_eq!(err.code, code::CONNECT_FAILED);
 }
+
+#[test]
+fn certificates_from_pki_work_with_tls() {
+    use super::pki::{self, Action, Force};
+    use super::setup::{self, Trust};
+    let tmp = tempfile::tempdir().unwrap();
+    let (private, public) = (tmp.path().join("private"), tmp.path().join("public"));
+    std::fs::create_dir_all(&private).unwrap();
+    std::fs::create_dir_all(&public).unwrap();
+    let names = vec!["127.0.0.1".to_string(), "localhost".to_string()];
+
+    let o = pki::ensure(&private, &public, &names, "test", Force::default()).unwrap();
+    assert_eq!((o.ca, o.host), (Action::Created, Action::Created));
+    let o = pki::ensure(&private, &public, &names, "test", Force::default()).unwrap();
+    assert_eq!((o.ca, o.host), (Action::Kept, Action::Kept));
+    let more = vec![
+        "10.9.8.7".to_string(),
+        "127.0.0.1".to_string(),
+        "localhost".to_string(),
+    ];
+    let o = pki::ensure(&private, &public, &more, "test", Force::default()).unwrap();
+    assert_eq!(o.host, Action::Renewed("names: +10.9.8.7".into()));
+    assert_eq!(pki::host_meta(&private).unwrap().names, more);
+
+    // A client trusting the generated ca.crt accepts the issued certificate.
+    let s = start(|o| o.tls = Some(setup::server_tls(&private).unwrap()));
+    let port = s.local_addrs()[0].port();
+    for host in ["localhost", "127.0.0.1"] {
+        let mut o = ClientOptions::new(host, port);
+        o.tls = Some(setup::client_tls(Trust::File(&public.join(pki::CA_CRT))).unwrap());
+        let mut c = Client::connect(o).unwrap();
+        assert_eq!(c.request("ping", None::<&()>).unwrap().status, Status::Ok);
+    }
+    // The default trust (OS store plus own CA) accepts it too.
+    let mut o = ClientOptions::new("localhost", port);
+    o.tls = Some(setup::client_tls(Trust::Default(&public)).unwrap());
+    assert!(Client::connect(o).is_ok());
+
+    // A new CA: certificates under the old one are no longer trusted.
+    let old_ca = public.join("old.crt");
+    std::fs::copy(public.join(pki::CA_CRT), &old_ca).unwrap();
+    let o = pki::ensure(
+        &private,
+        &public,
+        &more,
+        "test",
+        Force {
+            ca: true,
+            host: false,
+        },
+    )
+    .unwrap();
+    assert!(matches!(o.ca, Action::Renewed(_)));
+    assert_eq!(o.host, Action::Renewed("new CA".into()));
+    let s2 = start(|o| o.tls = Some(setup::server_tls(&private).unwrap()));
+    let mut o = ClientOptions::new("localhost", s2.local_addrs()[0].port());
+    o.tls = Some(setup::client_tls(Trust::File(&old_ca)).unwrap());
+    assert_eq!(Client::connect(o).err().unwrap().code, code::UNTRUSTED_CERT);
+
+    // Keys are written for the owner only.
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        let mode = std::fs::metadata(private.join(pki::CA_KEY))
+            .unwrap()
+            .permissions()
+            .mode();
+        assert_eq!(mode & 0o777, 0o600);
+    }
+}

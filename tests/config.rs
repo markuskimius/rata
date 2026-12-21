@@ -83,7 +83,10 @@ fn duplicate_names_report_both_lines() {
 
 #[test]
 fn field_errors() {
-    assert!(err("[[service]]\nname = \"A\"\n").contains("missing field `start`"));
+    assert!(
+        err("[[service]]\nname = \"A\"\n")
+            .contains("has no start; a remote service also needs host")
+    );
     assert!(err("[[service]]\nname = \"A\"\nstart = \"\"\n").contains("start: command is empty"));
     assert!(err("[[service]]\nname = \"A\"\nstart = []\n").contains("start: command is empty"));
     assert!(
@@ -130,7 +133,8 @@ fn select_keeps_config_order() {
 #[test]
 fn shipped_example_is_valid() {
     let c = parse(include_str!("../docs/service.example.toml")).unwrap();
-    assert_eq!(c.services.len(), 3);
+    assert_eq!(c.services.len(), 4);
+    assert_eq!(c.remotes.len(), 1);
 }
 
 #[test]
@@ -216,4 +220,172 @@ fn explicit_flags_and_selection() {
         err("[[service]]\nname = \"A\"\nstart = \"x\"\nexplicit_stop = \"yes\"\n")
             .contains("invalid type")
     );
+}
+
+// ---------------------------------------------------------------- RMP
+
+#[test]
+fn rmp_settings_and_remote_services() {
+    let c = parse(
+        r#"
+version = 1
+host = ["0.0.0.0", "::"]
+keepalive = "60s"
+secret = "*.secret"
+max_message = "2MB"
+
+[[service]]
+name = "RATA_MONITOR"
+start = "rata-monitor"
+port = 7767
+busy_poll = true
+workers = 0
+
+[[service]]
+name = "QUIET"
+start = "x"
+
+[[service]]
+name = "ADMIN"
+start = "y"
+port = 7768
+host = "10.0.0.5"
+secret = false
+cert = false
+
+[[service]]
+name = "PROD2_MONITOR"
+description = "prod2's monitor"
+host = "prod2.example.com"
+port = 7767
+secret = "monitoring.secret"
+cert = "prod2.crt"
+request_timeout = "2s"
+"#,
+    )
+    .unwrap();
+    assert_eq!(c.host, ["0.0.0.0", "::"]);
+    assert_eq!(c.services.len(), 3);
+    assert_eq!(c.remotes.len(), 1);
+
+    let mon = &c.services[0];
+    assert_eq!(mon.port, Some(7767));
+    let eff = c.rmp_for(&mon.rmp);
+    assert_eq!(eff.keepalive, Some(std::time::Duration::from_secs(60)));
+    assert_eq!(eff.max_message, Some(2 << 20));
+    assert_eq!(eff.busy_poll, Some(true));
+    assert_eq!(eff.workers, Some(0));
+    assert_eq!(
+        eff.secret,
+        Some(rata::config::SecretSetting::Files(vec!["*.secret".into()]))
+    );
+    assert_eq!(c.listen_hosts(mon), ["0.0.0.0", "::"]);
+
+    assert_eq!(c.services[1].port, None);
+
+    let admin = &c.services[2];
+    assert_eq!(c.listen_hosts(admin), ["10.0.0.5"]);
+    let eff = c.rmp_for(&admin.rmp);
+    assert_eq!(eff.secret, Some(rata::config::SecretSetting::Off));
+    assert_eq!(eff.cert, Some(rata::config::CertSetting::Off));
+
+    let r = c.remote("prod2_monitor").unwrap();
+    assert_eq!((r.host.as_str(), r.port), ("prod2.example.com", 7767));
+    assert_eq!(
+        r.rmp.cert,
+        Some(rata::config::CertSetting::File("prod2.crt".into()))
+    );
+    assert_eq!(
+        r.rmp.request_timeout,
+        Some(std::time::Duration::from_secs(2))
+    );
+
+    // Process commands never see remote services.
+    assert!(
+        matches!(c.lookup("PROD2_MONITOR"), Err(Error::RemoteService(n)) if n == "PROD2_MONITOR")
+    );
+}
+
+#[test]
+fn rmp_defaults_when_unset() {
+    let c = parse("[[service]]\nname = \"A\"\nstart = \"x\"\n").unwrap();
+    assert_eq!(c.host, ["localhost"]);
+    assert!(c.remotes.is_empty());
+    assert_eq!(c.rmp, rata::config::RmpSettings::default());
+}
+
+#[test]
+fn rmp_errors() {
+    let svc = |extra: &str| {
+        err(&format!(
+            "[[service]]\nname = \"A\"\nstart = \"x\"\n{extra}"
+        ))
+    };
+    let remote = |extra: &str| {
+        err(&format!(
+            "[[service]]\nname = \"R\"\nhost = \"h\"\nport = 1\n{extra}"
+        ))
+    };
+    for (got, want) in [
+        (svc("port = 0\n"), "port must be from 1 to 65535"),
+        (svc("port = 70000\n"), "port must be from 1 to 65535"),
+        (svc("busy_poll = true\n"), "busy_poll needs port"),
+        (svc("host = \"h\"\n"), "host needs port"),
+        (
+            svc("port = 1\nrequest_timeout = \"1s\"\n"),
+            "request_timeout is only for remote services",
+        ),
+        (svc("port = 1\ncert = true\n"), "TLS is on by default"),
+        (svc("port = 1\ncert = \"x.pem\"\n"), "ending in .crt"),
+        (
+            svc("port = 1\nsecret = \"dir/a.secret\"\n"),
+            "ending in .secret",
+        ),
+        (svc("port = 1\nmax_message = \"1TB\"\n"), "is not a size"),
+        (svc("port = 1\nping = \"5\"\n"), "is not a duration"),
+        (svc("port = 1\ndscp = 64\n"), "from 0 to 63"),
+        (
+            svc("port = 1\nhandshake_timeout = \"0s\"\n"),
+            "more than 0s",
+        ),
+        (svc("port = 1\nnodelay = 1\n"), "true or false"),
+        (
+            remote("workers = 2\n"),
+            "workers is only for services rata runs",
+        ),
+        (
+            remote("psline = \"x\"\n"),
+            "psline is only for services rata runs",
+        ),
+        (
+            remote("explicit_stop = true\n"),
+            "explicit_stop is only for services rata runs",
+        ),
+        (
+            err("[[service]]\nname = \"R\"\nhost = \"h\"\n"),
+            "also needs port",
+        ),
+        (
+            err("[[service]]\nname = \"R\"\nhost = [\"a\", \"b\"]\nport = 1\n"),
+            "one host",
+        ),
+        (err("host = \"\"\n"), "host can't be empty"),
+        (err("bogus = 1\n"), "unknown field `bogus`"),
+        (
+            err(
+                "[[service]]\nname = \"A\"\nstart = \"x\"\nport = 9\n[[service]]\nname = \"B\"\nstart = \"y\"\nport = 9\n",
+            ),
+            "port 9 is already used by A",
+        ),
+        (
+            err(
+                "[[service]]\nname = \"A\"\nstart = \"x\"\n[[service]]\nname = \"A\"\nhost = \"h\"\nport = 1\n",
+            ),
+            "duplicate service name \"A\"",
+        ),
+    ] {
+        assert!(got.contains(want), "{got:?} should contain {want:?}");
+    }
+    // Errors point at the setting.
+    assert!(svc("port = 1\ndscp = 99\n").starts_with("service.toml:5:8:"));
 }

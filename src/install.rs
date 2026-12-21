@@ -63,6 +63,10 @@ pub struct Report {
     pub included: Vec<(String, Vec<String>)>,
     /// Problems. If there are any, nothing was changed.
     pub errors: Vec<FileError>,
+    /// What else was done, such as creating this install's certificates.
+    pub notes: Vec<String>,
+    /// Things to look at that didn't stop the install.
+    pub warnings: Vec<String>,
 }
 
 impl Report {
@@ -475,7 +479,31 @@ pub fn install(rata: &Rata, check: bool) -> Result<Report> {
         }
         report.files.push((s.rel.clone(), s.target_rel()));
     }
-    if !report.ok() || check {
+    if !report.ok() {
+        return Ok(report);
+    }
+    #[cfg(feature = "rmp")]
+    let keys = {
+        let text = rendered
+            .iter()
+            .find(|(s, _)| s.name == "service.toml")
+            .map_or("", |(_, t)| t.as_str());
+        let cfg = crate::config::Config::parse(text, Path::new("work/cfg/service.toml"))?;
+        let st = crate::rmp::keys::stage(rata, &cfg, check);
+        report.notes.extend(st.notes.iter().cloned());
+        report.warnings.extend(st.warnings.iter().cloned());
+        for e in &st.errors {
+            report.errors.push(FileError {
+                source: "work/private".into(),
+                message: format!("error: {e}"),
+            });
+        }
+        if !report.ok() {
+            return Ok(report);
+        }
+        st
+    };
+    if check {
         return Ok(report);
     }
 
@@ -516,6 +544,8 @@ pub fn install(rata: &Rata, check: bool) -> Result<Report> {
     )))?;
     set_writable(&cfg, false);
     remove_tree(&old)?;
+    #[cfg(feature = "rmp")]
+    crate::rmp::keys::commit(rata, &keys).map_err(Error::Install)?;
     Ok(report)
 }
 

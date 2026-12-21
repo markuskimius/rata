@@ -45,14 +45,25 @@ sync with any behavior change.
   `rata.file`/`rata.package`, validate, swap `work/cfg.new` in by rename,
   read-only output, `--adopt`, `source_chain` for mapping errors back
   through the markers, including the chain of includes).
-- `src/rmp/` (feature `rmp`, not in `cli` yet): the rata messaging
+- `src/rmp/` (feature `rmp`): the rata messaging
   protocol, a draft. `msg.rs` (envelope parsing, writers, error codes),
   `ws.rs` (sans-I/O WebSocket handshake and frames; no fragments, no
   extensions), `auth.rs` (secrets, nonce, HMAC proof, base64), `id.rs`
   (generated ids: `prefix`, `counter`, `partition`; the prefix source is
   replaceable, so nothing may read meaning from it), `server.rs` (one mio
   network thread, sleep or busy-poll, TLS sniffed per connection, handlers
-  must be Send + Sync, slow ones on a worker pool), `client.rs` (blocking).
+  must be Send + Sync, slow ones on a worker pool), `client.rs` (blocking),
+  `pki.rs` (this install's CA and server cert with rcgen; JSON records
+  `ca.json`/`host.json` beside them instead of parsing X.509; the CA is
+  rebuilt from its saved name and key to sign; never replaced
+  automatically), `keys.rs` (`rata install` merges `<package>/private` and
+  `public` into `work/private` and `work/public` by staging and rename;
+  reserved names; owner-only checks), `setup.rs` (config to
+  `ServerOptions`/`ClientOptions`, trust, secrets, listen addresses:
+  `localhost` = both loopbacks, loopback always added), `sock.rs` (socket2
+  TCP settings). `src/cli/tls.rs`: `rata cert` and `rata secret`.
+  `src/bin/rmp.rs`: the `rmp` command (`rmp test`). `testsvc --rmp NAME`
+  serves RMP from the config for the end-to-end tests.
   Protocol reference: `docs/rmp.md` (its HMAC test vector is tested in
   `auth.rs`); design: `docs/design/rmp.md`; end-to-end tests:
   `src/rmp/tests.rs`. `bench/rmp/` is a standalone benchmark prototype,
@@ -124,7 +135,7 @@ sync with any behavior change.
 - Minimum Rust is 1.89, because of `File::try_lock` (and sysinfo 0.38 needs
   1.88). Do not bump sysinfo past 0.38 without raising the minimum.
 - Features: `cli` (the default) implies `service`, `monitor`, `archive`,
-  `cron`, and `rex`; `archive` and `cron` imply `monitor` (`archive` adds
+  `cron`, `rex`, and `rmp`; `archive` and `cron` imply `monitor` (`archive` adds
   flate2); `monitor` implies `service`; `rex` adds regex and sysinfo; the
   bare library has no process code. CI checks the
   `--no-default-features`, `--features service`, `--features monitor`,
@@ -132,7 +143,10 @@ sync with any behavior change.
   `--features rmp` builds. `rmp` adds mio, rustls on aws-lc-rs (CMake and
   a C compiler to build), and serde_json.
 - Config: users edit `*/cfg` sources; `work/cfg` is rendered and
-  read-only. Tests that write `work/cfg` directly still work (rata reads
+  read-only. `Config.services` holds only services rata runs; remote ones
+  (no `start`) are in `Config.remotes`, so process code never sees them.
+  `work/private` and `work/public` are built only by `rata install` (and
+  `rata cert new`); nothing reads packages' folders at run time. Tests that write `work/cfg` directly still work (rata reads
   it as before), but `rata install` refuses files without the footer.
 - Jobs: RATA_CRON never runs a job itself; every run (scheduled or `rata
   job start`) goes through a runner. Stopping RATA_CRON never stops a job.

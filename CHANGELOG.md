@@ -8,10 +8,28 @@ follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
-- A draft of RMP, the rata messaging protocol: JSON over WebSocket over
-  TCP, with optional TLS. The library has a server and a blocking client
-  behind the new `rmp` feature (not part of the default build yet). The
-  protocol is described in `docs/rmp.md`; it may change before release.
+- A draft of RMP, the rata messaging protocol: JSON requests and replies
+  over WebSocket, with TLS by default. The protocol is in `docs/rmp.md`; it
+  may change before release. The library has a server and a client
+  (`rata::rmp`, feature `rmp`, now part of the default build).
+- `service.toml` settings for RMP: a service with a `port` serves RMP, and a
+  `[[service]]` without `start` is a remote service, which rata never starts.
+  Settings such as `host`, `cert`, `secret`, `max_message`, and `busy_poll`
+  go in a service or, as defaults, at the top of the file.
+- `rata install` (and so `rata init`) creates this install's certificate
+  authority and server certificate, and merges every package's `private/`
+  (secrets, owner-only) and `public/` (trusted certificates) folders into
+  `work/private` and `work/public`.
+- `rata cert` shows or replaces the certificates; `rata secret` creates a
+  shared secret or shows its fingerprints.
+- The `rmp` command: `rmp test SERVICE TOPIC [CONTENT]` sends a request.
+
+### Changed
+
+- A `[[service]]` without `start` is no longer an error: it is a remote
+  service, and needs `host` and `port`.
+- The default build now needs a C compiler (and on some platforms CMake) to
+  build the TLS library, aws-lc.
 
 ## [0.8.0] - 2026-12-05
 

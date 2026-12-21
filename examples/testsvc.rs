@@ -13,6 +13,9 @@
 //! * `--exit-after <s>` exit with code 0 after `s` seconds
 //! * `--sink <file>`    a notifier: append the `RATA_ALERT_*` and
 //!   `RATA_STATUS` variables and stdin to `file`, then exit
+//! * `--rmp <service>`  serve RMP as `service` in `$RATA/work/cfg/service.toml`,
+//!   with topics `echo` (returns its content) and `big` (warns unless
+//!   `big` is ignored), until stopped
 
 use std::io::Write;
 use std::time::{Duration, Instant};
@@ -24,6 +27,7 @@ fn main() {
     while i < args.len() {
         match args[i].as_str() {
             "--tag" => i += 1,
+            "--rmp" => rmp(args.get(i + 1).expect("--rmp needs a service")),
             "--sink" => sink(args.get(i + 1).expect("--sink needs a file")),
             "--ignore-term" => ignore_term(),
             "--exit-now" => {
@@ -88,4 +92,43 @@ fn ignore_term() {
     unsafe {
         windows_sys::Win32::System::Console::SetConsoleCtrlHandler(Some(handler), 1);
     }
+}
+
+#[cfg(feature = "rmp")]
+fn rmp(service: &str) -> ! {
+    use rata::rmp::server::{self, Reply, Topics};
+    let rata = rata::env::Rata::from_env().expect("RATA");
+    let cfg = rata::config::Config::load(&rata).expect("service.toml");
+    let svc = cfg.lookup(service).expect("service").clone();
+    let opts =
+        rata::rmp::setup::server_options(&rata, &cfg, &svc, "testsvc").expect("server options");
+    let mut topics = Topics::new();
+    topics
+        .add("echo", |req| match req.content_raw() {
+            Some(c) => Reply::raw(c.get().as_bytes().to_vec()),
+            None => Reply::ok(),
+        })
+        .unwrap();
+    topics
+        .add("big", |req| {
+            let mut checks = req.checks();
+            checks.warn("big", "this request is big");
+            if let Err(r) = checks.finish() {
+                return r;
+            }
+            Reply::json(&"done")
+        })
+        .unwrap();
+    let handle = server::start(opts, topics).expect("serve");
+    println!("testsvc serving RMP on {:?}", handle.local_addrs());
+    let _ = std::io::stdout().flush();
+    loop {
+        std::thread::sleep(Duration::from_secs(3600));
+    }
+}
+
+#[cfg(not(feature = "rmp"))]
+fn rmp(_service: &str) -> ! {
+    eprintln!("testsvc: built without the rmp feature");
+    std::process::exit(64)
 }

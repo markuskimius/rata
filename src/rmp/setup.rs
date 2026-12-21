@@ -1,0 +1,351 @@
+//! From an install's configuration to running servers and clients: TLS
+//! from `work/private` and `work/public`, secrets, and listen addresses.
+
+use super::auth::{self, Secret};
+use super::client::ClientOptions;
+use super::server::ServerOptions;
+use super::sock::Tuning;
+use super::{keys, pki};
+use crate::config::{CertSetting, Config, RmpSettings, SecretSetting, Service};
+use crate::env::Rata;
+use rustls::pki_types::pem::PemObject;
+use rustls::pki_types::{CertificateDer, PrivateKeyDer};
+use std::fs;
+use std::net::{IpAddr, Ipv4Addr, Ipv6Addr, SocketAddr, ToSocketAddrs};
+use std::path::Path;
+use std::sync::Arc;
+
+fn provider() -> Arc<rustls::crypto::CryptoProvider> {
+    Arc::new(rustls::crypto::aws_lc_rs::default_provider())
+}
+
+fn certs_from(path: &Path) -> Result<Vec<CertificateDer<'static>>, String> {
+    let text = fs::read(path).map_err(|e| format!("{}: {e}", path.display()))?;
+    let certs: Vec<_> = CertificateDer::pem_slice_iter(&text)
+        .collect::<Result<_, _>>()
+        .map_err(|e| format!("{}: {e}", path.display()))?;
+    if certs.is_empty() {
+        return Err(format!("{}: no certificate in the file", path.display()));
+    }
+    Ok(certs)
+}
+
+/// TLS for a server, from this install's `host.key` and `host.crt` in
+/// `private`.
+pub fn server_tls(private: &Path) -> Result<Arc<rustls::ServerConfig>, String> {
+    let certs = certs_from(&private.join(pki::HOST_CRT))?;
+    let key_path = private.join(pki::HOST_KEY);
+    let key = PrivateKeyDer::from_pem_file(&key_path)
+        .map_err(|e| format!("{}: {e}", key_path.display()))?;
+    let cfg = rustls::ServerConfig::builder_with_provider(provider())
+        .with_safe_default_protocol_versions()
+        .map_err(|e| e.to_string())?
+        .with_no_client_auth()
+        .with_single_cert(certs, key)
+        .map_err(|e| format!("host.crt and host.key: {e}"))?;
+    Ok(Arc::new(cfg))
+}
+
+/// Which authorities a client trusts.
+pub enum Trust<'a> {
+    /// Only the authority certificates in this file.
+    File(&'a Path),
+    /// The operating system's trust store and this install's own authority
+    /// (`ca.crt` in `public`, if it exists).
+    Default(&'a Path),
+}
+
+/// TLS for a client.
+pub fn client_tls(trust: Trust<'_>) -> Result<Arc<rustls::ClientConfig>, String> {
+    let mut roots = rustls::RootCertStore::empty();
+    match trust {
+        Trust::File(path) => {
+            for c in certs_from(path)? {
+                roots
+                    .add(c)
+                    .map_err(|e| format!("{}: {e}", path.display()))?;
+            }
+        }
+        Trust::Default(public) => {
+            let native = rustls_native_certs::load_native_certs();
+            for c in native.certs {
+                let _ = roots.add(c);
+            }
+            let own = public.join(pki::CA_CRT);
+            if own.is_file() {
+                for c in certs_from(&own)? {
+                    roots
+                        .add(c)
+                        .map_err(|e| format!("{}: {e}", own.display()))?;
+                }
+            }
+        }
+    }
+    let cfg = rustls::ClientConfig::builder_with_provider(provider())
+        .with_safe_default_protocol_versions()
+        .map_err(|e| e.to_string())?
+        .with_root_certificates(roots)
+        .with_no_client_auth();
+    Ok(Arc::new(cfg))
+}
+
+/// The client TLS for a service's `cert` setting: `None` means no TLS.
+pub fn client_tls_for(
+    cert: Option<&CertSetting>,
+    public: &Path,
+) -> Result<Option<Arc<rustls::ClientConfig>>, String> {
+    match cert {
+        Some(CertSetting::Off) => Ok(None),
+        Some(CertSetting::File(f)) => client_tls(Trust::File(&public.join(f))).map(Some),
+        None => client_tls(Trust::Default(public)).map(Some),
+    }
+}
+
+/// The `.secret` files in `private` that match `patterns`, sorted.
+pub fn secret_files(private: &Path, patterns: &[String]) -> Result<Vec<String>, String> {
+    let globs: Vec<crate::glob::Glob> = patterns
+        .iter()
+        .map(|p| crate::glob::Glob::new(p))
+        .collect::<Result<_, _>>()?;
+    let mut out = Vec::new();
+    if let Ok(entries) = fs::read_dir(private) {
+        for e in entries.flatten() {
+            let n = e.file_name().to_string_lossy().into_owned();
+            if n.ends_with(".secret") && globs.iter().any(|g| g.matches(&n)) {
+                out.push(n);
+            }
+        }
+    }
+    out.sort();
+    Ok(out)
+}
+
+/// The secrets a server accepts, from its `secret` setting.
+pub fn server_secrets(
+    setting: Option<&SecretSetting>,
+    private: &Path,
+) -> Result<Vec<Secret>, String> {
+    let Some(SecretSetting::Files(patterns)) = setting else {
+        return Ok(Vec::new());
+    };
+    let mut out = Vec::new();
+    for f in secret_files(private, patterns)? {
+        let text = fs::read_to_string(private.join(&f)).map_err(|e| format!("{f}: {e}"))?;
+        out.extend(auth::parse_secrets(&f, &text)?);
+    }
+    Ok(out)
+}
+
+/// The secret a client presents: the first one in the single file its
+/// `secret` setting matches, or none.
+pub fn client_secret(
+    setting: Option<&SecretSetting>,
+    private: &Path,
+) -> Result<Option<String>, String> {
+    let Some(SecretSetting::Files(patterns)) = setting else {
+        return Ok(None);
+    };
+    let files = secret_files(private, patterns)?;
+    match files.as_slice() {
+        [] => Ok(None),
+        [f] => {
+            let text = fs::read_to_string(private.join(f)).map_err(|e| format!("{f}: {e}"))?;
+            Ok(Some(
+                auth::parse_secrets(f, &text)?.remove(0).text().to_string(),
+            ))
+        }
+        many => Err(format!(
+            "secret matches {} files ({}); a remote service needs at most one",
+            many.len(),
+            many.join(", ")
+        )),
+    }
+}
+
+/// The socket addresses to listen on for `hosts` and `port`. `localhost`
+/// means `127.0.0.1` and `::1`, without a lookup; other names are looked
+/// up. The loopback addresses are always included.
+pub fn listen_addrs(hosts: &[String], port: u16) -> Result<Vec<SocketAddr>, String> {
+    let loop4 = IpAddr::V4(Ipv4Addr::LOCALHOST);
+    let loop6 = IpAddr::V6(Ipv6Addr::LOCALHOST);
+    let mut ips: Vec<IpAddr> = Vec::new();
+    for h in hosts {
+        if h.eq_ignore_ascii_case("localhost") {
+            ips.extend([loop4, loop6]);
+        } else if let Ok(ip) = h.trim_matches(['[', ']']).parse::<IpAddr>() {
+            ips.push(ip);
+        } else {
+            let found = (h.as_str(), port)
+                .to_socket_addrs()
+                .map_err(|e| format!("host {h}: {e}"))?;
+            ips.extend(found.map(|a| a.ip()));
+        }
+    }
+    // Loopback is always included, unless a wildcard already covers it.
+    for lo in [loop4, loop6] {
+        let covered = ips
+            .iter()
+            .any(|ip| *ip == lo || (ip.is_unspecified() && ip.is_ipv4() == lo.is_ipv4()));
+        if !covered {
+            ips.push(lo);
+        }
+    }
+    let mut out: Vec<SocketAddr> = Vec::new();
+    for ip in ips {
+        let a = SocketAddr::new(ip, port);
+        if !out.contains(&a) {
+            out.push(a);
+        }
+    }
+    Ok(out)
+}
+
+/// TCP settings from a service's effective RMP settings.
+pub fn tuning(eff: &RmpSettings) -> Tuning {
+    let d = Tuning::default();
+    let nonzero = |v: Option<std::time::Duration>, dflt| match v {
+        Some(x) if x.is_zero() => None,
+        Some(x) => Some(x),
+        None => dflt,
+    };
+    Tuning {
+        nodelay: eff.nodelay.unwrap_or(d.nodelay),
+        quickack: eff.quickack.unwrap_or(d.quickack),
+        keepalive: nonzero(eff.keepalive, d.keepalive),
+        user_timeout: nonzero(eff.user_timeout, d.user_timeout),
+        send_buffer: eff.send_buffer.map(|n| n as usize),
+        recv_buffer: eff.recv_buffer.map(|n| n as usize),
+        dscp: eff.dscp,
+    }
+}
+
+/// Options for serving a local service over RMP, from the configuration.
+/// `server` names the program and its version, for `info`.
+pub fn server_options(
+    rata: &Rata,
+    cfg: &Config,
+    svc: &Service,
+    server: &str,
+) -> Result<ServerOptions, String> {
+    let port = svc
+        .port
+        .ok_or_else(|| format!("service \"{}\" has no port", svc.name))?;
+    let eff = cfg.rmp_for(&svc.rmp);
+    let (private, _) = keys::paths(rata);
+    let d = ServerOptions::default();
+    Ok(ServerOptions {
+        service: svc.name.clone(),
+        server: server.to_string(),
+        listen: listen_addrs(cfg.listen_hosts(svc), port)?,
+        tls: match eff.cert {
+            Some(CertSetting::Off) => None,
+            _ => Some(server_tls(&private)?),
+        },
+        secrets: server_secrets(eff.secret.as_ref(), &private)?,
+        max_message: eff.max_message.map_or(d.max_message, |n| n as usize),
+        max_inflight: eff.max_inflight.map_or(d.max_inflight, |n| n as usize),
+        handshake_timeout: eff.handshake_timeout.unwrap_or(d.handshake_timeout),
+        ping: eff.ping.unwrap_or(d.ping),
+        busy_poll: eff.busy_poll.unwrap_or(d.busy_poll),
+        workers: eff.workers.map_or(d.workers, |n| n as usize),
+        tuning: tuning(&eff),
+    })
+}
+
+/// Options for connecting to a service by name: a remote service, or a
+/// local one that serves RMP (reached over loopback).
+pub fn client_options(rata: &Rata, cfg: &Config, name: &str) -> Result<ClientOptions, String> {
+    let (private, public) = keys::paths(rata);
+    let (host, port, eff) = if let Some(r) = cfg.remote(name) {
+        (r.host.clone(), r.port, cfg.rmp_for(&r.rmp))
+    } else {
+        let svc = cfg.lookup(name).map_err(|e| e.to_string())?;
+        let port = svc.port.ok_or_else(|| {
+            format!(
+                "service \"{}\" doesn't serve RMP (it has no port)",
+                svc.name
+            )
+        })?;
+        // A local service's secret setting lists what it accepts; a client
+        // on the same install presents the first of those files.
+        // Loopback is always among a local service's listen addresses.
+        ("localhost".to_string(), port, cfg.rmp_for(&svc.rmp))
+    };
+    let mut o = ClientOptions::new(&host, port);
+    o.tls = client_tls_for(eff.cert.as_ref(), &public)?;
+    o.secret = match (&eff.secret, cfg.remote(name)) {
+        (Some(SecretSetting::Files(p)), None) => first_secret(&private, p)?,
+        (s, _) => client_secret(s.as_ref(), &private)?,
+    };
+    if let Some(t) = eff.connect_timeout {
+        o.connect_timeout = t;
+    }
+    if let Some(t) = eff.request_timeout {
+        o.request_timeout = t;
+    }
+    if let Some(n) = eff.max_message {
+        o.max_message = n as usize;
+    }
+    o.tuning = tuning(&eff);
+    Ok(o)
+}
+
+/// The first secret of the first file matching `patterns`.
+fn first_secret(private: &Path, patterns: &[String]) -> Result<Option<String>, String> {
+    match secret_files(private, patterns)?.first() {
+        None => Ok(None),
+        Some(f) => {
+            let text = fs::read_to_string(private.join(f)).map_err(|e| format!("{f}: {e}"))?;
+            Ok(Some(
+                auth::parse_secrets(f, &text)?.remove(0).text().to_string(),
+            ))
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn listen_addresses() {
+        let a = listen_addrs(&["localhost".into()], 7767).unwrap();
+        assert_eq!(
+            a,
+            [
+                "127.0.0.1:7767".parse().unwrap(),
+                "[::1]:7767".parse().unwrap()
+            ]
+        );
+        let a = listen_addrs(&["0.0.0.0".into(), "::".into()], 1).unwrap();
+        assert_eq!(a, ["0.0.0.0:1".parse().unwrap(), "[::]:1".parse().unwrap()]);
+        let a = listen_addrs(&["10.0.0.5".into()], 1).unwrap();
+        assert_eq!(a.len(), 3);
+        assert!(a.contains(&"127.0.0.1:1".parse().unwrap()));
+    }
+
+    #[test]
+    fn secrets_from_settings() {
+        let tmp = tempfile::tempdir().unwrap();
+        let (a, b) = (auth::new_secret(), auth::new_secret());
+        fs::write(tmp.path().join("a.secret"), format!("{a}\n")).unwrap();
+        fs::write(tmp.path().join("b.secret"), format!("{b}\n")).unwrap();
+        let all = SecretSetting::Files(vec!["*.secret".into()]);
+        assert_eq!(server_secrets(Some(&all), tmp.path()).unwrap().len(), 2);
+        assert!(
+            server_secrets(Some(&SecretSetting::Off), tmp.path())
+                .unwrap()
+                .is_empty()
+        );
+        assert!(server_secrets(None, tmp.path()).unwrap().is_empty());
+        let one = SecretSetting::Files(vec!["b.secret".into()]);
+        assert_eq!(client_secret(Some(&one), tmp.path()).unwrap(), Some(b));
+        assert!(
+            client_secret(Some(&all), tmp.path())
+                .unwrap_err()
+                .contains("at most one")
+        );
+        let none = SecretSetting::Files(vec!["c.secret".into()]);
+        assert_eq!(client_secret(Some(&none), tmp.path()).unwrap(), None);
+    }
+}

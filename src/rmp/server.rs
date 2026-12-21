@@ -280,8 +280,8 @@ pub struct ServerOptions {
     pub busy_poll: bool,
     /// Worker threads for slow handlers (started only if there are any).
     pub workers: usize,
-    /// Set `TCP_NODELAY` on connections.
-    pub nodelay: bool,
+    /// TCP settings for connections.
+    pub tuning: super::sock::Tuning,
 }
 
 impl Default for ServerOptions {
@@ -298,7 +298,7 @@ impl Default for ServerOptions {
             ping: Duration::from_secs(30),
             busy_poll: false,
             workers: 2,
-            nodelay: true,
+            tuning: super::sock::Tuning::default(),
         }
     }
 }
@@ -750,9 +750,7 @@ impl Loop {
     }
 
     fn add_conn(&mut self, mut sock: TcpStream, peer: SocketAddr) {
-        if self.opts.nodelay {
-            let _ = sock.set_nodelay(true);
-        }
+        self.opts.tuning.apply(socket2::SockRef::from(&sock));
         let slot = self.free.pop().unwrap_or_else(|| {
             self.conns.push(None);
             self.conns.len() - 1
@@ -841,6 +839,9 @@ impl Loop {
                 Ok(Some(_)) => {
                     c.last_rx = Instant::now();
                     c.pinged = false;
+                    if self.opts.tuning.quickack {
+                        self.opts.tuning.after_read(socket2::SockRef::from(&c.sock));
+                    }
                 }
             }
             self.process(slot);

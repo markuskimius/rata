@@ -254,24 +254,7 @@ fn program_exists(program: &str) -> bool {
     })
 }
 
-/// Parse a duration: a whole number and a unit, `s`, `m`, `h`, or `d`
-/// (`30s`, `2m`, `1h`). These are elapsed times, unlike `rata archive`'s
-/// calendar ages.
-pub fn parse_duration(s: &str) -> std::result::Result<Duration, String> {
-    let t = s.trim();
-    let end = t.find(|c: char| !c.is_ascii_digit()).unwrap_or(t.len());
-    let (num, unit) = t.split_at(end);
-    let bad = || format!("'{s}' is not a duration such as \"30s\", \"2m\", \"1h\", or \"1d\"");
-    let n: u64 = num.parse().map_err(|_| bad())?;
-    let secs = match unit.trim() {
-        "s" => 1,
-        "m" => 60,
-        "h" => 3600,
-        "d" => 86400,
-        _ => return Err(bad()),
-    };
-    n.checked_mul(secs).map(Duration::from_secs).ok_or_else(bad)
-}
+pub use crate::config::parse_duration;
 
 #[derive(Deserialize, Default)]
 #[serde(deny_unknown_fields)]
