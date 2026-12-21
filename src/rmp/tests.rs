@@ -1,0 +1,547 @@
+//! End-to-end tests: a server and clients in one process, over loopback.
+
+use super::auth;
+use super::client::{Client, ClientOptions, Outgoing};
+use super::msg::{self, Level, Status, code};
+use super::server::{self, Reply, ServerHandle, ServerOptions, Topics};
+use super::ws::{self, close, op};
+use rustls::pki_types::{CertificateDer, PrivateKeyDer, PrivatePkcs8KeyDer};
+use serde_json::json;
+use std::io::{Read, Write};
+use std::net::{SocketAddr, TcpStream};
+use std::sync::Arc;
+use std::time::Duration;
+
+fn local() -> Vec<SocketAddr> {
+    vec!["127.0.0.1:0".parse().unwrap()]
+}
+
+/// Topics used by most tests.
+fn topics() -> Topics {
+    let mut t = Topics::new();
+    t.add("echo", |req| match req.content_raw() {
+        Some(c) => Reply::raw(c.get().as_bytes().to_vec()),
+        None => Reply::ok(),
+    })
+    .unwrap();
+    t.add("add", |req| {
+        #[derive(serde::Deserialize)]
+        struct Args {
+            a: i64,
+            b: i64,
+        }
+        match req.content::<Args>() {
+            Ok(x) => Reply::json(&(x.a + x.b)),
+            Err(r) => r,
+        }
+    })
+    .unwrap();
+    t.add("history", |req| {
+        let days: i64 = match req.content() {
+            Ok(d) => d,
+            Err(r) => return r,
+        };
+        let mut checks = req.checks();
+        if days < 0 {
+            checks.error(code::INVALID_CONTENT, "days must not be negative");
+        }
+        if days.abs() > 90 {
+            checks.warn(
+                "large_range",
+                format!("range spans {} days; the soft limit is 90", days.abs()),
+            );
+        }
+        if days.abs() > 300 {
+            checks.warn("large_result", "too many samples");
+        }
+        if let Err(r) = checks.finish() {
+            return r;
+        }
+        Reply::json(&json!({ "days": days }))
+    })
+    .unwrap();
+    t.add("boom", |_| panic!("handler bug")).unwrap();
+    t.add_slow("sleep", |req| {
+        let ms: u64 = req.content().unwrap_or(0);
+        std::thread::sleep(Duration::from_millis(ms));
+        Reply::json(&ms)
+    })
+    .unwrap();
+    t
+}
+
+fn start(f: impl FnOnce(&mut ServerOptions)) -> ServerHandle {
+    let mut o = ServerOptions {
+        service: "TEST".into(),
+        listen: local(),
+        ..ServerOptions::default()
+    };
+    f(&mut o);
+    server::start(o, topics()).unwrap()
+}
+
+fn opts(s: &ServerHandle) -> ClientOptions {
+    let mut o = ClientOptions::new("127.0.0.1", s.local_addrs()[0].port());
+    o.request_timeout = Duration::from_secs(10);
+    o
+}
+
+fn connect(s: &ServerHandle) -> Client {
+    Client::connect(opts(s)).unwrap()
+}
+
+#[test]
+fn built_in_and_custom_topics() {
+    let s = start(|_| {});
+    let mut c = connect(&s);
+
+    let r = c.request("ping", None::<&()>).unwrap();
+    assert_eq!(r.status, Status::Ok);
+    assert_eq!(r.topic.as_deref(), Some("ping"));
+    assert!(r.content_raw().is_none());
+
+    let info: serde_json::Value = c.request("info", None::<&()>).unwrap().content().unwrap();
+    assert_eq!(info["service"], "TEST");
+    assert_eq!(info["max_message"], 1 << 20);
+    assert_eq!(
+        info["topics"],
+        json!(["add", "boom", "echo", "history", "info", "ping", "sleep"])
+    );
+    assert!(info.get("secret").is_none());
+
+    let r = c.request("add", Some(&json!({"a": 2, "b": 3}))).unwrap();
+    assert_eq!(r.content::<i64>().unwrap(), 5);
+
+    let r = c.request("add", Some(&json!({"a": "x"}))).unwrap();
+    assert_eq!(r.status, Status::Error);
+    assert_eq!(r.error[0].code, code::INVALID_CONTENT);
+
+    let r = c.request("stats", None::<&()>).unwrap();
+    assert_eq!(r.status, Status::Error);
+    assert_eq!(r.topic.as_deref(), Some("stats"));
+    assert_eq!(r.error[0].code, code::UNKNOWN_TOPIC);
+
+    let r = c.request("boom", None::<&()>).unwrap();
+    assert_eq!(r.error[0].code, code::HANDLER_FAILED);
+    // The connection survives a failed handler.
+    assert_eq!(c.request("ping", None::<&()>).unwrap().status, Status::Ok);
+}
+
+#[test]
+fn ids_are_optional_and_copied() {
+    let s = start(|_| {});
+    let mut c = connect(&s);
+    let content = serde_json::value::to_raw_value(&json!({"x": [1, "two"]})).unwrap();
+    c.send(&Outgoing {
+        topic: "echo",
+        id: None,
+        ignore: &[],
+        content: Some(&content),
+    });
+    c.send(&Outgoing {
+        topic: "ping",
+        id: Some("my id \"7\""),
+        ignore: &[],
+        content: None,
+    });
+    let a = c.recv().unwrap();
+    assert_eq!(a.id, None);
+    assert_eq!(a.content_raw().unwrap().get(), r#"{"x":[1,"two"]}"#);
+    let b = c.recv().unwrap();
+    assert_eq!(b.id.as_deref(), Some("my id \"7\""));
+    // Generated ids have the documented shape.
+    let r = c.request("ping", None::<&()>).unwrap();
+    let id = r.id.unwrap();
+    assert!(super::id::Id::split(&id).is_some(), "{id}");
+}
+
+#[test]
+fn warnings_stop_a_request_until_ignored() {
+    let s = start(|_| {});
+    let mut c = connect(&s);
+
+    let r = c.request("history", Some(&354)).unwrap();
+    assert_eq!(r.status, Status::Warn);
+    assert!(r.content_raw().is_none());
+    let codes: Vec<&str> = r.error.iter().map(|i| i.code.as_str()).collect();
+    assert_eq!(codes, ["large_range", "large_result"]);
+    assert!(r.error.iter().all(|i| i.level == Level::Warn));
+
+    // Ignoring one leaves the other.
+    let r = c
+        .request_ignoring("history", &["large_range"], Some(&354))
+        .unwrap();
+    assert_eq!(r.status, Status::Warn);
+    assert_eq!(r.error.len(), 1);
+    assert_eq!(r.error[0].code, "large_result");
+
+    let r = c
+        .request_ignoring("history", &["large_range", "large_result"], Some(&354))
+        .unwrap();
+    assert_eq!(r.status, Status::Ok);
+    assert_eq!(r.content::<serde_json::Value>().unwrap()["days"], 354);
+
+    // Errors can't be ignored, and come first with the warnings left.
+    let r = c
+        .request_ignoring("history", &[code::INVALID_CONTENT], Some(&-100))
+        .unwrap();
+    assert_eq!(r.status, Status::Error);
+    assert_eq!(r.error[0].level, Level::Error);
+    assert_eq!(r.error[1].code, "large_range");
+}
+
+#[test]
+fn slow_handlers_reply_out_of_order_and_respect_max_inflight() {
+    let s = start(|o| o.max_inflight = 2);
+    let mut c = connect(&s);
+    let raw = |v: u64| serde_json::value::to_raw_value(&v).unwrap();
+    let (slow, quick) = (raw(600), raw(100));
+    c.send(&Outgoing {
+        topic: "sleep",
+        id: Some("slow"),
+        ignore: &[],
+        content: Some(&slow),
+    });
+    c.send(&Outgoing {
+        topic: "sleep",
+        id: Some("quick"),
+        ignore: &[],
+        content: Some(&quick),
+    });
+    c.send(&Outgoing {
+        topic: "sleep",
+        id: Some("third"),
+        ignore: &[],
+        content: Some(&quick),
+    });
+    c.send(&Outgoing {
+        topic: "ping",
+        id: Some("ping"),
+        ignore: &[],
+        content: None,
+    });
+    let mut order = Vec::new();
+    for _ in 0..4 {
+        let r = c.recv().unwrap();
+        order.push((r.id.unwrap(), r.status));
+    }
+    // ping is answered on the network thread at once; the third sleep is
+    // refused (two already waiting); the quick one overtakes the slow one.
+    assert_eq!(order[0], ("third".to_string(), Status::Error));
+    let pos = |id: &str| order.iter().position(|(i, _)| i == id).unwrap();
+    assert!(pos("ping") < pos("slow"));
+    assert!(pos("quick") < pos("slow"));
+    assert_eq!(order[pos("slow")].1, Status::Ok);
+}
+
+#[test]
+fn busy_is_reported_with_its_code() {
+    let s = start(|o| o.max_inflight = 1);
+    let mut c = connect(&s);
+    let raw = serde_json::value::to_raw_value(&200u64).unwrap();
+    c.send(&Outgoing {
+        topic: "sleep",
+        id: Some("1"),
+        ignore: &[],
+        content: Some(&raw),
+    });
+    c.send(&Outgoing {
+        topic: "sleep",
+        id: Some("2"),
+        ignore: &[],
+        content: Some(&raw),
+    });
+    let first = c.recv().unwrap();
+    assert_eq!(first.id.as_deref(), Some("2"));
+    assert_eq!(first.error[0].code, code::BUSY);
+    assert_eq!(c.recv().unwrap().status, Status::Ok);
+}
+
+fn with_secret(text: &str) -> auth::Secret {
+    auth::Secret::new("test.secret", text).unwrap()
+}
+
+#[test]
+fn secrets_are_proved_not_sent() {
+    let secret = auth::new_secret();
+    let s = start(|o| o.secrets = vec![with_secret(&secret)]);
+
+    let mut o = opts(&s);
+    o.secret = Some(secret.clone());
+    let mut c = Client::connect(o).unwrap();
+    assert!(c.challenged());
+    assert_eq!(c.request("ping", None::<&()>).unwrap().status, Status::Ok);
+
+    let mut o = opts(&s);
+    o.secret = Some(auth::new_secret());
+    let err = Client::connect(o)
+        .and_then(|mut c| c.request("ping", None::<&()>))
+        .unwrap_err();
+    assert_eq!(err.code, code::AUTH_INVALID);
+
+    let err = connect(&s).request("ping", None::<&()>).unwrap_err();
+    assert_eq!(err.code, code::AUTH_REQUIRED);
+
+    // A client with a secret also works with a service that wants none.
+    let open = start(|_| {});
+    let mut o = opts(&open);
+    o.secret = Some(secret);
+    let mut c = Client::connect(o).unwrap();
+    assert!(!c.challenged());
+    assert_eq!(c.request("ping", None::<&()>).unwrap().status, Status::Ok);
+}
+
+struct Cert {
+    server: Arc<rustls::ServerConfig>,
+    trust: Arc<rustls::ClientConfig>,
+}
+
+fn cert() -> Cert {
+    let provider = Arc::new(rustls::crypto::aws_lc_rs::default_provider());
+    let ck = rcgen::generate_simple_self_signed(vec!["localhost".into()]).unwrap();
+    let der = CertificateDer::from(ck.cert.der().to_vec());
+    let key = PrivateKeyDer::Pkcs8(PrivatePkcs8KeyDer::from(ck.signing_key.serialize_der()));
+    let server = rustls::ServerConfig::builder_with_provider(provider.clone())
+        .with_safe_default_protocol_versions()
+        .unwrap()
+        .with_no_client_auth()
+        .with_single_cert(vec![der.clone()], key)
+        .unwrap();
+    let mut roots = rustls::RootCertStore::empty();
+    roots.add(der).unwrap();
+    let trust = rustls::ClientConfig::builder_with_provider(provider)
+        .with_safe_default_protocol_versions()
+        .unwrap()
+        .with_root_certificates(roots)
+        .with_no_client_auth();
+    Cert {
+        server: Arc::new(server),
+        trust: Arc::new(trust),
+    }
+}
+
+#[test]
+fn tls() {
+    let ours = cert();
+    let s = start(|o| o.tls = Some(ours.server.clone()));
+    let port = s.local_addrs()[0].port();
+
+    let mut o = ClientOptions::new("localhost", port);
+    o.tls = Some(ours.trust.clone());
+    let mut c = Client::connect(o).unwrap();
+    assert_eq!(
+        c.request("add", Some(&json!({"a": 1, "b": 1})))
+            .unwrap()
+            .content::<i64>()
+            .unwrap(),
+        2
+    );
+    // Large replies cross several TLS records.
+    let big = "x".repeat(200_000);
+    let r = c.request("echo", Some(&big)).unwrap();
+    assert_eq!(r.content::<String>().unwrap(), big);
+
+    // Plain is allowed from this machine.
+    let mut c = Client::connect(ClientOptions::new("127.0.0.1", port)).unwrap();
+    assert_eq!(c.request("ping", None::<&()>).unwrap().status, Status::Ok);
+
+    // A certificate that doesn't name the host.
+    let mut o = ClientOptions::new("127.0.0.1", port);
+    o.tls = Some(ours.trust.clone());
+    assert_eq!(Client::connect(o).err().unwrap().code, code::CERT_NAME);
+
+    // A certificate from an authority the client doesn't trust.
+    let mut o = ClientOptions::new("localhost", port);
+    o.tls = Some(cert().trust);
+    assert_eq!(Client::connect(o).err().unwrap().code, code::UNTRUSTED_CERT);
+
+    // TLS to a server without TLS.
+    let plain = start(|_| {});
+    let mut o = ClientOptions::new("localhost", plain.local_addrs()[0].port());
+    o.tls = Some(ours.trust.clone());
+    assert_eq!(Client::connect(o).err().unwrap().code, code::TLS_MISMATCH);
+}
+
+#[test]
+fn stopping_the_server_aborts_clients() {
+    let s = start(|_| {});
+    let mut c = connect(&s);
+    assert_eq!(c.request("ping", None::<&()>).unwrap().status, Status::Ok);
+    s.stop();
+    let err = c.recv().unwrap_err();
+    assert_eq!(err.code, code::SHUTDOWN);
+    assert_eq!(err.message, "TEST is stopping");
+}
+
+#[test]
+fn topic_registration_rules() {
+    let mut t = Topics::new();
+    assert!(t.add("info", |_| Reply::ok()).is_err());
+    assert!(t.add("a.b", |_| Reply::ok()).is_err());
+    t.add("x", |_| Reply::ok()).unwrap();
+    assert!(t.add_slow("x", |_| Reply::ok()).is_err());
+    let o = ServerOptions {
+        listen: local(),
+        workers: 0,
+        ..ServerOptions::default()
+    };
+    let mut slow = Topics::new();
+    slow.add_slow("s", |_| Reply::ok()).unwrap();
+    assert!(server::start(o, slow).is_err());
+}
+
+// ---------------------------------------------------------------- raw frames
+
+/// A client that speaks raw WebSocket, to send what the library won't.
+struct Raw {
+    s: TcpStream,
+    buf: Vec<u8>,
+}
+
+impl Raw {
+    fn open(server: &ServerHandle) -> Raw {
+        let s = TcpStream::connect(server.local_addrs()[0]).unwrap();
+        s.set_read_timeout(Some(Duration::from_secs(10))).unwrap();
+        let mut r = Raw { s, buf: Vec::new() };
+        r.s.write_all(&ws::request("localhost", "dGhlIHNhbXBsZSBub25jZQ=="))
+            .unwrap();
+        let end = loop {
+            if let Some(e) = ws::head_end(&r.buf) {
+                break e;
+            }
+            r.fill();
+        };
+        assert!(r.buf.starts_with(b"HTTP/1.1 101"));
+        r.buf.drain(..end);
+        r
+    }
+
+    fn fill(&mut self) -> usize {
+        let mut chunk = [0u8; 65536];
+        let n = self.s.read(&mut chunk).unwrap_or(0);
+        self.buf.extend_from_slice(&chunk[..n]);
+        n
+    }
+
+    fn send(&mut self, opcode: u8, payload: &[u8]) {
+        let mut f = Vec::new();
+        ws::encode(&mut f, opcode, payload, Some([9, 8, 7, 6]));
+        self.s.write_all(&f).unwrap();
+    }
+
+    /// The next frame: (opcode, payload); `None` when the server closed.
+    fn frame(&mut self) -> Option<(u8, Vec<u8>)> {
+        loop {
+            if let Some(f) = ws::decode(&mut self.buf, false, 1 << 24).unwrap() {
+                let p = self.buf[f.payload.clone()].to_vec();
+                self.buf.drain(..f.len);
+                return Some((f.op, p));
+            }
+            if self.fill() == 0 {
+                return None;
+            }
+        }
+    }
+
+    fn text(&mut self) -> serde_json::Value {
+        let (o, p) = self.frame().unwrap();
+        assert_eq!(o, op::TEXT, "{}", String::from_utf8_lossy(&p));
+        serde_json::from_slice(&p).unwrap()
+    }
+
+    fn close_code(&mut self) -> u16 {
+        loop {
+            match self.frame() {
+                Some((op::CLOSE, p)) => return ws::close_code(&p).unwrap(),
+                Some(_) => {}
+                None => panic!("closed without a close frame"),
+            }
+        }
+    }
+}
+
+#[test]
+fn protocol_errors_abort_with_the_documented_codes() {
+    let s = start(|o| o.max_message = 1000);
+
+    let mut r = Raw::open(&s);
+    r.send(op::TEXT, b"{\"type\":");
+    assert_eq!(r.text()["abort"][0]["code"], code::INVALID_JSON);
+    assert_eq!(r.close_code(), close::INVALID_DATA);
+
+    let mut r = Raw::open(&s);
+    r.send(op::TEXT, br#"{"type":"reply","status":"ok"}"#);
+    assert_eq!(r.text()["abort"][0]["code"], code::UNKNOWN_TYPE);
+
+    let mut r = Raw::open(&s);
+    r.send(op::TEXT, &vec![b' '; 2000]);
+    assert_eq!(r.text()["abort"][0]["code"], code::TOO_LARGE);
+    assert_eq!(r.close_code(), close::TOO_BIG);
+
+    let mut r = Raw::open(&s);
+    r.send(op::BINARY, b"x");
+    assert_eq!(r.close_code(), close::UNSUPPORTED);
+
+    // A request without a topic gets a reply, not an abort.
+    let mut r = Raw::open(&s);
+    r.send(op::TEXT, br#"{"type":"request","id":"9"}"#);
+    let v = r.text();
+    assert_eq!(v["type"], "reply");
+    assert_eq!(v["id"], "9");
+    assert!(v.get("topic").is_none());
+    assert_eq!(v["error"][0]["code"], code::INVALID_MESSAGE);
+    r.send(op::TEXT, br#"{"type":"request","topic":7}"#);
+    assert_eq!(r.text()["error"][0]["code"], code::INVALID_MESSAGE);
+
+    // Pings are answered; the hand-typed request works.
+    r.send(op::PING, b"hi");
+    assert_eq!(r.frame(), Some((op::PONG, b"hi".to_vec())));
+    r.send(op::TEXT, br#"{"type":"request","topic":"ping"}"#);
+    assert_eq!(
+        r.text(),
+        json!({"type": "reply", "topic": "ping", "status": "ok"})
+    );
+
+    // A client's close is echoed.
+    r.send(op::CLOSE, &ws::close_payload(close::NORMAL, ""));
+    assert_eq!(r.close_code(), close::NORMAL);
+}
+
+#[test]
+fn a_challenge_must_be_answered_in_time() {
+    let secret = auth::new_secret();
+    let s = start(|o| {
+        o.secrets = vec![with_secret(&secret)];
+        o.handshake_timeout = Duration::from_millis(300);
+    });
+    let mut r = Raw::open(&s);
+    let ch = r.text();
+    assert_eq!(ch["type"], "challenge");
+    assert_eq!(r.close_code(), close::HANDSHAKE_TIMEOUT);
+
+    // The proof is checked against the nonce sent.
+    let mut r = Raw::open(&s);
+    let nonce = r.text()["nonce"].as_str().unwrap().to_string();
+    let mut m = Vec::new();
+    msg::write_response(&mut m, &auth::proof(&secret, &nonce));
+    r.send(op::TEXT, &m);
+    r.send(op::TEXT, br#"{"type":"request","topic":"ping"}"#);
+    assert_eq!(r.text()["status"], "ok");
+}
+
+#[test]
+fn closed_connections_are_reported() {
+    let s = start(|_| {});
+    let mut r = Raw::open(&s);
+    r.send(op::TEXT, br#"{"type":"request","topic":"ping"}"#);
+    assert_eq!(r.text()["status"], "ok");
+    drop(s);
+    assert_eq!(r.text()["abort"][0]["code"], code::SHUTDOWN);
+    let err = Client::connect(ClientOptions::new(
+        "127.0.0.1",
+        r.s.peer_addr().unwrap().port(),
+    ))
+    .err()
+    .unwrap();
+    assert_eq!(err.code, code::CONNECT_FAILED);
+}

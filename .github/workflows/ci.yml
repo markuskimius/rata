@@ -75,6 +75,7 @@ jobs:
       - run: cargo test --locked --no-default-features --features archive --lib
       - run: cargo test --locked --no-default-features --features cron --lib
       - run: cargo test --locked --no-default-features --features rex --lib
+      - run: cargo test --locked --no-default-features --features rmp --lib
       - run: cargo check --locked --no-default-features
 
   msrv:

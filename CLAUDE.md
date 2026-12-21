@@ -45,6 +45,18 @@ sync with any behavior change.
   `rata.file`/`rata.package`, validate, swap `work/cfg.new` in by rename,
   read-only output, `--adopt`, `source_chain` for mapping errors back
   through the markers, including the chain of includes).
+- `src/rmp/` (feature `rmp`, not in `cli` yet): the rata messaging
+  protocol, a draft. `msg.rs` (envelope parsing, writers, error codes),
+  `ws.rs` (sans-I/O WebSocket handshake and frames; no fragments, no
+  extensions), `auth.rs` (secrets, nonce, HMAC proof, base64), `id.rs`
+  (generated ids: `prefix`, `counter`, `partition`; the prefix source is
+  replaceable, so nothing may read meaning from it), `server.rs` (one mio
+  network thread, sleep or busy-poll, TLS sniffed per connection, handlers
+  must be Send + Sync, slow ones on a worker pool), `client.rs` (blocking).
+  Protocol reference: `docs/rmp.md` (its HMAC test vector is tested in
+  `auth.rs`); design: `docs/design/rmp.md`; end-to-end tests:
+  `src/rmp/tests.rs`. `bench/rmp/` is a standalone benchmark prototype,
+  run on Linux by `.github/workflows/bench.yml`.
 - `src/glob.rs` (feature `archive` or `rex`): extended globs (`[a-z]`,
   `{a,b}`, `\` escapes), used by `archive.toml` and rex's `glob()`; the
   monitor keeps its simpler matcher because Windows mount points contain
@@ -116,7 +128,9 @@ sync with any behavior change.
   flate2); `monitor` implies `service`; `rex` adds regex and sysinfo; the
   bare library has no process code. CI checks the
   `--no-default-features`, `--features service`, `--features monitor`,
-  `--features archive`, `--features cron`, and `--features rex` builds.
+  `--features archive`, `--features cron`, `--features rex`, and
+  `--features rmp` builds. `rmp` adds mio, rustls on aws-lc-rs (CMake and
+  a C compiler to build), and serde_json.
 - Config: users edit `*/cfg` sources; `work/cfg` is rendered and
   read-only. Tests that write `work/cfg` directly still work (rata reads
   it as before), but `rata install` refuses files without the footer.

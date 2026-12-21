@@ -27,6 +27,7 @@ monitor = ["service", "sysinfo/disk", "sysinfo/network", "dep:serde_json"]
 archive = ["monitor", "dep:flate2"]
 cron = ["monitor"]
 rex = ["dep:regex", "dep:sysinfo"]
+rmp = ["dep:mio", "dep:rustls", "dep:aws-lc-rs", "dep:serde_json", "serde_json/raw_value"]
 cli = ["service", "monitor", "archive", "cron", "rex", "dep:clap", "dep:serde_json"]
 
 [[bin]]
@@ -59,6 +60,9 @@ flate2 = { version = "1", optional = true }
 regex = { version = "1.10", optional = true }
 clap = { version = "4", features = ["derive"], optional = true }
 serde_json = { version = "1", optional = true }
+mio = { version = "1", features = ["os-poll", "net"], optional = true }
+rustls = { version = "0.23", default-features = false, features = ["std", "tls12", "aws_lc_rs"], optional = true }
+aws-lc-rs = { version = "1", optional = true }
 sysinfo = { version = "0.38", default-features = false, features = ["system", "user"], optional = true }
 
 [target.'cfg(unix)'.dependencies]
@@ -77,6 +81,7 @@ windows-sys = { version = "0.61", optional = true, features = [
 assert_cmd = "2"
 flate2 = "1"
 predicates = "3"
+rcgen = { version = "0.14", default-features = false, features = ["aws_lc_rs", "pem"] }
 serde_json = "1"
 tempfile = "3"
 

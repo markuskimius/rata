@@ -6,6 +6,13 @@ follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Added
+
+- A draft of RMP, the rata messaging protocol: JSON over WebSocket over
+  TCP, with optional TLS. The library has a server and a blocking client
+  behind the new `rmp` feature (not part of the default build yet). The
+  protocol is described in `docs/rmp.md`; it may change before release.
+
 ## [0.8.0] - 2026-12-05
 
 ### Added

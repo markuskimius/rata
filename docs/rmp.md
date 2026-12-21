@@ -110,6 +110,11 @@ The client answers with a `response`:
 | `nonce` | 16 random bytes, base64url without padding (22 characters). New for every connection. |
 | `proof` | HMAC-SHA256, keyed with the secret's text, of the nonce's text; base64url without padding (43 characters). |
 
+The server sends the challenge together with its WebSocket upgrade
+response. A client that has a secret waits up to one second for it; if none
+comes, the service doesn't want a secret, and the client goes on without
+one. A client without a secret doesn't wait.
+
 The client may send its first requests right after the `response`, without
 waiting. The server checks the response first and handles the requests
 that follow only if it was valid.
@@ -291,6 +296,7 @@ Reported by client libraries; never sent over the network:
 | `cert_name` | The certificate doesn't name the host connected to |
 | `timeout` | No reply within the request timeout |
 | `tls_mismatch` | One end uses TLS and the other doesn't |
+| `closed` | The server closed the connection without an `abort` |
 
 ## Built-in topics
 
