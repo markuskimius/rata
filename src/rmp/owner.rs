@@ -3,7 +3,7 @@
 //!
 //! On Unix that is the mode bits (700 and 600). On Windows it is the access
 //! list: others may read a file if it allows reading to anyone but its
-//! owner, SYSTEM, or the Administrators group (who can read every file
+//! owner, the current user, SYSTEM, or the Administrators group (who can read every file
 //! anyway); making a folder owner-only gives it a protected access list that
 //! allows only the current user, which files created in it inherit.
 
@@ -104,6 +104,13 @@ mod imp {
         if rc != ERROR_SUCCESS {
             return false;
         }
+        // The current user counts as the owner: files an administrator
+        // creates are owned by the Administrators group.
+        let me = current_user().ok();
+        // SAFETY: me holds a TOKEN_USER written by GetTokenInformation.
+        let me_sid = me
+            .as_ref()
+            .map(|b| unsafe { (*b.as_ptr().cast::<TOKEN_USER>()).User.Sid });
         // A null access list allows everyone everything.
         let mut open = dacl.is_null();
         if !open {
@@ -136,6 +143,7 @@ mod imp {
                 // SAFETY: both are valid SIDs.
                 let trusted = unsafe {
                     (!owner.is_null() && EqualSid(sid, owner) != 0)
+                        || me_sid.is_some_and(|m| EqualSid(sid, m) != 0)
                         || IsWellKnownSid(sid, WinLocalSystemSid) != 0
                         || IsWellKnownSid(sid, WinBuiltinAdministratorsSid) != 0
                         || IsWellKnownSid(sid, WinCreatorOwnerSid) != 0

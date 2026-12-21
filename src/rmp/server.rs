@@ -440,9 +440,16 @@ pub fn start(opts: ServerOptions, topics: Topics) -> io::Result<ServerHandle> {
                 lp.run();
             }
         })?;
-    if let Ok(Err(e)) = ready.recv() {
-        let _ = thread.join();
-        return Err(e);
+    match ready.recv() {
+        Ok(Ok(())) => {}
+        Ok(Err(e)) => {
+            let _ = thread.join();
+            return Err(e);
+        }
+        Err(_) => {
+            let _ = thread.join();
+            return Err(io::Error::other("the network thread failed to start"));
+        }
     }
     Ok(ServerHandle {
         addrs,

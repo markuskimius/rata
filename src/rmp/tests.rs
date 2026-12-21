@@ -678,10 +678,10 @@ fn scheduling_options() {
         if let Err(e) = rt {
             assert!(e.to_string().contains("real-time priority 10"), "{e}");
         }
-        let bad = server::start(opts(vec![4095], 0), Topics::new())
+        let bad = server::start(opts(vec![100_000], 0), Topics::new())
             .err()
             .unwrap();
-        assert!(bad.to_string().contains("CPU 4095"), "{bad}");
+        assert!(bad.to_string().contains("CPU 100000"), "{bad}");
     } else {
         for r in [pinned.err(), rt.err()] {
             let e = r.expect("must fail off Linux");

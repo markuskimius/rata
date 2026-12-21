@@ -356,7 +356,7 @@ fn rmp_errors() {
         ),
         (svc("port = 1\nnodelay = 1\n"), "true or false"),
         (svc("port = 1\ncpu = []\n"), "a CPU number, or a list"),
-        (svc("port = 1\ncpu = -1\n"), "from 0 to 4095"),
+        (svc("port = 1\ncpu = -1\n"), "from 0 to 1023"),
         (svc("port = 1\nrealtime = 100\n"), "from 1 to 99"),
         (svc("port = 1\nrealtime = true\n"), "1 to 99, or false"),
         (remote("cpu = 1\n"), "cpu is only for services rata runs"),

@@ -26,7 +26,14 @@ mod imp {
     use std::io;
 
     pub fn pin(cpu: usize) -> io::Result<()> {
-        // SAFETY: cpu_set_t is plain data; CPU_SET checks the index.
+        let max = 8 * std::mem::size_of::<libc::cpu_set_t>();
+        if cpu >= max {
+            return Err(io::Error::new(
+                io::ErrorKind::InvalidInput,
+                format!("cannot run on CPU {cpu}: CPUs go up to {}", max - 1),
+            ));
+        }
+        // SAFETY: cpu_set_t is plain data; cpu is in range.
         let rc = unsafe {
             let mut set: libc::cpu_set_t = std::mem::zeroed();
             libc::CPU_ZERO(&mut set);

@@ -550,7 +550,7 @@ fn setting_value(
         }
         "cpu" => {
             let one = |x: &toml::Value| -> std::result::Result<u16, String> {
-                int(x, 0, 4095).map(|n| n as u16)
+                int(x, 0, 1023).map(|n| n as u16)
             };
             settings.cpu = Some(match v {
                 V::Integer(_) => vec![one(v)?],
