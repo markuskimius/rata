@@ -436,6 +436,9 @@ pub fn adopt(rata: &Rata) -> Result<Vec<PathBuf>> {
     Ok(moved)
 }
 
+/// The file `rata install` writes for the RMP libraries in other languages.
+pub const RMP_JSON: &str = "rmp.json";
+
 /// Render and validate every source and, unless `check` is set, replace
 /// `work/cfg` with the result. Files in `work/cfg` that `rata install`
 /// did not write stop it (see [`adopt`]).
@@ -501,7 +504,17 @@ pub fn install(rata: &Rata, check: bool) -> Result<Report> {
         if !report.ok() {
             return Ok(report);
         }
-        st
+        let json = match crate::rmp::setup::compile(rata, &cfg, &st.secrets) {
+            Ok(v) => serde_json::to_string_pretty(&v).expect("JSON") + "\n",
+            Err(e) => {
+                report.errors.push(FileError {
+                    source: "work/cfg/rmp.json".into(),
+                    message: format!("error: {e}"),
+                });
+                return Ok(report);
+            }
+        };
+        (st, json)
     };
     if check {
         return Ok(report);
@@ -519,11 +532,17 @@ pub fn install(rata: &Rata, check: bool) -> Result<Report> {
         fs::write(&p, text).map_err(io_err(format!("cannot write {}", p.display())))?;
         set_writable(&p, false);
     }
+    #[cfg(feature = "rmp")]
+    {
+        let p = new.join(RMP_JSON);
+        fs::write(&p, &keys.1).map_err(io_err(format!("cannot write {}", p.display())))?;
+        set_writable(&p, false);
+    }
     if let Ok(entries) = fs::read_dir(&cfg) {
         let mut gone: Vec<String> = entries
             .filter_map(|e| e.ok())
             .map(|e| e.file_name().to_string_lossy().into_owned())
-            .filter(|n| !rendered.iter().any(|(s, _)| &s.name == n))
+            .filter(|n| !rendered.iter().any(|(s, _)| &s.name == n) && n != RMP_JSON)
             .map(|n| format!("work/cfg/{n}"))
             .collect();
         gone.sort();
@@ -545,7 +564,7 @@ pub fn install(rata: &Rata, check: bool) -> Result<Report> {
     set_writable(&cfg, false);
     remove_tree(&old)?;
     #[cfg(feature = "rmp")]
-    crate::rmp::keys::commit(rata, &keys).map_err(Error::Install)?;
+    crate::rmp::keys::commit(rata, &keys.0).map_err(Error::Install)?;
     Ok(report)
 }
 

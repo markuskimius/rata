@@ -81,6 +81,13 @@ sync with any behavior change.
   `-Werror`: a C conformance server checked by `rata::rmp::conformance`, a
   C client, and a C++ server and client. No panic may cross into C (every
   extern function goes through `guard`). CI job `c-bindings`.
+- `rmp/python/` (`rata-rmp`, Python 3.10+, stdlib only): `_wire.py`
+  (WebSocket, messages, secrets), `client.py` (`Client`, `AsyncClient`),
+  `server.py` (thread per connection, so it can peek to tell TLS from
+  plain), `config.py` (TLS contexts, `rmp.json`), `ids.py`. Tests
+  (`unittest`) need the `rata` and `rmp` binaries (`RATA_BIN`, `RMP_BIN`, or
+  `target/debug`). `work/cfg/rmp.json` (`rmp::setup::compile`, written by
+  `rata install`) is what the non-Rust libraries read; it holds no secret.
 - `src/glob.rs` (feature `archive` or `rex`): extended globs (`[a-z]`,
   `{a,b}`, `\` escapes), used by `archive.toml` and rex's `glob()`; the
   monitor keeps its simpler matcher because Windows mount points contain

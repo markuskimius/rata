@@ -343,6 +343,122 @@ fn first_secret(private: &Path, patterns: &[String]) -> Result<Option<String>, S
     }
 }
 
+/// `work/cfg/rmp.json`: every service that speaks RMP (local ones with a
+/// port, and remote ones) with its settings resolved, for the RMP libraries
+/// in other languages, which then need no TOML parser. It names secret
+/// files in `work/private` but holds no secret. `secrets` lists the secret
+/// files `work/private` holds.
+pub fn compile(rata: &Rata, cfg: &Config, secrets: &[String]) -> Result<serde_json::Value, String> {
+    use serde_json::json;
+    let matching = |patterns: &[String]| -> Result<Vec<String>, String> {
+        let globs: Vec<crate::glob::Glob> = patterns
+            .iter()
+            .map(|p| crate::glob::Glob::new(p))
+            .collect::<Result<_, _>>()?;
+        Ok(secrets
+            .iter()
+            .filter(|n| globs.iter().any(|g| g.matches(n)))
+            .cloned()
+            .collect())
+    };
+    let ms = |d: Option<std::time::Duration>| d.map(|d| d.as_millis() as u64);
+    let tls_of = |c: &Option<CertSetting>| match c {
+        Some(CertSetting::Off) => (json!("off"), serde_json::Value::Null),
+        Some(CertSetting::File(f)) => (json!("file"), json!(f)),
+        None => (json!("default"), serde_json::Value::Null),
+    };
+    let tuning_json = |eff: &RmpSettings| {
+        let t = tuning(eff);
+        json!({
+            "nodelay": t.nodelay, "quickack": t.quickack,
+            "keepalive_ms": ms(t.keepalive), "user_timeout_ms": ms(t.user_timeout),
+            "send_buffer": t.send_buffer, "recv_buffer": t.recv_buffer, "dscp": t.dscp,
+        })
+    };
+    let client_d = ClientOptions::new("localhost", 1);
+    let server_d = ServerOptions::default();
+    let mut services = serde_json::Map::new();
+    for svc in cfg.services.iter().filter(|s| s.port.is_some()) {
+        let eff = cfg.rmp_for(&svc.rmp);
+        let port = svc.port.expect("filtered");
+        let accepted = match &eff.secret {
+            Some(SecretSetting::Files(p)) => {
+                matching(p).map_err(|e| format!("service \"{}\": {e}", svc.name))?
+            }
+            _ => Vec::new(),
+        };
+        let (tls, cert) = tls_of(&eff.cert);
+        let listen: Vec<String> = listen_addrs(cfg.listen_hosts(svc), port)?
+            .iter()
+            .map(|a| a.to_string())
+            .collect();
+        services.insert(
+            svc.name.clone(),
+            json!({
+                "remote": false,
+                "connect": {
+                    "host": "localhost", "port": port, "tls": tls, "cert": cert,
+                    "secret": accepted.first(),
+                    "connect_timeout_ms": client_d.connect_timeout.as_millis() as u64,
+                    "request_timeout_ms": client_d.request_timeout.as_millis() as u64,
+                    "max_message": eff.max_message.unwrap_or(server_d.max_message as u64),
+                },
+                "serve": {
+                    "listen": listen,
+                    "tls": !matches!(eff.cert, Some(CertSetting::Off)),
+                    "secrets": accepted,
+                    "max_message": eff.max_message.unwrap_or(server_d.max_message as u64),
+                    "max_inflight": eff.max_inflight.map_or(server_d.max_inflight as u64, u64::from),
+                    "handshake_timeout_ms": ms(eff.handshake_timeout).unwrap_or(server_d.handshake_timeout.as_millis() as u64),
+                    "ping_ms": ms(eff.ping).unwrap_or(server_d.ping.as_millis() as u64),
+                    "busy_poll": eff.busy_poll.unwrap_or(false),
+                    "workers": eff.workers.map_or(server_d.workers as u64, u64::from),
+                },
+                "tuning": tuning_json(&eff),
+            }),
+        );
+    }
+    for r in &cfg.remotes {
+        let eff = cfg.rmp_for(&r.rmp);
+        let secret = match &eff.secret {
+            Some(SecretSetting::Files(p)) => {
+                let m = matching(p).map_err(|e| format!("service \"{}\": {e}", r.name))?;
+                if m.len() > 1 {
+                    return Err(format!(
+                        "service \"{}\": secret matches {} files",
+                        r.name,
+                        m.len()
+                    ));
+                }
+                m.into_iter().next()
+            }
+            _ => None,
+        };
+        let (tls, cert) = tls_of(&eff.cert);
+        services.insert(
+            r.name.clone(),
+            json!({
+                "remote": true,
+                "connect": {
+                    "host": r.host, "port": r.port, "tls": tls, "cert": cert, "secret": secret,
+                    "connect_timeout_ms": ms(eff.connect_timeout).unwrap_or(client_d.connect_timeout.as_millis() as u64),
+                    "request_timeout_ms": ms(eff.request_timeout).unwrap_or(client_d.request_timeout.as_millis() as u64),
+                    "max_message": eff.max_message.unwrap_or(client_d.max_message as u64),
+                },
+                "tuning": tuning_json(&eff),
+            }),
+        );
+    }
+    let (private, public) = keys::paths(rata);
+    Ok(json!({
+        "version": 1,
+        "root": rata.root_str(),
+        "private": private.to_string_lossy(),
+        "public": public.to_string_lossy(),
+        "services": services,
+    }))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

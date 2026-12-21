@@ -101,6 +101,28 @@ jobs:
       # Builds the library and, on Unix, C and C++ programs against it.
       - run: cargo test --locked
 
+  python:
+    name: Python ${{ matrix.python }} (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: ubuntu-latest, python: "3.10" }
+          - { os: ubuntu-latest, python: "3.13" }
+          - { os: macos-latest, python: "3.13" }
+          - { os: windows-latest, python: "3.13" }
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: ${{ matrix.python }}
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      # The tests use the rata and rmp binaries (conformance, rata init).
+      - run: cargo build --locked --bin rata --bin rmp
+      - run: python -m unittest discover -s rmp/python/tests -v
+
   msrv:
     name: msrv (1.89)
     runs-on: ubuntu-latest

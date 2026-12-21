@@ -1927,6 +1927,28 @@ fn rmp_certs_secrets_and_requests() {
         .stdout(predicate::str::contains("+ ops/include/service.toml"));
     assert!(root.join("work/private/mon.secret").is_file());
     assert!(root.join("work/public/self.crt").is_file());
+    // rmp.json resolves each RMP service for the other languages' libraries.
+    let rmp_json: Value =
+        serde_json::from_slice(&std::fs::read(root.join("work/cfg/rmp.json")).unwrap()).unwrap();
+    let selfsvc = &rmp_json["services"]["SELF"];
+    assert_eq!(selfsvc["remote"], true);
+    assert_eq!(selfsvc["connect"]["port"], port);
+    assert_eq!(selfsvc["connect"]["tls"], "file");
+    assert_eq!(selfsvc["connect"]["cert"], "self.crt");
+    assert_eq!(selfsvc["connect"]["secret"], "mon.secret");
+    let local = &rmp_json["services"]["TESTRMP"];
+    assert_eq!(local["remote"], false);
+    assert_eq!(local["serve"]["secrets"], serde_json::json!(["mon.secret"]));
+    assert_eq!(
+        local["serve"]["listen"],
+        serde_json::json!([format!("127.0.0.1:{port}"), format!("[::1]:{port}")])
+    );
+    assert_eq!(local["connect"]["tls"], "default");
+    assert!(
+        !std::fs::read_to_string(root.join("work/cfg/rmp.json"))
+            .unwrap()
+            .contains("rmp1_")
+    );
     rata(&["start", "TESTRMP"]).assert().code(0);
     rata(&["start", "SELF"])
         .assert()

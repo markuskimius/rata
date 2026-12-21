@@ -1,0 +1,382 @@
+"""RMP clients: `Client` (blocking) and `AsyncClient` (asyncio).
+
+    c = Client.connect(ClientOptions("localhost", 7767, tls="default"))
+    reply = c.request("status")
+    print(reply.status, reply.content)
+"""
+
+from __future__ import annotations
+
+import asyncio
+import json
+import socket
+import ssl
+from collections import deque
+from typing import Any
+
+from . import _wire
+from .config import ClientOptions
+from .errors import Issue, Reply, RmpError, _MISSING
+from .ids import IdGen
+
+CLOSED = "closed"
+
+
+def _content_json(content: Any) -> str | None:
+    if content is _MISSING:
+        return None
+    try:
+        return json.dumps(content, ensure_ascii=False)
+    except (TypeError, ValueError) as e:
+        raise RmpError("invalid_content", f"the content isn't JSON: {e}") from None
+
+
+def _ssl_error(e: ssl.SSLError) -> RmpError:
+    if isinstance(e, ssl.SSLCertVerificationError):
+        if e.verify_code == 62 or "hostname" in (e.verify_message or "").lower() or "IP address mismatch" in str(e):
+            return RmpError("cert_name", f"the server's certificate doesn't name this host: {e.verify_message}")
+        return RmpError("untrusted_cert", f"the server's certificate isn't trusted: {e.verify_message}")
+    return RmpError("tls_mismatch", f"TLS failed ({e.reason or e}); the server may not use TLS")
+
+
+class _Parser:
+    """Turns received bytes into replies and challenges."""
+
+    def __init__(self, max_message: int):
+        self.buf = bytearray()
+        self.max = max_message
+        self.pongs: list[bytes] = []
+
+    def next(self) -> tuple[str, Any] | None:
+        """("reply", Reply) or ("challenge", nonce); None if more bytes are
+        needed. Raises RmpError for aborts and closes."""
+        while True:
+            try:
+                f = _wire.decode(self.buf, False, self.max)
+            except _wire.FrameError as e:
+                raise RmpError("too_large" if e.code == _wire.CLOSE_TOO_BIG else "invalid_message", str(e)) from None
+            if f is None:
+                return None
+            op, payload = f
+            if op == _wire.OP_PING:
+                self.pongs.append(payload)
+            elif op == _wire.OP_CLOSE:
+                code = _wire.close_code(payload)
+                raise RmpError(CLOSED, f"the server closed the connection ({code}) {payload[2:].decode(errors='replace')}".strip())
+            elif op == _wire.OP_TEXT:
+                return self._message(payload)
+            elif op != _wire.OP_PONG:
+                raise RmpError("invalid_message", "the server sent a binary frame")
+
+    def _message(self, payload: bytes) -> tuple[str, Any]:
+        try:
+            m = json.loads(payload)
+        except ValueError as e:
+            raise RmpError("invalid_message", f"not JSON from the server: {e}") from None
+        kind = m.get("type")
+        if kind == "reply":
+            if m.get("status") not in ("ok", "warn", "error"):
+                raise RmpError("invalid_message", "a reply without a valid status")
+            content = m.get("content", _MISSING)
+            return "reply", Reply(
+                status=m["status"],
+                topic=m.get("topic"),
+                id=m.get("id"),
+                content_json=None if content is _MISSING else json.dumps(content, ensure_ascii=False),
+                error=[Issue(i["level"], i["code"], i["message"], i.get("detail")) for i in m.get("error", [])],
+            )
+        if kind == "challenge":
+            return "challenge", m.get("nonce", "")
+        if kind == "abort":
+            first = (m.get("abort") or [{}])[0]
+            raise RmpError(first.get("code", CLOSED), first.get("message", "the server aborted the connection"))
+        raise RmpError("invalid_message", f"the server sent a {kind!r} message")
+
+
+class Client:
+    """A blocking connection to an RMP service."""
+
+    def __init__(self, sock: socket.socket, opts: ClientOptions, parser: _Parser):
+        self._sock = sock
+        self._opts = opts
+        self._parser = parser
+        self._waiting: deque[Reply] = deque()
+        self._ids = IdGen(partition=opts.partition)
+        self.challenged = False
+
+    @staticmethod
+    def connect(opts: ClientOptions) -> "Client":
+        """Connect, upgrade, and answer the challenge if there is one."""
+        try:
+            raw = socket.create_connection((opts.host, opts.port), timeout=opts.connect_timeout)
+        except OSError as e:
+            raise RmpError("connect_failed", f"{opts.host}:{opts.port}: {e}") from None
+        if opts.nodelay:
+            raw.setsockopt(socket.IPPROTO_TCP, socket.TCP_NODELAY, 1)
+        ctx = opts.ssl_context()
+        try:
+            sock = ctx.wrap_socket(raw, server_hostname=opts.host) if ctx else raw
+        except ssl.SSLError as e:
+            raw.close()
+            raise _ssl_error(e) from None
+        except OSError as e:
+            raw.close()
+            raise RmpError("tls_mismatch", f"the connection ended during TLS ({e}); the server may not use TLS") from None
+        c = Client(sock, opts, _Parser(opts.max_message))
+        try:
+            c._upgrade()
+        except BaseException:
+            sock.close()
+            raise
+        sock.settimeout(opts.request_timeout)
+        return c
+
+    @staticmethod
+    def connect_service(name: str, rata: str | None = None) -> "Client":
+        """Connect to a service by name, with its settings from $RATA."""
+        return Client.connect(ClientOptions.for_service(name, rata))
+
+    def _fill(self, during: str) -> None:
+        try:
+            data = self._sock.recv(65536)
+        except socket.timeout:
+            raise RmpError("timeout", f"timed out {during}") from None
+        except ssl.SSLError as e:
+            raise _ssl_error(e) from None
+        except OSError as e:
+            raise RmpError("connect_failed" if during != "connecting" else "tls_mismatch", f"{e} {during}") from None
+        if not data:
+            if during == "connecting":
+                hint = "it may require TLS" if self._opts.tls == "plain" else "it may not use TLS"
+                raise RmpError("tls_mismatch", f"the server closed the connection while connecting; {hint}")
+            raise RmpError(CLOSED, "the server closed the connection")
+        self._parser.buf += data
+
+    def _write(self, data: bytes) -> None:
+        try:
+            self._sock.sendall(data)
+        except OSError as e:
+            raise RmpError("connect_failed", f"{e} while sending") from None
+
+    def _upgrade(self) -> None:
+        key = _wire.b64url(__import__("os").urandom(16)) + "=="
+        self._write(_wire.request(f"{self._opts.host}:{self._opts.port}", key))
+        while (end := _wire.head_end(self._parser.buf)) < 0:
+            if len(self._parser.buf) > _wire.MAX_HEAD:
+                raise RmpError("connect_failed", "the server's upgrade response is too long")
+            self._fill("connecting")
+        why = _wire.check_response(bytes(self._parser.buf[:end]), bytes(self._parser.buf[end:]), key)
+        if why:
+            raise RmpError("connect_failed", f"the server refused the upgrade: {why}")
+        del self._parser.buf[:end]
+        if self._opts.secret:
+            self._sock.settimeout(min(1.0, self._opts.connect_timeout))
+            try:
+                kind, value = self._next()
+            except RmpError as e:
+                if e.code != "timeout":
+                    raise
+                return  # No challenge: none needed.
+            if kind == "challenge":
+                self._answer(value)
+            else:
+                self._waiting.append(value)
+
+    def _answer(self, nonce: str) -> None:
+        self.challenged = True
+        if self._opts.secret:
+            self._write(_wire.encode(_wire.OP_TEXT, _wire.response(_wire.proof(self._opts.secret, nonce)).encode(), True))
+
+    def _next(self) -> tuple[str, Any]:
+        try:
+            while True:
+                item = self._parser.next()
+                for p in self._parser.pongs:
+                    self._write(_wire.encode(_wire.OP_PONG, p, True))
+                self._parser.pongs.clear()
+                if item is not None:
+                    return item
+                self._fill("waiting for a reply")
+        except RmpError as e:
+            if e.code != "timeout":
+                self._sock.close()  # The connection is over (an abort, a close).
+            raise
+
+    def send(self, topic: str, id: str | None = None, content: Any = _MISSING, ignore: tuple[str, ...] | list[str] = ()) -> None:
+        """Send a request without waiting for its reply (see `recv`)."""
+        msg = _wire.request_message(topic, id, list(ignore), _content_json(content))
+        self._write(_wire.encode(_wire.OP_TEXT, msg.encode(), True))
+
+    def recv(self) -> Reply:
+        """The next reply, in the order replies arrive."""
+        if self._waiting:
+            return self._waiting.popleft()
+        while True:
+            kind, value = self._next()
+            if kind == "reply":
+                return value
+            self._answer(value)
+
+    def request(self, topic: str, content: Any = _MISSING, ignore: tuple[str, ...] | list[str] = ()) -> Reply:
+        """Send a request with a generated id and wait for its reply."""
+        id = self._ids.next(topic)
+        self.send(topic, id, content, ignore)
+        for i, r in enumerate(self._waiting):
+            if r.id == id:
+                del self._waiting[i]
+                return r
+        while True:
+            kind, value = self._next()
+            if kind == "challenge":
+                self._answer(value)
+            elif value.id == id:
+                return value
+            else:
+                self._waiting.append(value)
+
+    def close(self) -> None:
+        try:
+            self._sock.sendall(_wire.encode(_wire.OP_CLOSE, _wire.close_payload(_wire.CLOSE_NORMAL), True))
+        except OSError:
+            pass
+        self._sock.close()
+
+    def __enter__(self) -> "Client":
+        return self
+
+    def __exit__(self, *exc: object) -> None:
+        self.close()
+
+
+class AsyncClient:
+    """An asyncio connection to an RMP service; the same calls as `Client`,
+    awaited."""
+
+    def __init__(self, reader: asyncio.StreamReader, writer: asyncio.StreamWriter, opts: ClientOptions):
+        self._r, self._w, self._opts = reader, writer, opts
+        self._parser = _Parser(opts.max_message)
+        self._waiting: deque[Reply] = deque()
+        self._ids = IdGen(partition=opts.partition)
+        self.challenged = False
+
+    @staticmethod
+    async def connect(opts: ClientOptions) -> "AsyncClient":
+        ctx = opts.ssl_context()
+        try:
+            r, w = await asyncio.wait_for(
+                asyncio.open_connection(opts.host, opts.port, ssl=ctx, server_hostname=opts.host if ctx else None),
+                opts.connect_timeout,
+            )
+        except asyncio.TimeoutError:
+            raise RmpError("timeout", "timed out connecting") from None
+        except ssl.SSLError as e:
+            raise _ssl_error(e) from None
+        except OSError as e:
+            raise RmpError("connect_failed", f"{opts.host}:{opts.port}: {e}") from None
+        c = AsyncClient(r, w, opts)
+        try:
+            await c._upgrade()
+        except BaseException:
+            w.close()
+            raise
+        return c
+
+    @staticmethod
+    async def connect_service(name: str, rata: str | None = None) -> "AsyncClient":
+        return await AsyncClient.connect(ClientOptions.for_service(name, rata))
+
+    async def _fill(self, timeout: float, during: str) -> None:
+        try:
+            data = await asyncio.wait_for(self._r.read(65536), timeout)
+        except asyncio.TimeoutError:
+            raise RmpError("timeout", f"timed out {during}") from None
+        except ssl.SSLError as e:
+            raise _ssl_error(e) from None
+        except OSError as e:
+            raise RmpError("connect_failed", f"{e} {during}") from None
+        if not data:
+            if during == "connecting":
+                raise RmpError("tls_mismatch", "the server closed the connection while connecting")
+            raise RmpError(CLOSED, "the server closed the connection")
+        self._parser.buf += data
+
+    async def _write(self, data: bytes) -> None:
+        self._w.write(data)
+        await self._w.drain()
+
+    async def _upgrade(self) -> None:
+        key = _wire.b64url(__import__("os").urandom(16)) + "=="
+        await self._write(_wire.request(f"{self._opts.host}:{self._opts.port}", key))
+        while (end := _wire.head_end(self._parser.buf)) < 0:
+            await self._fill(self._opts.connect_timeout, "connecting")
+        why = _wire.check_response(bytes(self._parser.buf[:end]), bytes(self._parser.buf[end:]), key)
+        if why:
+            raise RmpError("connect_failed", f"the server refused the upgrade: {why}")
+        del self._parser.buf[:end]
+        if self._opts.secret:
+            try:
+                kind, value = await self._next(min(1.0, self._opts.connect_timeout))
+            except RmpError as e:
+                if e.code != "timeout":
+                    raise
+                return
+            if kind == "challenge":
+                await self._answer(value)
+            else:
+                self._waiting.append(value)
+
+    async def _answer(self, nonce: str) -> None:
+        self.challenged = True
+        if self._opts.secret:
+            await self._write(_wire.encode(_wire.OP_TEXT, _wire.response(_wire.proof(self._opts.secret, nonce)).encode(), True))
+
+    async def _next(self, timeout: float | None = None) -> tuple[str, Any]:
+        try:
+            while True:
+                item = self._parser.next()
+                for p in self._parser.pongs:
+                    await self._write(_wire.encode(_wire.OP_PONG, p, True))
+                self._parser.pongs.clear()
+                if item is not None:
+                    return item
+                await self._fill(timeout or self._opts.request_timeout, "waiting for a reply")
+        except RmpError as e:
+            if e.code != "timeout":
+                self._w.close()
+            raise
+
+    async def send(self, topic: str, id: str | None = None, content: Any = _MISSING, ignore: tuple[str, ...] | list[str] = ()) -> None:
+        msg = _wire.request_message(topic, id, list(ignore), _content_json(content))
+        await self._write(_wire.encode(_wire.OP_TEXT, msg.encode(), True))
+
+    async def recv(self) -> Reply:
+        if self._waiting:
+            return self._waiting.popleft()
+        while True:
+            kind, value = await self._next()
+            if kind == "reply":
+                return value
+            await self._answer(value)
+
+    async def request(self, topic: str, content: Any = _MISSING, ignore: tuple[str, ...] | list[str] = ()) -> Reply:
+        id = self._ids.next(topic)
+        await self.send(topic, id, content, ignore)
+        for i, r in enumerate(self._waiting):
+            if r.id == id:
+                del self._waiting[i]
+                return r
+        while True:
+            kind, value = await self._next()
+            if kind == "challenge":
+                await self._answer(value)
+            elif value.id == id:
+                return value
+            else:
+                self._waiting.append(value)
+
+    async def close(self) -> None:
+        try:
+            await self._write(_wire.encode(_wire.OP_CLOSE, _wire.close_payload(_wire.CLOSE_NORMAL), True))
+        except OSError:
+            pass
+        self._w.close()

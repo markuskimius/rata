@@ -34,6 +34,8 @@ pub struct Staged {
     pub warnings: Vec<String>,
     /// Problems; if any, nothing changes.
     pub errors: Vec<String>,
+    /// The secret files `work/private` will hold, sorted.
+    pub secrets: Vec<String>,
     written: bool,
 }
 
@@ -217,6 +219,11 @@ pub fn stage(rata: &Rata, cfg: &Config, check: bool) -> Staged {
     let private = collect(rata, "private", &mut st.errors);
     let public = collect(rata, "public", &mut st.errors);
     let priv_names: Vec<String> = private.keys().cloned().collect();
+    st.secrets = priv_names
+        .iter()
+        .filter(|n| n.ends_with(".secret"))
+        .cloned()
+        .collect();
     let mut pub_names: Vec<String> = public.keys().cloned().collect();
     pub_names.push(pki::CA_CRT.to_string());
     check_references(cfg, &priv_names, &pub_names, &mut st.errors);
