@@ -91,7 +91,12 @@ sync with any behavior change.
   `format.rs` (sizes and durations), `signal.rs` (graceful stop), `jobs.rs`
   (job state files `work/cron/state/<JOB>.json` and the job levels; here,
   not in `cron`, so the monitor never needs the cron code or `cron.toml`),
-  `mod.rs` (the run loop). Design notes: `docs/design/alerts.md`.
+  `mod.rs` (the run loop), `view.rs` (what `rata mon` shows and its JSON,
+  shared by `cli/mon.rs` and the monitor; built only with `cli` or `rmp`),
+  `serve.rs` (feature `rmp`: the `status` topic, rebuilt after each sample
+  and re-serialized once a second; the monitor marks itself running, since a
+  process scan doesn't list its own process; a taken port stops the monitor).
+  Design notes: `docs/design/alerts.md`.
 - `src/bin/rata-monitor.rs`: the `RATA_MONITOR` service's binary.
 - `src/cron/` (feature `cron`): `schedule.rs` (five-field cron, `@` names,
   `next_after`, and `due_minutes`: no catch-up, DST rules), `config.rs`

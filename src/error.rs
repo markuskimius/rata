@@ -129,6 +129,10 @@ pub enum Error {
     )]
     RemoteService(String),
 
+    /// An RMP server couldn't start (for example, its port is in use).
+    #[error("cannot serve RMP: {0}")]
+    Rmp(String),
+
     /// A job named on the command line is not in `cron.toml`.
     #[error("unknown job \"{name}\" (configured: {})", if configured.is_empty() { "none".to_string() } else { configured.join(", ") })]
     UnknownJob {

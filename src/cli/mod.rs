@@ -71,7 +71,8 @@ Monitoring:
   host and per-service stats every 30 seconds as CSV files in
   $RATA/work/monitor, checks them against the thresholds in monitor.toml,
   and can run a command when a check changes level. 'rata mon' shows the
-  system status and the latest sample.
+  system status and the latest sample. With a port (rata init sets 7767), the
+  monitor also serves that status over RMP: rmp test RATA_MONITOR status.
 
 Jobs:
   The RATA_CRON service (rata-cron, set up by 'rata init') runs the jobs in

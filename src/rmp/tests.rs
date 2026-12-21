@@ -615,3 +615,46 @@ fn certificates_from_pki_work_with_tls() {
         assert_eq!(mode & 0o777, 0o600);
     }
 }
+
+#[test]
+fn new_secrets_apply_from_the_next_connection() {
+    use super::server::Reloader;
+    use std::sync::atomic::{AtomicBool, Ordering};
+    let secret = auth::new_secret();
+    let changed = Arc::new(AtomicBool::new(false));
+    let flag = changed.clone();
+    let text = secret.clone();
+    let s = start(move |o| {
+        o.reload = Some(Reloader(Arc::new(move || {
+            flag.swap(false, Ordering::SeqCst)
+                .then(|| (None, vec![with_secret(&text)]))
+        })))
+    });
+    // No secrets yet: anyone may ask.
+    let mut before = connect(&s);
+    assert_eq!(
+        before.request("ping", None::<&()>).unwrap().status,
+        Status::Ok
+    );
+    // After a change, new connections need the secret; the open one keeps
+    // working.
+    changed.store(true, Ordering::SeqCst);
+    assert_eq!(
+        connect(&s).request("ping", None::<&()>).unwrap_err().code,
+        code::AUTH_REQUIRED
+    );
+    let mut o = opts(&s);
+    o.secret = Some(secret);
+    assert_eq!(
+        Client::connect(o)
+            .unwrap()
+            .request("ping", None::<&()>)
+            .unwrap()
+            .status,
+        Status::Ok
+    );
+    assert_eq!(
+        before.request("ping", None::<&()>).unwrap().status,
+        Status::Ok
+    );
+}

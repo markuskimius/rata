@@ -3,7 +3,7 @@
 
 use super::auth::{self, Secret};
 use super::client::ClientOptions;
-use super::server::ServerOptions;
+use super::server::{Reloader, ServerOptions};
 use super::sock::Tuning;
 use super::{keys, pki};
 use crate::config::{CertSetting, Config, RmpSettings, SecretSetting, Service};
@@ -13,7 +13,7 @@ use rustls::pki_types::{CertificateDer, PrivateKeyDer};
 use std::fs;
 use std::net::{IpAddr, Ipv4Addr, Ipv6Addr, SocketAddr, ToSocketAddrs};
 use std::path::Path;
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
 
 fn provider() -> Arc<rustls::crypto::CryptoProvider> {
     Arc::new(rustls::crypto::aws_lc_rs::default_provider())
@@ -249,7 +249,43 @@ pub fn server_options(
         busy_poll: eff.busy_poll.unwrap_or(d.busy_poll),
         workers: eff.workers.map_or(d.workers, |n| n as usize),
         tuning: tuning(&eff),
+        reload: Some(reloader(
+            private,
+            public_of(rata),
+            eff.cert.clone(),
+            eff.secret.clone(),
+        )),
     })
+}
+
+fn public_of(rata: &Rata) -> std::path::PathBuf {
+    keys::paths(rata).1
+}
+
+/// A [`Reloader`] that rereads TLS and secrets when `work/private` or
+/// `work/public` changed (by modification time) since it last looked.
+fn reloader(
+    private: std::path::PathBuf,
+    public: std::path::PathBuf,
+    cert: Option<CertSetting>,
+    secret: Option<SecretSetting>,
+) -> Reloader {
+    let stamp = move |p: &Path| fs::metadata(p).and_then(|m| m.modified()).ok();
+    let seen = Mutex::new((stamp(&private), stamp(&public)));
+    Reloader(Arc::new(move || {
+        let now = (stamp(&private), stamp(&public));
+        let mut last = seen.lock().ok()?;
+        if *last == now {
+            return None;
+        }
+        let tls = match cert {
+            Some(CertSetting::Off) => None,
+            _ => Some(server_tls(&private).ok()?),
+        };
+        let secrets = server_secrets(secret.as_ref(), &private).ok()?;
+        *last = now;
+        Some((tls, secrets))
+    }))
 }
 
 /// Options for connecting to a service by name: a remote service, or a

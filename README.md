@@ -934,7 +934,13 @@ RMP, the rata messaging protocol, carries JSON requests and replies over
 WebSocket, with TLS by default. A service that sets a `port` serves RMP; a
 `[[service]]` without `start` is a remote service, reached over RMP and never
 started by rata. The protocol is in [docs/rmp.md](docs/rmp.md); it is a draft
-and may change. (The monitor doesn't serve RMP yet.)
+and may change.
+
+The monitor serves its status this way: `rmp test RATA_MONITOR status`
+returns the same document as `rata mon --json`. `rata init` gives
+RATA_MONITOR `port = 7767`; for an existing install, add that line to
+RATA_MONITOR in `core/cfg/service.toml`, run `rata install`, and restart it.
+Two installs on one machine need different ports.
 
 ```toml
 # core/cfg/service.toml

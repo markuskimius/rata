@@ -2008,3 +2008,88 @@ fn rmp_certs_secrets_and_requests() {
             .stderr(predicate::str::contains("chmod 600 ops/private/mon.secret"));
     }
 }
+
+#[test]
+fn monitor_serves_status_over_rmp() {
+    let env = Env::new("monrmp");
+    env.monitored(false);
+    let port = free_port();
+    let cfg_path = env.root().join("work/cfg/service.toml");
+    let cfg = std::fs::read_to_string(&cfg_path).unwrap();
+    env.write_config(&cfg.replacen(
+        "explicit_stop = true\n",
+        &format!("explicit_stop = true\nport = {port}\n"),
+        1,
+    ));
+    env.rata(&["cert", "new"]).assert().code(0);
+    env.rata(&["start"]).assert().code(0);
+    wait_for_rows(&env, 1);
+    let rmp = |args: &[&str]| {
+        let mut c = Command::cargo_bin("rmp").unwrap();
+        c.env("RATA", env.root())
+            .timeout(Duration::from_secs(60))
+            .args(args);
+        c
+    };
+
+    let out = rmp(&["test", "RATA_MONITOR", "status", "--json"])
+        .output()
+        .unwrap();
+    assert_eq!(
+        out.status.code(),
+        Some(0),
+        "{}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+    let served: Value = serde_json::from_slice(&out.stdout).unwrap();
+    let mon = env.rata(&["mon", "--json"]).output().unwrap();
+    let local: Value = serde_json::from_slice(&mon.stdout).unwrap();
+    // The same document as rata mon --json (times aside).
+    let keys = |v: &Value| v.as_object().unwrap().keys().cloned().collect::<Vec<_>>();
+    assert_eq!(keys(&served), keys(&local));
+    assert_eq!(served["version"], 1);
+    assert_eq!(served["monitor"], "running");
+    assert_eq!(served["fresh"], true);
+    let names = |v: &Value| {
+        v["services"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|s| s["name"].clone())
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(names(&served), names(&local));
+    assert_eq!(served["time"], local["time"]);
+
+    let out = rmp(&["test", "RATA_MONITOR", "info", "--json"])
+        .output()
+        .unwrap();
+    let info: Value = serde_json::from_slice(&out.stdout).unwrap();
+    assert_eq!(
+        info["topics"],
+        serde_json::json!(["info", "ping", "status"])
+    );
+    assert!(
+        info["server"]
+            .as_str()
+            .unwrap()
+            .starts_with("rata-monitor ")
+    );
+    env.rata(&["stop", "RATA_MONITOR"]).assert().code(0);
+
+    // A port that is already taken stops the monitor, so the start fails.
+    let held = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let taken = held.local_addr().unwrap().port();
+    let cfg = std::fs::read_to_string(&cfg_path).unwrap();
+    env.write_config(&cfg.replace(&format!("port = {port}\n"), &format!("port = {taken}\n")));
+    env.rata(&["start", "RATA_MONITOR"]).assert().code(3);
+    let log = std::fs::read_dir(env.root().join("work/log"))
+        .unwrap()
+        .map(|e| e.unwrap().path())
+        .filter(|p| p.to_string_lossy().contains("RATA_MONITOR_"))
+        .map(|p| std::fs::read_to_string(p).unwrap())
+        .collect::<String>();
+    assert!(log.contains("cannot serve RMP"), "{log}");
+    drop(held);
+    env.rata(&["stop"]).assert().code(0);
+}

@@ -33,8 +33,12 @@ pub mod jobs;
 pub mod netdrops;
 pub mod notify;
 pub mod sample;
+#[cfg(feature = "rmp")]
+mod serve;
 pub mod signal;
 pub mod store;
+#[cfg(any(feature = "cli", feature = "rmp"))]
+pub(crate) mod view;
 
 use std::io::Write;
 use std::thread;
@@ -136,6 +140,8 @@ pub fn run(rata: &Rata) -> Result<()> {
 
     let mut services = Services::new();
     services.reload(rata);
+    #[cfg(feature = "rmp")]
+    let rmp = std::cell::RefCell::new(serve::Status::start(rata, &cfg, services.config.as_ref())?);
     let mut collector = collect::Collector::new();
     // The first sample comes at the first boundary at least FIRST_SAMPLE_DELAY
     // after startup, so its CPU figures are measured over a few seconds.
@@ -146,7 +152,15 @@ pub fn run(rata: &Rata) -> Result<()> {
     );
     let mut last_error: Option<String> = None;
 
-    while wait_until(next) {
+    #[cfg(feature = "rmp")]
+    let mut tick = || {
+        if let Some(r) = rmp.borrow_mut().as_mut() {
+            r.tick();
+        }
+    };
+    #[cfg(not(feature = "rmp"))]
+    let mut tick = || {};
+    while wait_until(next, &mut tick) {
         services.reload(rata);
         let sample = collector.sample(rata, &cfg, &services.list);
         let monitor = services
@@ -194,6 +208,10 @@ pub fn run(rata: &Rata) -> Result<()> {
                 }
             }
         }
+        #[cfg(feature = "rmp")]
+        if let (Some(r), Some(c)) = (rmp.borrow_mut().as_mut(), services.config.as_ref()) {
+            r.update(rata, c, &cfg);
+        }
         next += cfg.interval;
         let now = SystemTime::now();
         if next <= now {
@@ -206,12 +224,14 @@ pub fn run(rata: &Rata) -> Result<()> {
     Ok(())
 }
 
-/// Sleep until `t`. Returns false if a stop was requested first.
-fn wait_until(t: SystemTime) -> bool {
+/// Sleep until `t`, calling `tick` every 200 ms or so. Returns false if a
+/// stop was requested first.
+fn wait_until(t: SystemTime, tick: &mut dyn FnMut()) -> bool {
     loop {
         if signal::stop_requested() {
             return false;
         }
+        tick();
         match t.duration_since(SystemTime::now()) {
             Ok(left) if !left.is_zero() => thread::sleep(left.min(Duration::from_millis(200))),
             _ => return !signal::stop_requested(),
@@ -228,6 +248,7 @@ fn log(msg: &str) {
 /// If the file becomes invalid, the last valid list is kept.
 struct Services {
     list: Vec<crate::config::Service>,
+    config: Option<Config>,
     error: Option<String>,
 }
 
@@ -235,6 +256,7 @@ impl Services {
     fn new() -> Self {
         Services {
             list: Vec::new(),
+            config: None,
             error: None,
         }
     }
@@ -245,7 +267,8 @@ impl Services {
                 if self.error.take().is_some() {
                     log("service config is valid again");
                 }
-                self.list = c.services;
+                self.list = c.services.clone();
+                self.config = Some(c);
             }
             Err(e) => {
                 let msg = e.to_string();

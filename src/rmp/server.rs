@@ -251,6 +251,21 @@ impl Topics {
 
 // ---------------------------------------------------------------- options
 
+/// New TLS settings and secrets, from a [`Reloader`].
+pub type Reloaded = (Option<Arc<rustls::ServerConfig>>, Vec<Secret>);
+
+/// Called whenever a client connects. Returns new TLS settings and secrets
+/// when they changed (such as after `rata install`), so a running service
+/// uses them from its next connection on without restarting.
+#[derive(Clone)]
+pub struct Reloader(pub Arc<dyn Fn() -> Option<Reloaded> + Send + Sync>);
+
+impl std::fmt::Debug for Reloader {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("Reloader")
+    }
+}
+
 /// How a server runs.
 #[derive(Clone, Debug)]
 pub struct ServerOptions {
@@ -282,6 +297,8 @@ pub struct ServerOptions {
     pub workers: usize,
     /// TCP settings for connections.
     pub tuning: super::sock::Tuning,
+    /// Picks up new TLS settings and secrets as clients connect.
+    pub reload: Option<Reloader>,
 }
 
 impl Default for ServerOptions {
@@ -299,6 +316,7 @@ impl Default for ServerOptions {
             busy_poll: false,
             workers: 2,
             tuning: super::sock::Tuning::default(),
+            reload: None,
         }
     }
 }
@@ -750,6 +768,12 @@ impl Loop {
     }
 
     fn add_conn(&mut self, mut sock: TcpStream, peer: SocketAddr) {
+        if let Some(r) = &self.opts.reload
+            && let Some((tls, secrets)) = (r.0)()
+        {
+            self.opts.tls = tls;
+            self.opts.secrets = secrets;
+        }
         self.opts.tuning.apply(socket2::SockRef::from(&sock));
         let slot = self.free.pop().unwrap_or_else(|| {
             self.conns.push(None);

@@ -23,6 +23,13 @@ follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - `rata cert` shows or replaces the certificates; `rata secret` creates a
   shared secret or shows its fingerprints.
 - The `rmp` command: `rmp test SERVICE TOPIC [CONTENT]` sends a request.
+- The monitor serves its status over RMP, as the topic `status` (the same
+  document as `rata mon --json`), when RATA_MONITOR has a `port`. `rata init`
+  sets `port = 7767`; for an existing install, add it to RATA_MONITOR in
+  `core/cfg/service.toml`, run `rata install`, and restart the monitor. A
+  port already in use stops the monitor, so `rata start` reports it.
+- Running RMP services pick up new secrets and certificates from
+  `rata install` at their next connection, without restarting.
 
 ### Changed
 

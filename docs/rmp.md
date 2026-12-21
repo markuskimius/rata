@@ -317,8 +317,11 @@ version.
      "topics":["info","ping","status"]}}
 ```
 
-The monitor (`RATA_MONITOR`) adds `status`, which returns the same
-document as `rata mon --json`.
+The monitor (`RATA_MONITOR`) adds `status`, which takes no content and
+returns the same document as `rata mon --json`, for all services. The
+monitor builds it after each sample and brings its time-dependent parts
+(`age_secs`, `fresh`, the status line) up to date once a second, so a reply
+costs no more than copying it.
 
 ## Generated ids
 
