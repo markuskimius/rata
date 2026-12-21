@@ -1,0 +1,287 @@
+// Tests for rata-rmp. Some use the rata and rmp binaries: set RATA_BIN and
+// RMP_BIN, or build them (cargo build) so target/debug has them.
+
+import assert from 'node:assert/strict';
+import { execFileSync, spawn, spawnSync } from 'node:child_process';
+import { chmodSync, existsSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import net from 'node:net';
+import { tmpdir } from 'node:os';
+import { dirname, join } from 'node:path';
+import { after, before, describe, test } from 'node:test';
+import { fileURLToPath } from 'node:url';
+import { Client, RmpError, Server, ServerReply, newSecret, proof, splitId } from '../src/index.js';
+import { IdGen, defaultPrefix, parseSecrets, requestMessage, replyOk } from '../src/messages.js';
+import { OP, acceptKey, decode, encode } from '../src/wire.js';
+
+const REPO = join(dirname(fileURLToPath(import.meta.url)), '..', '..', '..');
+const SECRET = 'rmp1_AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8';
+const EXE = process.platform === 'win32' ? '.exe' : '';
+
+function binary(name) {
+  const env = process.env[`${name.toUpperCase()}_BIN`];
+  if (env) return env;
+  const p = join(REPO, 'target', 'debug', name + EXE);
+  return existsSync(p) ? p : null;
+}
+
+/** Remove a scratch directory, including the read-only files rata install writes. */
+function removeTree(path) {
+  const writable = (p) => {
+    const st = statSync(p);
+    chmodSync(p, st.mode | 0o200);
+    if (st.isDirectory()) for (const e of readdirSync(p)) writable(join(p, e));
+  };
+  writable(path);
+  rmSync(path, { recursive: true, force: true });
+}
+
+/** n free ports in a row. */
+async function freePorts(n) {
+  const tryBind = (port) => new Promise((resolve) => {
+    const s = net.createServer();
+    s.once('error', () => resolve(null));
+    s.listen({ host: '127.0.0.1', port, exclusive: true }, () => resolve(s));
+  });
+  for (;;) {
+    const first = await tryBind(0);
+    const base = first.address().port;
+    const held = [first];
+    let ok = base + n <= 65535;
+    for (let p = base + 1; ok && p < base + n; p++) {
+      const s = await tryBind(p);
+      if (s) held.push(s);
+      else ok = false;
+    }
+    await Promise.all(held.map((s) => new Promise((r) => s.close(r))));
+    if (ok) return Array.from({ length: n }, (_, i) => base + i);
+  }
+}
+
+function waitForPort(port, ms = 10000) {
+  const end = Date.now() + ms;
+  return new Promise((resolve, reject) => {
+    const attempt = () => {
+      const s = net.connect({ host: '127.0.0.1', port }, () => {
+        s.destroy();
+        resolve();
+      });
+      s.once('error', () => (Date.now() > end ? reject(new Error(`port ${port} never opened`)) : setTimeout(attempt, 50)));
+    };
+    attempt();
+  });
+}
+
+/** The conformance topics (rmp/conformance/README.md) in JavaScript. */
+function conformanceServer(port, secret) {
+  const s = new Server({
+    service: secret ? 'JS_SECRET' : 'JS',
+    listen: [`127.0.0.1:${port}`],
+    secrets: secret ? [['conformance.secret', SECRET]] : [],
+    maxMessage: 65536,
+    maxInflight: 4,
+    handshakeTimeout: 2000,
+  });
+  s.topic('echo', (req) => (req.contentJson === undefined ? undefined : ServerReply.raw(req.contentJson)));
+  s.topic('warn', (req) => {
+    const checks = req.checks();
+    if (req.content === 'error') checks.error('e1', 'error one');
+    checks.warn('w1', 'warning one');
+    return checks.finish() ?? 'done';
+  });
+  s.topic('slow', (req) => {
+    const ms = req.content ?? 0;
+    return new Promise((r) => setTimeout(() => r(ms), Math.min(ms, 10000)));
+  });
+  s.topic('fail', () => {
+    throw new Error('the fail topic always fails');
+  });
+  return s.start();
+}
+
+describe('wire', () => {
+  test('the spec test vector', () => {
+    assert.equal(proof(SECRET, 'ZGVmZ2hpamtsbW5vcHFycw'), 'yj2odqGAjsdLgKZfZRjqP9Wq8Hi4_op9yt6nxoWmO0Y');
+    assert.match(newSecret(), /^rmp1_[A-Za-z0-9_-]{43}$/);
+    assert.deepEqual(parseSecrets('x', `# c\n${SECRET}\n`), [SECRET]);
+  });
+  test('accept key', () => assert.equal(acceptKey('dGhlIHNhbXBsZSBub25jZQ=='), 's3pPLMBiTxaQ9kYGzzhZRbK+xOo='));
+  test('frames', () => {
+    for (const n of [0, 5, 125, 126, 1000, 65535, 65536, 70000]) {
+      const payload = Buffer.from(Array.from({ length: n }, (_, i) => i % 251));
+      for (const mask of [false, true]) {
+        const buf = Buffer.concat([encode(OP.TEXT, payload, mask), Buffer.from('next')]);
+        const f = decode(buf, mask, 1 << 20);
+        assert.equal(f.op, OP.TEXT);
+        assert.deepEqual(f.payload, payload);
+        assert.equal(buf.subarray(f.length).toString(), 'next');
+      }
+    }
+    assert.throws(() => decode(Buffer.from([0x01, 0x80, 0, 0, 0, 0]), true, 100));
+  });
+  test('ids', () => {
+    const p = defaultPrefix('CORP\\mark');
+    assert.equal(p('status'), 'MAST');
+    assert.equal(defaultPrefix('q')('x'), 'QXXX');
+    const g = new IdGen({ prefix: p, partition: 'B' });
+    const a = g.next('status');
+    assert.notEqual(a, g.next('status'));
+    assert.deepEqual([splitId(a).prefix, splitId(a).partition], ['MAST', 'B']);
+  });
+  test('messages', () => {
+    assert.equal(requestMessage('status', '1', [], '{"host":false}'), '{"type":"request","topic":"status","id":"1","content":{"host":false}}');
+    assert.equal(replyOk('ping', null), '{"type":"reply","topic":"ping","status":"ok"}');
+  });
+});
+
+describe('conformance', { skip: !binary('rmp') && 'needs the rmp binary' }, () => {
+  test('the JavaScript server passes', async () => {
+    const [open, secret] = await freePorts(2);
+    const a = await conformanceServer(open, false);
+    const b = await conformanceServer(secret, true);
+    try {
+      const out = await new Promise((resolve) => {
+        const p = spawn(binary('rmp'), ['conformance', `127.0.0.1:${open}`, '--secret-addr', `127.0.0.1:${secret}`]);
+        let text = '';
+        p.stdout.on('data', (d) => (text += d));
+        p.stderr.on('data', (d) => (text += d));
+        p.on('close', (code) => resolve({ code, text }));
+      });
+      assert.equal(out.code, 0, out.text);
+      assert.match(out.text, / passed, 0 failed, 0 skipped/);
+    } finally {
+      await a.stop();
+      await b.stop();
+    }
+  });
+});
+
+describe('client', { skip: !binary('rmp') && 'needs the rmp binary' }, () => {
+  let proc;
+  let port;
+  let secretPort;
+  before(async () => {
+    [port, secretPort] = await freePorts(2);
+    proc = spawn(binary('rmp'), ['conformance-server', '--port', String(port)], { stdio: 'ignore' });
+    await waitForPort(secretPort);
+  });
+  after(() => proc.kill());
+
+  test('requests', async () => {
+    const c = await Client.connect({ host: '127.0.0.1', port, partition: 'P' });
+    try {
+      let r = await c.request('echo', { a: [1, 'two'] });
+      assert.deepEqual([r.status, r.topic, r.content], ['ok', 'echo', { a: [1, 'two'] }]);
+      assert.ok(r.id.endsWith('P'));
+      r = await c.request('warn');
+      assert.deepEqual([r.status, r.contentJson, r.error[0].code], ['warn', undefined, 'w1']);
+      assert.equal((await c.request('warn', undefined, { ignore: ['w1'] })).content, 'done');
+      r = await c.request('warn', 'error', { ignore: ['w1', 'e1'] });
+      assert.deepEqual(r.error.map((i) => i.level), ['error']);
+      assert.equal((await c.request('nope')).error[0].code, 'unknown_topic');
+      assert.equal((await c.request('fail')).error[0].code, 'handler_failed');
+      assert.equal((await c.request('info')).content.max_inflight, 4);
+      // Concurrent requests resolve as their replies arrive.
+      const order = [];
+      await Promise.all([
+        c.request('slow', 300).then(() => order.push('slow')),
+        c.request('echo', 1).then(() => order.push('echo')),
+      ]);
+      assert.deepEqual(order, ['echo', 'slow']);
+      c.send('slow', { id: 'a', content: 200 });
+      c.send('echo', { id: 'b', content: 1 });
+      assert.deepEqual([(await c.recv()).id, (await c.recv()).id], ['b', 'a']);
+      await assert.rejects(c.request('echo', 1n), { code: 'invalid_content' });
+    } finally {
+      c.close();
+    }
+  });
+
+  test('secrets', async () => {
+    const c = await Client.connect({ host: '127.0.0.1', port: secretPort, secret: SECRET });
+    assert.ok(c.challenged);
+    assert.equal((await c.request('ping')).status, 'ok');
+    c.close();
+    const wrong = await Client.connect({ host: '127.0.0.1', port: secretPort, secret: newSecret() });
+    await assert.rejects(wrong.request('ping'), { code: 'auth_invalid' });
+    const none = await Client.connect({ host: '127.0.0.1', port: secretPort });
+    await assert.rejects(none.request('ping'), { code: 'auth_required' });
+  });
+
+  test('errors', async () => {
+    await assert.rejects(Client.connect({ host: '127.0.0.1', port: 1 }), { code: 'connect_failed' });
+    await assert.rejects(Client.connect({ host: '127.0.0.1', port, tls: 'default' }), (e) => e instanceof RmpError && e.code === 'tls_mismatch');
+  });
+});
+
+describe('install', { skip: !binary('rata') && 'needs the rata binary' }, () => {
+  test('TLS and connectService', async () => {
+    const [port] = await freePorts(1);
+    const tmp = mkdtempSync(join(tmpdir(), 'rmp-js-'));
+    const init = (name) => {
+      const root = join(tmp, name);
+      execFileSync(binary('rata'), ['init', root], { stdio: 'ignore' });
+      const cfg = join(root, 'core', 'cfg', 'service.toml');
+      writeFileSync(cfg, readFileSync(cfg, 'utf8').replace('port          = 7767', `port          = ${port}`));
+      const r = spawnSync(binary('rata'), ['install'], { env: { ...process.env, RATA: root }, encoding: 'utf8' });
+      assert.equal(r.status, 0, r.stdout + r.stderr);
+      return root;
+    };
+    const root = init('a');
+    const other = init('b');
+    const server = new Server(Server.optionsForService('rata_monitor', { rata: root }));
+    server.topic('echo', (req) => req.content);
+    await server.start();
+    try {
+      const c = await Client.connectService('RATA_MONITOR', { rata: root });
+      assert.equal((await c.request('echo', 'hi')).content, 'hi');
+      c.close();
+      const ca = join(root, 'work', 'public', 'ca.crt');
+      const d = await Client.connect({ host: 'localhost', port, tls: ca });
+      assert.equal((await d.request('ping')).status, 'ok');
+      d.close();
+      const plain = await Client.connect({ host: '127.0.0.1', port });
+      assert.equal((await plain.request('ping')).status, 'ok');
+      plain.close();
+      await assert.rejects(
+        Client.connect({ host: 'localhost', port, tls: join(other, 'work', 'public', 'ca.crt') }),
+        { code: 'untrusted_cert' },
+      );
+    } finally {
+      await server.stop();
+      removeTree(tmp);
+    }
+  });
+});
+
+describe('browser client', { skip: (!binary('rmp') || typeof WebSocket === 'undefined') && 'needs the rmp binary and WebSocket' }, () => {
+  test('requests, secrets, and errors', async () => {
+    const browser = await import('../src/browser.js');
+    const [port, secretPort] = await freePorts(2);
+    const proc = spawn(binary('rmp'), ['conformance-server', '--port', String(port)], { stdio: 'ignore' });
+    try {
+      await waitForPort(secretPort);
+      assert.equal(await browser.proof(SECRET, 'ZGVmZ2hpamtsbW5vcHFycw'), 'yj2odqGAjsdLgKZfZRjqP9Wq8Hi4_op9yt6nxoWmO0Y');
+      const c = await browser.Client.connect({ host: '127.0.0.1', port, tls: false, user: 'mark' });
+      const r = await c.request('echo', { a: 1 });
+      assert.deepEqual([r.status, r.content], ['ok', { a: 1 }]);
+      assert.ok(r.id.startsWith('MAEC'));
+      const order = [];
+      await Promise.all([
+        c.request('slow', 200).then(() => order.push('slow')),
+        c.request('echo', 1).then(() => order.push('echo')),
+      ]);
+      assert.deepEqual(order, ['echo', 'slow']);
+      assert.equal((await c.request('warn', undefined, { ignore: ['w1'] })).content, 'done');
+      c.close();
+      const s = await browser.Client.connect({ url: `ws://127.0.0.1:${secretPort}/`, secret: SECRET });
+      assert.ok(s.challenged);
+      assert.equal((await s.request('ping')).status, 'ok');
+      s.close();
+      const wrong = await browser.Client.connect({ url: `ws://127.0.0.1:${secretPort}/`, secret: newSecret() });
+      await assert.rejects(wrong.request('ping'), { code: 'auth_invalid' });
+      await assert.rejects(browser.Client.connect({ host: '127.0.0.1', port: 1, tls: false }), { code: 'connect_failed' });
+    } finally {
+      proc.kill();
+    }
+  });
+});

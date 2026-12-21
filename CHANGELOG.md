@@ -42,6 +42,10 @@ follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - RMP for Python (`rmp/python/`, package `rata-rmp`): a client (blocking
   and asyncio) and a server, standard library only. The Python server passes
   the conformance suite.
+- RMP for JavaScript (`rmp/js/`, package `rata-rmp`): a client and a server
+  for Node 22 and later, and a client for browsers, with TypeScript
+  declarations and no dependencies. The Node server passes the conformance
+  suite.
 - Running RMP services pick up new secrets and certificates from
   `rata install` at their next connection, without restarting.
 

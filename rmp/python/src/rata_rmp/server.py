@@ -91,6 +91,20 @@ def _loopback(peer: Any) -> bool:
         return False
 
 
+def _drain(sock: socket.socket, limit: float = 2.0) -> None:
+    """After a close frame, read until the client closes (or `limit`
+    seconds), so input it was still sending doesn't make the system reset
+    the connection before the client reads the close."""
+    end = time.monotonic() + limit
+    try:
+        while (left := end - time.monotonic()) > 0:
+            sock.settimeout(left)
+            if not sock.recv(65536):
+                return
+    except (OSError, ssl.SSLError):
+        pass
+
+
 class _Conn:
     def __init__(self, server: "Server", sock: socket.socket, peer: Any):
         self.server, self.sock, self.peer = server, sock, peer
@@ -249,6 +263,8 @@ class Server:
             self._conns.add(c)
         try:
             self._run(c)
+            if c.closing:
+                _drain(sock)
         except (OSError, ssl.SSLError):
             pass
         finally:

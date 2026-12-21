@@ -980,7 +980,7 @@ where it listens (`host`) decides who that is.
 `work/private` and `work/public`, which is all services and clients read.
 It also writes `work/cfg/rmp.json`, each RMP service's settings resolved,
 for the RMP libraries in other languages (C and C++ in `rmp/c`, Python in
-`rmp/python`).
+`rmp/python`, JavaScript in `rmp/js`).
 
 **Settings.** Each can go in a `[[service]]` or, as a default for all, at the
 top of the file:

@@ -88,6 +88,14 @@ sync with any behavior change.
   (`unittest`) need the `rata` and `rmp` binaries (`RATA_BIN`, `RMP_BIN`, or
   `target/debug`). `work/cfg/rmp.json` (`rmp::setup::compile`, written by
   `rata install`) is what the non-Rust libraries read; it holds no secret.
+- `rmp/js/` (`rata-rmp` on npm, Node 22+, ESM, no dependencies):
+  `messages.js` (shared by Node and browsers: messages, ids, secrets),
+  `wire.js` (Node WebSocket and HMAC), `client.js`, `server.js` (TLS sniff
+  on the first byte; TLS reads through a replaying stream, because a
+  `TLSSocket` reads the socket's handle directly), `config.js` (`rmp.json`),
+  `browser.js` (WebSocket and WebCrypto). Hand-written `.d.ts` files,
+  type-checked in CI by `tests/types.ts`. Tests: `npm test` (`node:test`),
+  same binaries as Python.
 - `src/glob.rs` (feature `archive` or `rex`): extended globs (`[a-z]`,
   `{a,b}`, `\` escapes), used by `archive.toml` and rex's `glob()`; the
   monitor keeps its simpler matcher because Windows mount points contain
