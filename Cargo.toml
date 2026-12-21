@@ -28,7 +28,7 @@ monitor = ["service", "sysinfo/disk", "sysinfo/network", "dep:serde_json"]
 archive = ["monitor", "dep:flate2"]
 cron = ["monitor"]
 rex = ["dep:regex", "dep:sysinfo"]
-rmp = ["dep:mio", "dep:rustls", "dep:aws-lc-rs", "dep:rcgen", "dep:rustls-native-certs", "dep:socket2", "dep:sysinfo", "sysinfo/network", "dep:serde_json", "serde_json/raw_value"]
+rmp = ["dep:libc", "dep:windows-sys", "dep:mio", "dep:rustls", "dep:aws-lc-rs", "dep:rcgen", "dep:rustls-native-certs", "dep:socket2", "dep:sysinfo", "sysinfo/network", "dep:serde_json", "serde_json/raw_value"]
 cli = ["service", "monitor", "archive", "cron", "rex", "rmp", "dep:clap", "dep:serde_json"]
 
 [[bin]]
@@ -82,6 +82,8 @@ windows-sys = { version = "0.61", optional = true, features = [
     "Win32_Foundation",
     "Win32_NetworkManagement_IpHelper",
     "Win32_NetworkManagement_Ndis",
+    "Win32_Security",
+    "Win32_Security_Authorization",
     "Win32_System_Console",
     "Win32_System_Threading",
 ] }

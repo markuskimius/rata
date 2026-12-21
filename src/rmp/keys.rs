@@ -7,7 +7,7 @@
 //! [`super::pki`]), and swaps the results in by rename, the way it swaps
 //! `work/cfg`. Nothing reads packages at run time.
 
-use super::{auth, pki};
+use super::{auth, owner, pki};
 use crate::config::{CertSetting, Config, SecretSetting};
 use crate::env::Rata;
 use std::collections::BTreeMap;
@@ -44,17 +44,6 @@ struct Found {
     bytes: Vec<u8>,
 }
 
-#[cfg(unix)]
-fn group_or_other_access(path: &Path) -> bool {
-    use std::os::unix::fs::PermissionsExt;
-    fs::metadata(path).is_ok_and(|m| m.permissions().mode() & 0o077 != 0)
-}
-
-#[cfg(not(unix))]
-fn group_or_other_access(_path: &Path) -> bool {
-    false
-}
-
 /// Every package folder: the top-level folders of `$RATA` except `work`.
 fn packages(rata: &Rata) -> Vec<(String, PathBuf)> {
     let mut v: Vec<(String, PathBuf)> = fs::read_dir(rata.root())
@@ -78,9 +67,10 @@ fn collect(rata: &Rata, kind: &str, errors: &mut Vec<String>) -> BTreeMap<String
             continue;
         }
         let rel_dir = format!("{pkg}/{kind}");
-        if kind == "private" && group_or_other_access(&d) {
+        if kind == "private" && owner::others_can_read(&d) {
             errors.push(format!(
-                "{rel_dir} can be read by others; make it owner-only: chmod 700 {rel_dir}"
+                "{rel_dir} can be read by others; make it owner-only: {}",
+                owner::fix_hint(&rel_dir, true)
             ));
             continue;
         }
@@ -98,9 +88,10 @@ fn collect(rata: &Rata, kind: &str, errors: &mut Vec<String>) -> BTreeMap<String
                 ));
                 continue;
             }
-            if kind == "private" && group_or_other_access(&e.path()) {
+            if kind == "private" && owner::others_can_read(&e.path()) {
                 errors.push(format!(
-                    "{rel} can be read by others; make it owner-only: chmod 600 {rel}"
+                    "{rel} can be read by others; make it owner-only: {}",
+                    owner::fix_hint(&rel, false)
                 ));
                 continue;
             }
@@ -282,12 +273,7 @@ fn write_staging(
         let _ = fs::remove_dir_all(d);
         fs::create_dir_all(d).map_err(io_msg(d))?;
     }
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::PermissionsExt;
-        fs::set_permissions(new_priv, fs::Permissions::from_mode(0o700))
-            .map_err(io_msg(new_priv))?;
-    }
+    owner::restrict_dir(new_priv).map_err(io_msg(new_priv))?;
     // Carry the generated files over; they are created only once.
     let (cur_priv, cur_pub) = (private_dir(rata), public_dir(rata));
     for name in [
@@ -382,12 +368,7 @@ pub fn renew(rata: &Rata, cfg: &Config, force: pki::Force) -> Result<pki::Outcom
     for d in [&private, &public] {
         fs::create_dir_all(d).map_err(io_msg(d))?;
     }
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::PermissionsExt;
-        fs::set_permissions(&private, fs::Permissions::from_mode(0o700))
-            .map_err(io_msg(&private))?;
-    }
+    owner::restrict_dir(&private).map_err(io_msg(&private))?;
     let names = pki::detect_names(&cfg.cert_names, &cfg.cert_exclude);
     pki::ensure(&private, &public, &names, &label(rata), force)
 }

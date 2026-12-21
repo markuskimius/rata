@@ -220,7 +220,12 @@ impl<'a> Printer<'a> {
         }
     }
 
-    pub(super) fn status(&self, reports: &[StatusReport], verbose: bool) {
+    pub(super) fn status(
+        &self,
+        reports: &[StatusReport],
+        verbose: bool,
+        rmp: &std::collections::BTreeMap<String, String>,
+    ) {
         let w = self.name_width;
         let pid_w = reports
             .iter()
@@ -258,8 +263,55 @@ impl<'a> Printer<'a> {
                 if let Some(log) = &r.log {
                     out!(self, "    log        {}", self.path(log));
                 }
+                if let Some(e) = rmp.get(&r.name) {
+                    out!(self, "    rmp        {e}");
+                }
                 self.near_misses("    ", &r.near_misses);
             }
+        }
+    }
+
+    /// Remote services (entries without `start`), for `rata status -v`.
+    pub(super) fn remotes(&self, config: &Config) {
+        if config.remotes.is_empty() {
+            return;
+        }
+        let w = config
+            .remotes
+            .iter()
+            .map(|r| r.name.len())
+            .max()
+            .unwrap_or(0)
+            .max("REMOTE".len());
+        let addrs: Vec<String> = config
+            .remotes
+            .iter()
+            .map(|r| {
+                if r.host.contains(':') {
+                    format!("[{}]:{}", r.host, r.port)
+                } else {
+                    format!("{}:{}", r.host, r.port)
+                }
+            })
+            .collect();
+        let aw = addrs.iter().map(String::len).max().unwrap_or(0).max(7);
+        out!(self, "");
+        out!(self, "{:<w$}  {:<aw$}  DESCRIPTION", "REMOTE", "ADDRESS");
+        for (r, a) in config.remotes.iter().zip(&addrs) {
+            let line = format!(
+                "{:<w$}  {:<aw$}  {}",
+                r.name,
+                a,
+                r.description.as_deref().unwrap_or("")
+            );
+            out!(self, "{}", line.trim_end());
+            let eff = config.rmp_for(&r.rmp);
+            out!(
+                self,
+                "    rmp        {}; {}",
+                super::rmp_tls(&eff.cert),
+                super::rmp_secret(&eff.secret)
+            );
         }
     }
 

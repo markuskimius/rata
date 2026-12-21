@@ -168,6 +168,11 @@ Without names, services that set explicit_start or explicit_stop are
 skipped.";
 
 const STATUS_AFTER_HELP: &str = "\
+With -v, a service that serves RMP also shows where it listens, whether it
+uses TLS, and which secrets it accepts; without NAMEs, remote services
+(entries without start) are listed after the local ones. To check that a
+remote service answers, use rmp test SERVICE ping.
+
 Exit status is 0 if all listed services are running, 2 if any are stopped.";
 
 const MON_AFTER_HELP: &str = "\
@@ -367,7 +372,7 @@ enum Command {
         #[arg(value_name = "NAME")]
         names: Vec<String>,
 
-        /// Show matched PIDs, full command lines, and near misses
+        /// Show matched PIDs, full command lines, near misses, and RMP settings
         #[arg(short, long)]
         verbose: bool,
 
@@ -712,10 +717,25 @@ fn dispatch(cli: Cli) -> Result<u8, Error> {
             let reports = service::status(&rata, &services);
             if json {
                 p.status_json(&reports);
-            } else if services.is_empty() {
+            } else if services.is_empty()
+                && !(verbose && names.is_empty() && !config.remotes.is_empty())
+            {
                 p.note("no services configured");
             } else {
-                p.status(&reports, verbose);
+                let endpoints: std::collections::BTreeMap<String, String> = if verbose {
+                    services
+                        .iter()
+                        .filter_map(|s| Some((s.name.clone(), rmp_endpoint(&config, s)?)))
+                        .collect()
+                } else {
+                    Default::default()
+                };
+                if !services.is_empty() {
+                    p.status(&reports, verbose, &endpoints);
+                }
+                if verbose && names.is_empty() {
+                    p.remotes(&config);
+                }
             }
             Ok(
                 if reports.iter().all(|r| r.state == service::State::Running) {
@@ -876,6 +896,36 @@ fn ctrl_break(pid: u32, allowed: &[u32]) -> u8 {
 fn ctrl_break(_pid: u32, _allowed: &[u32]) -> u8 {
     eprintln!("error: __ctrl-break is only used on Windows");
     EXIT_FAILED
+}
+
+/// Where a local service serves RMP, for `rata status -v`: its listen
+/// addresses, TLS, and the secrets it accepts.
+fn rmp_endpoint(config: &crate::config::Config, svc: &crate::config::Service) -> Option<String> {
+    let port = svc.port?;
+    let eff = config.rmp_for(&svc.rmp);
+    Some(format!(
+        "port {port} on {}; {}; {}",
+        config.listen_hosts(svc).join(", "),
+        rmp_tls(&eff.cert),
+        rmp_secret(&eff.secret)
+    ))
+}
+
+fn rmp_tls(cert: &Option<crate::config::CertSetting>) -> String {
+    use crate::config::CertSetting;
+    match cert {
+        Some(CertSetting::Off) => "no TLS".into(),
+        Some(CertSetting::File(f)) => format!("TLS, trusting {f}"),
+        _ => "TLS".into(),
+    }
+}
+
+fn rmp_secret(secret: &Option<crate::config::SecretSetting>) -> String {
+    use crate::config::SecretSetting;
+    match secret {
+        Some(SecretSetting::Files(f)) if !f.is_empty() => format!("secret {}", f.join(", ")),
+        _ => "no secret".into(),
+    }
 }
 
 #[cfg(test)]

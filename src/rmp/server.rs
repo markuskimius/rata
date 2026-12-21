@@ -305,6 +305,14 @@ pub struct ServerOptions {
     pub busy_poll: bool,
     /// Worker threads for slow handlers (started only if there are any).
     pub workers: usize,
+    /// CPUs for the network threads, in order (there is one network thread
+    /// for now, so only the first is used). Empty: no pinning. Linux only.
+    pub cpu: Vec<usize>,
+    /// `SCHED_FIFO` priority for the network thread, 1 to 99; 0: normal
+    /// scheduling. Linux only.
+    pub realtime: u8,
+    /// Lock the process's memory when the server starts. Linux only.
+    pub lock_memory: bool,
     /// TCP settings for connections.
     pub tuning: super::sock::Tuning,
     /// Picks up new TLS settings and secrets as clients connect.
@@ -325,6 +333,9 @@ impl Default for ServerOptions {
             ping: Duration::from_secs(30),
             busy_poll: false,
             workers: 2,
+            cpu: Vec::new(),
+            realtime: 0,
+            lock_memory: false,
             tuning: super::sock::Tuning::default(),
             reload: None,
         }
@@ -381,7 +392,7 @@ pub fn start(opts: ServerOptions, topics: Topics) -> io::Result<ServerHandle> {
     let mut listeners = Vec::new();
     let mut addrs = Vec::new();
     for (i, a) in opts.listen.iter().enumerate() {
-        let mut l = TcpListener::bind(*a)?;
+        let mut l = crate::rmp::sock::listen(*a)?;
         poll.registry()
             .register(&mut l, Token(i), Interest::READABLE)?;
         addrs.push(l.local_addr()?);
@@ -407,9 +418,32 @@ pub fn start(opts: ServerOptions, topics: Topics) -> io::Result<ServerHandle> {
         results,
         chunk: vec![0u8; READ_CHUNK],
     };
+    if lp.opts.lock_memory {
+        super::sched::lock_memory()?;
+    }
+    // The network thread applies its scheduling options, then says whether
+    // they worked before it starts serving.
+    let (cpu, realtime) = (lp.opts.cpu.first().copied(), lp.opts.realtime);
+    let (ready_tx, ready) = mpsc::sync_channel(1);
     let thread = std::thread::Builder::new()
         .name("rmp-server".into())
-        .spawn(move || lp.run())?;
+        .spawn(move || {
+            let set = cpu
+                .map_or(Ok(()), super::sched::pin_current_thread)
+                .and_then(|()| match realtime {
+                    0 => Ok(()),
+                    p => super::sched::realtime_current_thread(p),
+                });
+            let ok = set.is_ok();
+            let _ = ready_tx.send(set);
+            if ok {
+                lp.run();
+            }
+        })?;
+    if let Ok(Err(e)) = ready.recv() {
+        let _ = thread.join();
+        return Err(e);
+    }
     Ok(ServerHandle {
         addrs,
         stop,

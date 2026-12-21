@@ -101,3 +101,45 @@ impl Tuning {
         let _ = s;
     }
 }
+
+/// A listening socket for `addr`, ready for mio. On Windows it uses
+/// `SO_EXCLUSIVEADDRUSE`, so no other socket can bind the same address and
+/// take over its connections (Windows lets a socket with `SO_REUSEADDR` do
+/// that otherwise); elsewhere `SO_REUSEADDR`, so a restart can bind while
+/// old connections linger in `TIME_WAIT`. IPv6 sockets are IPv6 only, so a
+/// service can listen on `0.0.0.0` and `::` with the same port.
+pub fn listen(addr: std::net::SocketAddr) -> std::io::Result<mio::net::TcpListener> {
+    use socket2::{Domain, Protocol, Socket, Type};
+    let s = Socket::new(Domain::for_address(addr), Type::STREAM, Some(Protocol::TCP))?;
+    #[cfg(windows)]
+    s.set_exclusive_address(true)?;
+    #[cfg(not(windows))]
+    s.set_reuse_address(true)?;
+    if addr.is_ipv6() {
+        s.set_only_v6(true)?;
+    }
+    s.set_nonblocking(true)?;
+    s.bind(&addr.into())?;
+    s.listen(1024)?;
+    Ok(mio::net::TcpListener::from_std(s.into()))
+}
+
+#[cfg(test)]
+mod listen_tests {
+    use super::listen;
+    use std::net::{IpAddr, Ipv4Addr, Ipv6Addr, SocketAddr};
+
+    #[test]
+    fn a_bound_address_cannot_be_taken() {
+        for ip in [
+            IpAddr::V4(Ipv4Addr::LOCALHOST),
+            IpAddr::V6(Ipv6Addr::LOCALHOST),
+        ] {
+            let Ok(a) = listen(SocketAddr::new(ip, 0)) else {
+                continue; // No IPv6 here.
+            };
+            let addr = a.local_addr().unwrap();
+            assert!(listen(addr).is_err(), "{addr} was bound twice");
+        }
+    }
+}

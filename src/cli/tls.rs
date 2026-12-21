@@ -202,11 +202,7 @@ pub(super) fn secret(file: &str, rotate: bool) -> Result<u8, Error> {
                 if let Err(e) = fs::create_dir_all(dir) {
                     return fail(format!("{}: {e}", dir.display()));
                 }
-                #[cfg(unix)]
-                {
-                    use std::os::unix::fs::PermissionsExt;
-                    let _ = fs::set_permissions(dir, fs::Permissions::from_mode(0o700));
-                }
+                let _ = crate::rmp::owner::restrict_dir(dir);
             }
             let s = auth::new_secret();
             if let Err(e) = pki::write_private(path, format!("{created}{s}\n").as_bytes()) {

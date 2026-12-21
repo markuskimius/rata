@@ -543,6 +543,7 @@ version = "0.8.0"
 dependencies = [
  "aws-lc-rs",
  "jiff",
+ "libc",
  "mio",
  "rcgen",
  "rustls",
@@ -554,6 +555,7 @@ dependencies = [
  "sysinfo",
  "thiserror",
  "toml 1.2.3+spec-1.1.0",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]

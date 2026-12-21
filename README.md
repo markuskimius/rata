@@ -978,6 +978,9 @@ where it listens (`host`) decides who that is.
 
 `rata install` merges every package's `private/` and `public/` into
 `work/private` and `work/public`, which is all services and clients read.
+A `private/` folder and its files must be owner-only, or `rata install`
+refuses them and says how to fix it: mode 700 and 600 on Unix; on Windows,
+no access for anyone but the owner, SYSTEM, and Administrators.
 It also writes `work/cfg/rmp.json`, each RMP service's settings resolved,
 for the RMP libraries in other languages (C and C++ in `rmp/c`, Python in
 `rmp/python`, JavaScript in `rmp/js`, Java in `rmp/java`).
@@ -1002,6 +1005,9 @@ top of the file:
 | `dscp` | | Traffic class, 0 to 63 |
 | `busy_poll` | `false` | Spin instead of sleeping (lowest latency; uses a CPU core) |
 | `workers` | `2` | Threads for slow handlers (local) |
+| `cpu` | none | Pin the network thread to this CPU (a list: one per network thread, in order) (local; Linux) |
+| `realtime` | `false` | Run the network thread under `SCHED_FIFO` at this priority, 1 to 99 (local; Linux; needs `CAP_SYS_NICE` or an `rtprio` limit) |
+| `lock_memory` | `false` | Lock the service's memory so it is never paged out (local; Linux; needs `CAP_IPC_LOCK` or a `memlock` limit) |
 
 A setting that doesn't apply to an entry is an error. Extra names for the
 server certificate go in `cert_names`, and interfaces to leave out of it in
@@ -1020,6 +1026,18 @@ reply      ok in 0.21 ms (id MAIN00000001A)
 It exits 0, 1, or 2 for a reply whose status is `ok`, `warn`, or `error`,
 and 3 when the request couldn't be made. `--ignore CODE` resubmits past a
 warning.
+
+`rata status -v` shows where each local service serves RMP, and, without
+names, lists the remote services after the local ones:
+
+```text
+RATA_MONITOR  running  4120  rata Monitor
+    rmp        port 7767 on localhost; TLS; no secret
+
+REMOTE         ADDRESS                 DESCRIPTION
+PROD2_MONITOR  prod2.example.com:7767  The monitor on prod2
+    rmp        TLS, trusting prod2.crt; secret monitoring.secret
+```
 
 ## Directory layout
 

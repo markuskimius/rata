@@ -50,6 +50,15 @@ follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   (shareable between threads, with `CompletableFuture`s) and a server for
   Java 17 and later, with no dependencies. The Java server passes the
   conformance suite.
+- `rata status -v` shows where each service serves RMP (addresses, TLS,
+  secrets) and lists the remote services.
+- RMP settings `cpu`, `realtime`, and `lock_memory` (Linux): pin a
+  server's network thread, give it a real-time priority, and lock the
+  service's memory. A server that can't apply one doesn't start.
+- On Windows, RMP servers bind with `SO_EXCLUSIVEADDRUSE`, so no other
+  program can take over their port, and `rata install` checks that
+  packages' `private` folders and files are owner-only (by their access
+  lists) and makes `work/private` owner-only.
 - Running RMP services pick up new secrets and certificates from
   `rata install` at their next connection, without restarting.
 

@@ -61,7 +61,11 @@ sync with any behavior change.
   reserved names; owner-only checks), `setup.rs` (config to
   `ServerOptions`/`ClientOptions`, trust, secrets, listen addresses:
   `localhost` = both loopbacks, loopback always added), `sock.rs` (socket2
-  TCP settings). `src/cli/tls.rs`: `rata cert` and `rata secret`.
+  TCP settings; `listen` binds with `SO_EXCLUSIVEADDRUSE` on Windows and
+  `SO_REUSEADDR` elsewhere), `owner.rs` (owner-only folders and files: mode
+  bits on Unix, access lists on Windows), `sched.rs` (`cpu`, `realtime`,
+  `lock_memory`; Linux only, an error elsewhere; the network thread applies
+  them before `start` returns). `src/cli/tls.rs`: `rata cert` and `rata secret`.
   `conformance.rs` (plays `rmp/conformance/cases/*.json`, embedded with
   `include_str!`, against any server over TCP; the conformance topics and
   settings; `cargo test` runs every case against the Rust server; the

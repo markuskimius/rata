@@ -191,6 +191,13 @@ pub struct RmpSettings {
     pub busy_poll: Option<bool>,
     /// Worker threads for slow handlers (local only).
     pub workers: Option<u32>,
+    /// CPUs for the network threads, in order (local only; Linux).
+    pub cpu: Option<Vec<u16>>,
+    /// `SCHED_FIFO` priority of the network thread, 1 to 99; 0 for normal
+    /// scheduling (local only; Linux).
+    pub realtime: Option<u8>,
+    /// Lock the service's memory (local only; Linux).
+    pub lock_memory: Option<bool>,
 }
 
 macro_rules! each_setting {
@@ -212,7 +219,10 @@ macro_rules! each_setting {
             recv_buffer,
             dscp,
             busy_poll,
-            workers
+            workers,
+            cpu,
+            realtime,
+            lock_memory
         )
     };
 }
@@ -242,7 +252,14 @@ impl RmpSettings {
 }
 
 /// Settings only a service that rata runs can use.
-const LOCAL_ONLY: [&str; 3] = ["max_inflight", "handshake_timeout", "workers"];
+const LOCAL_ONLY: [&str; 6] = [
+    "max_inflight",
+    "handshake_timeout",
+    "workers",
+    "cpu",
+    "realtime",
+    "lock_memory",
+];
 /// Settings only a remote service can use.
 const REMOTE_ONLY: [&str; 2] = ["connect_timeout", "request_timeout"];
 
@@ -319,6 +336,9 @@ macro_rules! with_settings {
             dscp: Option<Spanned<toml::Value>>,
             busy_poll: Option<Spanned<toml::Value>>,
             workers: Option<Spanned<toml::Value>>,
+            cpu: Option<Spanned<toml::Value>>,
+            realtime: Option<Spanned<toml::Value>>,
+            lock_memory: Option<Spanned<toml::Value>>,
         }
 
         impl $name {
@@ -341,6 +361,9 @@ macro_rules! with_settings {
                     ("dscp", &self.dscp),
                     ("busy_poll", &self.busy_poll),
                     ("workers", &self.workers),
+                    ("cpu", &self.cpu),
+                    ("realtime", &self.realtime),
+                    ("lock_memory", &self.lock_memory),
                 ]
                 .into_iter()
                 .filter_map(|(n, v)| v.as_ref().map(|v| (n, v)))
@@ -517,6 +540,26 @@ fn setting_value(
         "nodelay" => settings.nodelay = Some(flag(v)?),
         "quickack" => settings.quickack = Some(flag(v)?),
         "busy_poll" => settings.busy_poll = Some(flag(v)?),
+        "lock_memory" => settings.lock_memory = Some(flag(v)?),
+        "realtime" => {
+            settings.realtime = Some(match v {
+                V::Boolean(false) => 0,
+                V::Integer(_) => int(v, 1, 99)? as u8,
+                _ => return Err("expected a priority from 1 to 99, or false".into()),
+            })
+        }
+        "cpu" => {
+            let one = |x: &toml::Value| -> std::result::Result<u16, String> {
+                int(x, 0, 4095).map(|n| n as u16)
+            };
+            settings.cpu = Some(match v {
+                V::Integer(_) => vec![one(v)?],
+                V::Array(a) if !a.is_empty() => {
+                    a.iter().map(one).collect::<std::result::Result<_, _>>()?
+                }
+                _ => return Err("expected a CPU number, or a list of them".into()),
+            })
+        }
         _ => unreachable!("unknown setting {name}"),
     }
     for (field, d) in [

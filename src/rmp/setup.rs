@@ -252,6 +252,12 @@ pub fn server_options(
         ping: eff.ping.unwrap_or(d.ping),
         busy_poll: eff.busy_poll.unwrap_or(d.busy_poll),
         workers: eff.workers.map_or(d.workers, |n| n as usize),
+        cpu: eff
+            .cpu
+            .as_ref()
+            .map_or(d.cpu, |c| c.iter().map(|&n| usize::from(n)).collect()),
+        realtime: eff.realtime.unwrap_or(d.realtime),
+        lock_memory: eff.lock_memory.unwrap_or(d.lock_memory),
         tuning: tuning(&eff),
         reload: Some(reloader(
             private,
@@ -413,6 +419,9 @@ pub fn compile(rata: &Rata, cfg: &Config, secrets: &[String]) -> Result<serde_js
                     "ping_ms": ms(eff.ping).unwrap_or(server_d.ping.as_millis() as u64),
                     "busy_poll": eff.busy_poll.unwrap_or(false),
                     "workers": eff.workers.map_or(server_d.workers as u64, u64::from),
+                    "cpu": eff.cpu.clone().unwrap_or_default(),
+                    "realtime": eff.realtime.unwrap_or(0),
+                    "lock_memory": eff.lock_memory.unwrap_or(false),
                 },
                 "tuning": tuning_json(&eff),
             }),

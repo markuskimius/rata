@@ -240,6 +240,9 @@ start = "rata-monitor"
 port = 7767
 busy_poll = true
 workers = 0
+cpu = [2, 3]
+realtime = 50
+lock_memory = true
 
 [[service]]
 name = "QUIET"
@@ -275,6 +278,9 @@ request_timeout = "2s"
     assert_eq!(eff.max_message, Some(2 << 20));
     assert_eq!(eff.busy_poll, Some(true));
     assert_eq!(eff.workers, Some(0));
+    assert_eq!(eff.cpu, Some(vec![2, 3]));
+    assert_eq!(eff.realtime, Some(50));
+    assert_eq!(eff.lock_memory, Some(true));
     assert_eq!(
         eff.secret,
         Some(rata::config::SecretSetting::Files(vec!["*.secret".into()]))
@@ -349,6 +355,15 @@ fn rmp_errors() {
             "more than 0s",
         ),
         (svc("port = 1\nnodelay = 1\n"), "true or false"),
+        (svc("port = 1\ncpu = []\n"), "a CPU number, or a list"),
+        (svc("port = 1\ncpu = -1\n"), "from 0 to 4095"),
+        (svc("port = 1\nrealtime = 100\n"), "from 1 to 99"),
+        (svc("port = 1\nrealtime = true\n"), "1 to 99, or false"),
+        (remote("cpu = 1\n"), "cpu is only for services rata runs"),
+        (
+            remote("lock_memory = true\n"),
+            "lock_memory is only for services rata runs",
+        ),
         (
             remote("workers = 2\n"),
             "workers is only for services rata runs",

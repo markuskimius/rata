@@ -1949,6 +1949,24 @@ fn rmp_certs_secrets_and_requests() {
             .unwrap()
             .contains("rmp1_")
     );
+    // status -v shows where TESTRMP serves RMP, and the remote entry.
+    rata(&["status", "-v"]).assert().code(2).stdout(
+        predicate::str::contains("    rmp        port ")
+            .and(predicate::str::contains(
+                "on localhost; TLS; secret *.secret",
+            ))
+            .and(predicate::str::contains("REMOTE"))
+            .and(predicate::str::contains(format!(
+                "SELF    localhost:{port}"
+            )))
+            .and(predicate::str::contains(
+                "TLS, trusting self.crt; secret mon.secret",
+            )),
+    );
+    rata(&["status"])
+        .assert()
+        .code(2)
+        .stdout(predicate::str::contains("REMOTE").not());
     rata(&["start", "TESTRMP"]).assert().code(0);
     rata(&["start", "SELF"])
         .assert()

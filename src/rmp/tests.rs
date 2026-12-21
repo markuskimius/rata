@@ -658,3 +658,35 @@ fn new_secrets_apply_from_the_next_connection() {
         Status::Ok
     );
 }
+
+#[test]
+fn scheduling_options() {
+    let opts = |cpu: Vec<usize>, realtime: u8| ServerOptions {
+        listen: vec!["127.0.0.1:0".parse().unwrap()],
+        cpu,
+        realtime,
+        ..ServerOptions::default()
+    };
+    let pinned = server::start(opts(vec![0], 0), Topics::new());
+    let rt = server::start(opts(Vec::new(), 10), Topics::new());
+    if cfg!(target_os = "linux") {
+        // Pinning to CPU 0 always works; a real-time priority needs a
+        // privilege CI may not have, and then says so.
+        let h = pinned.unwrap();
+        let mut c = connect(&h);
+        assert_eq!(c.request("ping", None::<&()>).unwrap().status, Status::Ok);
+        if let Err(e) = rt {
+            assert!(e.to_string().contains("real-time priority 10"), "{e}");
+        }
+        let bad = server::start(opts(vec![4095], 0), Topics::new())
+            .err()
+            .unwrap();
+        assert!(bad.to_string().contains("CPU 4095"), "{bad}");
+    } else {
+        for r in [pinned.err(), rt.err()] {
+            let e = r.expect("must fail off Linux");
+            assert_eq!(e.kind(), std::io::ErrorKind::Unsupported);
+            assert!(e.to_string().contains("only on Linux"), "{e}");
+        }
+    }
+}
