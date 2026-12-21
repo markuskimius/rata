@@ -1,3 +1,4 @@
+line_endings = "LF"
 language = "C"
 include_guard = "RATA_RMP_H"
 cpp_compat = true

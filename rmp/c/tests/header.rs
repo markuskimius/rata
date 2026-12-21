@@ -19,10 +19,25 @@ fn header_is_current() {
         std::fs::write(&path, &out).unwrap();
     }
     // Git may check the file out with CRLF line endings (Windows).
-    let current =
-        String::from_utf8_lossy(&std::fs::read(&path).unwrap_or_default()).replace("\r\n", "\n");
-    assert!(
-        current == String::from_utf8_lossy(&out),
-        "include/rata_rmp.h is out of date; update it with: RATA_RMP_WRITE_HEADER=1 cargo test --test header"
-    );
+    let lf = |b: &[u8]| String::from_utf8_lossy(b).replace("\r\n", "\n");
+    let current = lf(&std::fs::read(&path).unwrap_or_default());
+    let generated = lf(&out);
+    if current != generated {
+        let first = current
+            .lines()
+            .zip(generated.lines())
+            .enumerate()
+            .find(|(_, (a, b))| a != b)
+            .map(|(i, (a, b))| format!("line {}:\n  file:      {a}\n  generated: {b}", i + 1))
+            .unwrap_or_else(|| {
+                format!(
+                    "{} lines in the file, {} generated",
+                    current.lines().count(),
+                    generated.lines().count()
+                )
+            });
+        panic!(
+            "include/rata_rmp.h is out of date ({first}); update it with: RATA_RMP_WRITE_HEADER=1 cargo test --test header"
+        );
+    }
 }
