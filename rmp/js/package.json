@@ -17,5 +17,5 @@
     "./browser": { "types": "./src/browser.d.ts", "default": "./src/browser.js" }
   },
   "files": ["src", "README.md"],
-  "scripts": { "test": "node --test tests/" }
+  "scripts": { "test": "node --test tests/rmp.test.js" }
 }
