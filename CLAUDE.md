@@ -96,6 +96,16 @@ sync with any behavior change.
   `browser.js` (WebSocket and WebCrypto). Hand-written `.d.ts` files,
   type-checked in CI by `tests/types.ts`. Tests: `npm test` (`node:test`),
   same binaries as Python.
+- `rmp/java/` (`io.github.markuskimius:rata-rmp`, Java 17+, no
+  dependencies): `Json` (own reader and writer), `Wire` (frames, upgrade,
+  messages, secrets), `Tls` (PEM files to JSSE), `Client` (a reader thread
+  completes each request's future), `Server` (thread per connection; reads
+  the first byte, then `createSocket(raw, consumed, true)` for TLS),
+  `RmpJson`. Tests: `rmp/java/test.sh` (plain javac and java, no JUnit);
+  `pom.xml` is for packaging (`-P release` signs and publishes).
+- Every RMP server, after its close frame, reads and discards input until
+  the client closes (at most 2 s): closing a socket with unread input
+  resets the connection, and on Windows the client then loses the close.
 - `src/glob.rs` (feature `archive` or `rex`): extended globs (`[a-z]`,
   `{a,b}`, `\` escapes), used by `archive.toml` and rex's `glob()`; the
   monitor keeps its simpler matcher because Windows mount points contain

@@ -46,6 +46,10 @@ follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   for Node 22 and later, and a client for browsers, with TypeScript
   declarations and no dependencies. The Node server passes the conformance
   suite.
+- RMP for Java (`rmp/java/`, `io.github.markuskimius:rata-rmp`): a client
+  (shareable between threads, with `CompletableFuture`s) and a server for
+  Java 17 and later, with no dependencies. The Java server passes the
+  conformance suite.
 - Running RMP services pick up new secrets and certificates from
   `rata install` at their next connection, without restarting.
 

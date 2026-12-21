@@ -39,6 +39,11 @@ const OUT_LIMIT: usize = 8 << 20;
 const READ_CHUNK: usize = 64 << 10;
 const WAKER: Token = Token(usize::MAX);
 const TIMER_TICK: Duration = Duration::from_millis(250);
+/// How long a closed connection keeps reading (and discarding) input, so
+/// what the client was still sending doesn't make the system reset the
+/// connection before the client reads the close (Windows discards received
+/// data on a reset).
+const DRAIN_LIMIT: Duration = Duration::from_secs(2);
 
 // ---------------------------------------------------------------- handler API
 
@@ -568,6 +573,9 @@ struct Conn {
     writable_interest: bool,
     read_paused: bool,
     closing: bool,
+    /// Set once everything is written after a close: input is read and
+    /// discarded until the client closes or this time passes.
+    draining: Option<Instant>,
     inflight: usize,
     deadline: Option<Instant>,
     last_rx: Instant,
@@ -814,6 +822,7 @@ impl Loop {
             writable_interest: false,
             read_paused: false,
             closing: false,
+            draining: None,
             inflight: 0,
             deadline: Some(now + self.opts.handshake_timeout),
             last_rx: now,
@@ -836,6 +845,17 @@ impl Loop {
             let Some(c) = self.conns[slot].as_mut() else {
                 return;
             };
+            if c.draining.is_some() {
+                loop {
+                    match c.sock.read(&mut self.chunk) {
+                        Ok(0) => return self.remove(slot),
+                        Ok(_) => {}
+                        Err(e) if e.kind() == io::ErrorKind::WouldBlock => return,
+                        Err(e) if e.kind() == io::ErrorKind::Interrupted => {}
+                        Err(_) => return self.remove(slot),
+                    }
+                }
+            }
             if c.pending_out() > OUT_LIMIT {
                 c.read_paused = true;
                 break;
@@ -902,11 +922,32 @@ impl Loop {
             Err(_) => return self.remove(slot),
         };
         if done && c.closing {
+            if c.draining.is_some() {
+                return;
+            }
             if let Some(t) = c.tls.as_mut() {
                 t.send_close_notify();
                 let _ = t.write_tls(&mut c.sock);
             }
-            return self.remove(slot);
+            if c.sock.shutdown(Shutdown::Write).is_err() {
+                return self.remove(slot);
+            }
+            c.draining = Some(Instant::now() + DRAIN_LIMIT);
+            c.read_paused = false;
+            if c.writable_interest {
+                let token = Token(slot + self.listeners.len());
+                if self
+                    .poll
+                    .registry()
+                    .reregister(&mut c.sock, token, Interest::READABLE)
+                    .is_err()
+                {
+                    return self.remove(slot);
+                }
+                c.writable_interest = false;
+            }
+            // Input may already be waiting.
+            return self.on_readable(slot);
         }
         let want = !done;
         if want != c.writable_interest {
@@ -1174,6 +1215,12 @@ impl Loop {
             let Some(c) = self.conns[slot].as_mut() else {
                 continue;
             };
+            if let Some(d) = c.draining {
+                if now >= d {
+                    self.remove(slot);
+                }
+                continue;
+            }
             if c.closing {
                 continue;
             }

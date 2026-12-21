@@ -57,17 +57,30 @@ async function freePorts(n) {
   }
 }
 
-function waitForPort(port, ms = 10000) {
-  const end = Date.now() + ms;
+/** Start rmp conformance-server on port and port+1; resolves with the
+ * process once it says it is serving. (Probing the port isn't enough on
+ * Windows, where a port-probing listener that is closing can still accept.) */
+function conformanceProcess(port) {
   return new Promise((resolve, reject) => {
-    const attempt = () => {
-      const s = net.connect({ host: '127.0.0.1', port }, () => {
-        s.destroy();
-        resolve();
-      });
-      s.once('error', () => (Date.now() > end ? reject(new Error(`port ${port} never opened`)) : setTimeout(attempt, 50)));
+    const p = spawn(binary('rmp'), ['conformance-server', '--port', String(port)], { stdio: ['ignore', 'pipe', 'pipe'] });
+    let out = '';
+    const timer = setTimeout(() => {
+      p.kill();
+      reject(new Error(`the conformance server didn't start: ${out}`));
+    }, 10000);
+    const seen = (d) => {
+      out += d;
+      if (out.includes('conformance server: open on')) {
+        clearTimeout(timer);
+        resolve(p);
+      }
     };
-    attempt();
+    p.stdout.on('data', seen);
+    p.stderr.on('data', seen);
+    p.once('exit', (code) => {
+      clearTimeout(timer);
+      reject(new Error(`the conformance server exited ${code}: ${out}`));
+    });
   });
 }
 
@@ -161,8 +174,7 @@ describe('client', { skip: !binary('rmp') && 'needs the rmp binary' }, () => {
   let secretPort;
   before(async () => {
     [port, secretPort] = await freePorts(2);
-    proc = spawn(binary('rmp'), ['conformance-server', '--port', String(port)], { stdio: 'ignore' });
-    await waitForPort(secretPort);
+    proc = await conformanceProcess(port);
   });
   after(() => proc.kill());
 
@@ -257,9 +269,8 @@ describe('browser client', { skip: (!binary('rmp') || typeof WebSocket === 'unde
   test('requests, secrets, and errors', async () => {
     const browser = await import('../src/browser.js');
     const [port, secretPort] = await freePorts(2);
-    const proc = spawn(binary('rmp'), ['conformance-server', '--port', String(port)], { stdio: 'ignore' });
+    const proc = await conformanceProcess(port);
     try {
-      await waitForPort(secretPort);
       assert.equal(await browser.proof(SECRET, 'ZGVmZ2hpamtsbW5vcHFycw'), 'yj2odqGAjsdLgKZfZRjqP9Wq8Hi4_op9yt6nxoWmO0Y');
       const c = await browser.Client.connect({ host: '127.0.0.1', port, tls: false, user: 'mark' });
       const r = await c.request('echo', { a: 1 });
