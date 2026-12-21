@@ -127,6 +127,7 @@ cargo install rata
 | `rata cert [--pem]`, `rata cert new [--host \| --ca]` | Show or replace this install's TLS certificates (see [Messaging](#messaging-rmp)) |
 | `rata secret FILE [--rotate]`, `rata secret -` | Create a shared secret, or show a secret file's fingerprints |
 | `rmp test SERVICE TOPIC [CONTENT]` | Send one RMP request and print the reply |
+| `rmp conformance ADDR`, `rmp conformance-server` | Test an RMP server against the conformance suite, or serve what clients are tested against |
 | `rata help [COMMAND]` | Show help (also `-h`, `--help`) |
 
 Without names, a command acts on every configured service, except that

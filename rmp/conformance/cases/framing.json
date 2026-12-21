@@ -1,0 +1,59 @@
+[
+  {
+    "name": "ping_pong",
+    "description": "A WebSocket ping is answered with a pong carrying the same payload.",
+    "server": "open",
+    "steps": [
+      {"send_frame": {"opcode": 9, "payload": "hi"}},
+      {"expect_pong": "hi"}
+    ]
+  },
+  {
+    "name": "close_is_echoed",
+    "description": "A client's close is answered with a close.",
+    "server": "open",
+    "steps": [
+      {"send_frame": {"opcode": 8, "close_code": 1000}},
+      {"expect_close": 1000}
+    ]
+  },
+  {
+    "name": "binary_frame",
+    "description": "RMP uses text frames only: a binary frame closes the connection with 1003.",
+    "server": "open",
+    "steps": [
+      {"send_frame": {"opcode": 2, "payload": "x"}},
+      {"expect_close": 1003}
+    ]
+  },
+  {
+    "name": "fragmented_frame",
+    "description": "One message per frame: a fragment closes the connection with 1002.",
+    "server": "open",
+    "steps": [
+      {"send_frame": {"opcode": 1, "payload": "{\"type\"", "fin": false}},
+      {"expect_close": 1002}
+    ]
+  },
+  {
+    "name": "unmasked_client_frame",
+    "description": "Client frames must be masked (RFC 6455): an unmasked one closes the connection with 1002.",
+    "server": "open",
+    "steps": [
+      {"send_frame": {"opcode": 1, "payload": "{\"type\":\"request\",\"topic\":\"ping\"}", "mask": false}},
+      {"expect_close": 1002}
+    ]
+  },
+  {
+    "name": "upgrade_needs_the_subprotocol",
+    "description": "An upgrade that doesn't offer rmp.1+json is refused with HTTP 400.",
+    "server": "open",
+    "upgrade": {"subprotocol": null, "expect_status": 400}
+  },
+  {
+    "name": "plain_http_is_refused",
+    "description": "A request that isn't a WebSocket upgrade is refused with HTTP 426.",
+    "server": "open",
+    "upgrade": {"plain_http": true, "expect_status": 426}
+  }
+]

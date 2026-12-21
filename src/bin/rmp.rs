@@ -44,8 +44,43 @@ struct Cli {
     command: Cmd,
 }
 
+const CONFORMANCE_HELP: &str = "\
+Plays the scripted exchanges in rmp/conformance/cases against a server
+under test, which must offer the conformance topics (echo, warn, slow, fail)
+with the conformance settings; see rmp/conformance/README.md. ADDR is the
+server that accepts no secret; --secret-addr is one that requires the
+conformance secret (its cases are skipped without it).
+
+Exit codes: 0 every case passed, 2 a case failed, 3 the cases couldn't run.";
+
+const SERVER_HELP: &str = "\
+Serves the conformance topics on two ports of this machine: PORT accepts no
+secret, and PORT+1 requires the conformance secret (the test vector in
+docs/rmp.md). Client libraries are tested against it. Runs until stopped.";
+
 #[derive(Subcommand)]
 enum Cmd {
+    /// Run the conformance suite against a server
+    #[command(after_help = CONFORMANCE_HELP)]
+    Conformance {
+        /// The server that accepts no secret, as HOST:PORT
+        addr: String,
+        /// The server that requires the conformance secret, as HOST:PORT
+        #[arg(long, value_name = "ADDR")]
+        secret_addr: Option<String>,
+        /// Only cases whose name contains this
+        #[arg(long, value_name = "TEXT")]
+        case: Option<String>,
+    },
+
+    /// Serve the conformance topics, for testing clients
+    #[command(name = "conformance-server", after_help = SERVER_HELP)]
+    ConformanceServer {
+        /// The port that accepts no secret (PORT+1 requires one)
+        #[arg(long, default_value_t = 7780)]
+        port: u16,
+    },
+
     /// Send one request and print the reply
     #[command(after_help = AFTER_HELP)]
     Test {
@@ -91,6 +126,12 @@ fn main() -> ExitCode {
         }
     };
     match cli.command {
+        Cmd::Conformance {
+            addr,
+            secret_addr,
+            case,
+        } => ExitCode::from(conformance(&addr, secret_addr.as_deref(), case.as_deref())),
+        Cmd::ConformanceServer { port } => ExitCode::from(conformance_server(port)),
         Cmd::Test {
             service,
             topic,
@@ -257,4 +298,74 @@ fn test(
         Status::Warn => 1,
         Status::Error => 2,
     })
+}
+
+fn resolve(addr: &str) -> Result<std::net::SocketAddr, String> {
+    use std::net::ToSocketAddrs;
+    addr.to_socket_addrs()
+        .map_err(|e| format!("{addr}: {e}"))?
+        .next()
+        .ok_or_else(|| format!("{addr}: no address"))
+}
+
+fn conformance(addr: &str, secret: Option<&str>, case: Option<&str>) -> u8 {
+    use rata::rmp::conformance::{self, Target};
+    let target = match (resolve(addr), secret.map(resolve).transpose()) {
+        (Ok(open), Ok(secret)) => Target { open, secret },
+        (Err(e), _) | (_, Err(e)) => {
+            eprintln!("error: {e}");
+            return 3;
+        }
+    };
+    let results = conformance::run(target, case);
+    if results.is_empty() {
+        eprintln!("error: no case matches");
+        return 3;
+    }
+    let (mut passed, mut failed, mut skipped) = (0, 0, 0);
+    for o in &results {
+        match &o.result {
+            Some(Ok(())) => {
+                passed += 1;
+                println!("ok    {}", o.name);
+            }
+            Some(Err(e)) => {
+                failed += 1;
+                println!("FAIL  {}\n      {}", o.name, e.replace('\n', "\n      "));
+            }
+            None => {
+                skipped += 1;
+                println!("skip  {} (needs --secret-addr)", o.name);
+            }
+        }
+    }
+    println!("{passed} passed, {failed} failed, {skipped} skipped");
+    if failed > 0 { 2 } else { 0 }
+}
+
+fn conformance_server(port: u16) -> u8 {
+    let ip = std::net::IpAddr::from([127, 0, 0, 1]);
+    let (open, secret) = (
+        std::net::SocketAddr::new(ip, port),
+        std::net::SocketAddr::new(ip, port.wrapping_add(1)),
+    );
+    match rata::rmp::conformance::serve(open, secret) {
+        Ok((a, b)) => {
+            println!(
+                "conformance server: open on {}, secret on {}",
+                a.local_addrs()[0],
+                b.local_addrs()[0]
+            );
+            loop {
+                std::thread::sleep(Duration::from_secs(3600));
+            }
+        }
+        Err(e) => {
+            eprintln!(
+                "error: cannot serve on ports {port} and {}: {e}",
+                port.wrapping_add(1)
+            );
+            3
+        }
+    }
 }

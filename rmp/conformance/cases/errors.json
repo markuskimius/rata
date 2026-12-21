@@ -1,0 +1,106 @@
+[
+  {
+    "name": "unknown_topic",
+    "description": "An unknown topic is an error reply that repeats the topic.",
+    "server": "open",
+    "steps": [
+      {"send": {"type": "request", "topic": "nope", "id": "1"}},
+      {"expect": {"type": "reply", "topic": "nope", "id": "1", "status": "error", "content": "$absent",
+                  "error": [{"level": "error", "code": "unknown_topic", "message": "$string"}]}}
+    ]
+  },
+  {
+    "name": "missing_topic",
+    "description": "A request without a topic gets an error reply, with the id but no topic.",
+    "server": "open",
+    "steps": [
+      {"send": {"type": "request", "id": "9"}},
+      {"expect": {"type": "reply", "topic": "$absent", "id": "9", "status": "error",
+                  "error": [{"level": "error", "code": "invalid_message", "message": "$string"}]}}
+    ]
+  },
+  {
+    "name": "topic_of_the_wrong_type",
+    "description": "A topic that isn't a string is an invalid message, and the connection stays open.",
+    "server": "open",
+    "steps": [
+      {"send": {"type": "request", "topic": 7, "id": "x"}},
+      {"expect": {"type": "reply", "id": "x", "status": "error", "error": [{"level": "error", "code": "invalid_message", "message": "$string"}]}},
+      {"send": {"type": "request", "topic": "ping"}},
+      {"expect": {"type": "reply", "topic": "ping", "status": "ok"}}
+    ]
+  },
+  {
+    "name": "warning_stops_the_request",
+    "description": "A warning that isn't ignored: status warn, the warning listed, no content.",
+    "server": "open",
+    "steps": [
+      {"send": {"type": "request", "topic": "warn", "id": "w"}},
+      {"expect": {"type": "reply", "topic": "warn", "id": "w", "status": "warn", "content": "$absent",
+                  "error": [{"level": "warn", "code": "w1", "message": "$string"}]}}
+    ]
+  },
+  {
+    "name": "warning_ignored",
+    "description": "Resubmitted with the warning's code in ignore, the request is carried out.",
+    "server": "open",
+    "steps": [
+      {"send": {"type": "request", "topic": "warn", "id": "w", "ignore": ["w1"]}},
+      {"expect": {"type": "reply", "topic": "warn", "id": "w", "status": "ok", "content": "done", "error": "$absent"}}
+    ]
+  },
+  {
+    "name": "errors_cannot_be_ignored",
+    "description": "An error can't be ignored; errors are listed before the warnings left.",
+    "server": "open",
+    "steps": [
+      {"send": {"type": "request", "topic": "warn", "id": "e", "ignore": ["e1"], "content": "error"}},
+      {"expect": {"type": "reply", "topic": "warn", "id": "e", "status": "error", "error": [
+        {"level": "error", "code": "e1", "message": "$string"},
+        {"level": "warn", "code": "w1", "message": "$string"}
+      ]}}
+    ]
+  },
+  {
+    "name": "handler_failed",
+    "description": "A handler that fails unexpectedly gets handler_failed, and the connection stays open.",
+    "server": "open",
+    "steps": [
+      {"send": {"type": "request", "topic": "fail", "id": "f"}},
+      {"expect": {"type": "reply", "topic": "fail", "id": "f", "status": "error",
+                  "error": [{"level": "error", "code": "handler_failed", "message": "$string"}]}},
+      {"send": {"type": "request", "topic": "ping"}},
+      {"expect": {"type": "reply", "topic": "ping", "status": "ok"}}
+    ]
+  },
+  {
+    "name": "invalid_json",
+    "description": "A frame that isn't JSON: abort invalid_json, then close 1007.",
+    "server": "open",
+    "steps": [
+      {"send_text": "{\"type\":"},
+      {"expect": {"type": "abort", "abort": [{"code": "invalid_json", "message": "$string"}]}},
+      {"expect_close": 1007}
+    ]
+  },
+  {
+    "name": "unknown_type",
+    "description": "A type a client may not send: abort unknown_type, then close 1008.",
+    "server": "open",
+    "steps": [
+      {"send": {"type": "reply", "status": "ok"}},
+      {"expect": {"type": "abort", "abort": [{"code": "unknown_type", "message": "$string"}]}},
+      {"expect_close": 1008}
+    ]
+  },
+  {
+    "name": "too_large",
+    "description": "A message over max_message (64 KB on the conformance server): abort too_large, then close 1009.",
+    "server": "open",
+    "steps": [
+      {"send_text_repeat": {"text": " ", "count": 70000}},
+      {"expect": {"type": "abort", "abort": [{"code": "too_large", "message": "$string"}]}},
+      {"expect_close": 1009}
+    ]
+  }
+]

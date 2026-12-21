@@ -81,7 +81,8 @@ Rules for every message:
   then the type's other fields, and `content` last. Receivers must accept
   fields in any order.
 - **Unknown fields are ignored**, so newer peers can talk to older ones.
-- **An unknown `type`** makes the server send an `abort` (`unknown_type`).
+- **An unknown `type`**, or one a client may not send, makes the server send
+  an `abort` (`unknown_type`) and close with 1008.
 - **The payload** of a message, whatever its type, is in `content`.
 
 ## Authentication
@@ -355,3 +356,8 @@ Services configure these in `service.toml`.
   messages in binary. These numbers are reserved for the message types:
   `challenge` 1, `response` 2, `abort` 3, `request` 16, `reply` 17.
 - **Tapping** (watching a service's traffic) will be its own protocol.
+
+## Conformance
+
+`rmp/conformance/` holds scripted exchanges every server must pass, and
+`rmp conformance` plays them against any server; see its README.

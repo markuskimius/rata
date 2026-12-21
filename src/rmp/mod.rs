@@ -11,6 +11,7 @@
 
 pub mod auth;
 pub mod client;
+pub mod conformance;
 pub mod id;
 pub mod keys;
 pub mod msg;

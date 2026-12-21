@@ -62,7 +62,11 @@ sync with any behavior change.
   `ServerOptions`/`ClientOptions`, trust, secrets, listen addresses:
   `localhost` = both loopbacks, loopback always added), `sock.rs` (socket2
   TCP settings). `src/cli/tls.rs`: `rata cert` and `rata secret`.
-  `src/bin/rmp.rs`: the `rmp` command (`rmp test`). `testsvc --rmp NAME`
+  `conformance.rs` (plays `rmp/conformance/cases/*.json`, embedded with
+  `include_str!`, against any server over TCP; the conformance topics and
+  settings; `cargo test` runs every case against the Rust server; the
+  format is in `rmp/conformance/README.md`). `src/bin/rmp.rs`: the `rmp`
+  command (`rmp test`, `rmp conformance`, `rmp conformance-server`). `testsvc --rmp NAME`
   serves RMP from the config for the end-to-end tests.
   Protocol reference: `docs/rmp.md` (its HMAC test vector is tested in
   `auth.rs`); design: `docs/design/rmp.md`; end-to-end tests:

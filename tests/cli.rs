@@ -2093,3 +2093,48 @@ fn monitor_serves_status_over_rmp() {
     drop(held);
     env.rata(&["stop"]).assert().code(0);
 }
+
+#[test]
+fn rmp_conformance_over_the_network() {
+    // Two free ports in a row for the conformance server.
+    let port = loop {
+        let p = free_port();
+        if p < u16::MAX && std::net::TcpListener::bind(("127.0.0.1", p + 1)).is_ok() {
+            break p;
+        }
+    };
+    let mut server = StdCommand::new(env!("CARGO_BIN_EXE_rmp"))
+        .args(["conformance-server", "--port", &port.to_string()])
+        .stdout(std::process::Stdio::null())
+        .stderr(std::process::Stdio::null())
+        .spawn()
+        .unwrap();
+    let deadline = std::time::Instant::now() + Duration::from_secs(10);
+    while std::net::TcpStream::connect(("127.0.0.1", port + 1)).is_err() {
+        assert!(
+            std::time::Instant::now() < deadline,
+            "the conformance server didn't start"
+        );
+        std::thread::sleep(Duration::from_millis(50));
+    }
+    let open = format!("127.0.0.1:{port}");
+    let secret = format!("127.0.0.1:{}", port + 1);
+    let out = Command::cargo_bin("rmp")
+        .unwrap()
+        .args(["conformance", &open, "--secret-addr", &secret])
+        .timeout(Duration::from_secs(120))
+        .output()
+        .unwrap();
+    let text = String::from_utf8_lossy(&out.stdout).to_string();
+    // Without --secret-addr, the secret cases are skipped.
+    let partial = Command::cargo_bin("rmp")
+        .unwrap()
+        .args(["conformance", &open, "--case", "challenge"])
+        .output()
+        .unwrap();
+    let _ = server.kill();
+    let _ = server.wait();
+    assert_eq!(out.status.code(), Some(0), "{text}");
+    assert!(text.contains(" passed, 0 failed, 0 skipped"), "{text}");
+    assert!(String::from_utf8_lossy(&partial.stdout).contains("skip  challenge_comes_first"));
+}

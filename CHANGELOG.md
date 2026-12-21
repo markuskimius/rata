@@ -28,6 +28,10 @@ follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   sets `port = 7767`; for an existing install, add it to RATA_MONITOR in
   `core/cfg/service.toml`, run `rata install`, and restart the monitor. A
   port already in use stops the monitor, so `rata start` reports it.
+- The RMP conformance suite (`rmp/conformance/`): scripted exchanges every
+  server must pass. `rmp conformance HOST:PORT` plays them against any
+  server; `rmp conformance-server` serves the topics client libraries are
+  tested against.
 - Running RMP services pick up new secrets and certificates from
   `rata install` at their next connection, without restarting.
 
