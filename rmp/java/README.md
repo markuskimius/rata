@@ -9,7 +9,7 @@ JDK's TLS). The protocol is described in
 <dependency>
   <groupId>io.github.markuskimius</groupId>
   <artifactId>rata-rmp</artifactId>
-  <version>0.0.1</version>
+  <version>0.0.2</version>
 </dependency>
 ```
 

@@ -44,6 +44,9 @@ cp LICENSE-MIT LICENSE-APACHE rmp/js/
 cd rmp/js && npm login && npm publish --access public
 ```
 
+That version is then taken (npm never accepts a version twice), so the
+workflow's first release must be a later one.
+
 Then, on npmjs.com, open the package's Settings → Trusted Publisher and add
 GitHub Actions: user `markuskimius`, repository `rata`, workflow
 `rmp-publish.yml`, environment `npm`. Allow direct `npm publish` (new
@@ -57,14 +60,28 @@ through the workflow within two days, or the configuration expires.
 2. Generate a user token (Account → Generate User Token) and store its two
    parts as the `maven-central` environment's secrets `CENTRAL_USERNAME`
    and `CENTRAL_PASSWORD`.
-3. Make a signing key, publish its public half, and store the private half:
+3. Make a signing key and publish its public half, which Central checks
+   signatures against (it can take up to an hour to appear):
 
    ```sh
-   gpg --quick-generate-key "Mark Kim (rata-rmp releases)" ed25519 sign 5y
+   gpg --quick-generate-key "Mark Kim (rata-rmp releases)" rsa4096 sign 5y
+   gpg --list-secret-keys --keyid-format long     # the KEYID follows rsa4096/
    gpg --keyserver keyserver.ubuntu.com --send-keys KEYID
-   gpg --armor --export-secret-keys KEYID     # → secret MAVEN_GPG_PRIVATE_KEY
    ```
 
-   and its passphrase as `MAVEN_GPG_PASSPHRASE`.
+   RSA is the safe choice; the current key is Ed25519, which is expected to
+   work but unconfirmed until the first release.
+4. Store the key and its passphrase as the `maven-central` environment's
+   secrets `MAVEN_GPG_PRIVATE_KEY` and `MAVEN_GPG_PASSPHRASE`. In your own
+   terminal (the key is piped, never shown):
+
+   ```sh
+   R="--env maven-central --repo markuskimius/rata"
+   gpg --armor --export-secret-keys KEYID | gh secret set MAVEN_GPG_PRIVATE_KEY $R
+   gh secret set MAVEN_GPG_PASSPHRASE $R     # prompts; input is hidden
+   ```
+
+   Keep a backup of the private key; future releases should use the same
+   key.
 
 **GitHub Release.** Nothing to set up: the workflow uses its own token.
