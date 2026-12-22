@@ -11,32 +11,33 @@
 
   <name>rata-rmp</name>
   <description>RMP, the rata messaging protocol: a client and a server for Java 17 and later, with no dependencies.</description>
-  <url>https://github.com/markuskimius/rata</url>
+  <url>${rata.repository}</url>
 
   <licenses>
     <license>
       <name>MIT</name>
-      <url>https://github.com/markuskimius/rata/blob/main/LICENSE-MIT</url>
+      <url>${rata.repository}/blob/main/LICENSE-MIT</url>
     </license>
     <license>
       <name>Apache-2.0</name>
-      <url>https://github.com/markuskimius/rata/blob/main/LICENSE-APACHE</url>
+      <url>${rata.repository}/blob/main/LICENSE-APACHE</url>
     </license>
   </licenses>
 
   <developers>
     <developer>
       <name>Mark Kim</name>
-      <url>https://github.com/markuskimius</url>
     </developer>
   </developers>
 
   <scm>
-    <url>https://github.com/markuskimius/rata</url>
-    <connection>scm:git:https://github.com/markuskimius/rata.git</connection>
+    <url>${rata.repository}</url>
+    <connection>scm:git:${rata.repository}.git</connection>
   </scm>
 
   <properties>
+    <!-- The source repository, used in the URLs below. -->
+    <rata.repository>https://github.com/markuskimius/rata</rata.repository>
     <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
     <maven.compiler.release>17</maven.compiler.release>
   </properties>

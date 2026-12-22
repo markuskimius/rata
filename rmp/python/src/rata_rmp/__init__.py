@@ -1,7 +1,7 @@
 """RMP, the rata messaging protocol: a client and a server.
 
-See https://github.com/markuskimius/rata/blob/main/docs/rmp.md for the
-protocol, and README.md for this package.
+The protocol is described in docs/rmp.md in the rata repository, and
+this package in its README.md.
 """
 
 from ._wire import DEFAULT_PORT, SUBPROTOCOL, new_secret, proof

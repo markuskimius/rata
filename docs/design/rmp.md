@@ -110,8 +110,8 @@ Why RMP is shaped the way it is. The protocol itself is in
   served over HTTPS, where `crypto.subtle` is unavailable.
 - **Packages**: `rata` with feature `rmp` (crates.io `rmp` is taken),
   `librata_rmp` and headers in the GitHub release, `rata-rmp` on PyPI and
-  npm (`rmp` and `rata` are taken there), `io.github.markuskimius:rata-rmp`
-  on Maven Central.
+  npm (`rmp` and `rata` are taken there), and `rata-rmp` on Maven Central
+  (under the owner's `io.github` group).
 - **Consistency**: `docs/rmp.md` is the authority; a conformance suite
   (`rmp/conformance/`, scripted frames and expected answers) runs against
   every server, every client runs against the Rust server, and a CI job

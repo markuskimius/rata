@@ -8,7 +8,7 @@ for other languages, all with one version:
 | librata_rmp (C, C++) | archives for 6 targets on a GitHub Release `rmp-vX.Y.Z` |
 | `rata-rmp` (Python) | PyPI |
 | `rata-rmp` (JavaScript) | npm |
-| `io.github.markuskimius:rata-rmp` (Java) | Maven Central |
+| `rata-rmp` (Java), group `io.github.OWNER` | Maven Central |
 
 Rust users get RMP from the `rata` crate (feature `rmp`), released with
 rata itself (see CLAUDE.md, "Releasing").
@@ -27,12 +27,17 @@ Maven Central. A registry that fails can be retried by re-running its job.
 
 ## One-time setup
 
+`OWNER` below is the GitHub user or organization that owns the repository
+(the packages' metadata names it too: `repository` and `homepage` in
+`package.json`, `pyproject.toml`, and `Cargo.toml`, and `groupId` and
+`rata.repository` in `pom.xml`).
+
 **GitHub environments.** In the repository's Settings → Environments,
 create `pypi`, `npm`, and `maven-central`, each with a deployment rule
 allowing only tags matching `rmp-v*`.
 
 **PyPI** (no stored token). On pypi.org, under Your projects → Publishing,
-add a pending trusted publisher: project `rata-rmp`, owner `markuskimius`,
+add a pending trusted publisher: project `rata-rmp`, owner `OWNER`,
 repository `rata`, workflow `rmp-publish.yml`, environment `pypi`. The
 first release creates the project.
 
@@ -48,15 +53,16 @@ That version is then taken (npm never accepts a version twice), so the
 workflow's first release must be a later one.
 
 Then, on npmjs.com, open the package's Settings → Trusted Publisher and add
-GitHub Actions: user `markuskimius`, repository `rata`, workflow
+GitHub Actions: user `OWNER`, repository `rata`, workflow
 `rmp-publish.yml`, environment `npm`. Allow direct `npm publish` (new
 configurations may otherwise only allow staged publishing), and publish
 through the workflow within two days, or the configuration expires.
 
 **Maven Central** (stored credentials).
 
-1. Sign in to central.sonatype.com with GitHub as `markuskimius`; the
-   namespace `io.github.markuskimius` is verified from the GitHub account.
+1. Sign in to central.sonatype.com with GitHub as `OWNER`; the namespace
+   `io.github.OWNER` is verified from the GitHub account. It must match
+   `groupId` in `rmp/java/pom.xml`.
 2. Generate a user token (Account → Generate User Token) and store its two
    parts as the `maven-central` environment's secrets `CENTRAL_USERNAME`
    and `CENTRAL_PASSWORD`.
@@ -76,7 +82,7 @@ through the workflow within two days, or the configuration expires.
    terminal (the key is piped, never shown):
 
    ```sh
-   R="--env maven-central --repo markuskimius/rata"
+   R="--env maven-central"     # run inside the repository
    gpg --armor --export-secret-keys KEYID | gh secret set MAVEN_GPG_PRIVATE_KEY $R
    gh secret set MAVEN_GPG_PASSPHRASE $R     # prompts; input is hidden
    ```

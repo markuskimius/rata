@@ -3,7 +3,7 @@
 # - librata_rmp (C and C++): archives for 6 targets on a GitHub Release
 # - rata-rmp on PyPI (Python)
 # - rata-rmp on npm (JavaScript)
-# - io.github.markuskimius:rata-rmp on Maven Central (Java)
+# - rata-rmp on Maven Central (Java)
 #
 # Pushing a tag rmp-vX.Y.Z publishes all of them; every package's version
 # must be X.Y.Z (rmp/set-version.sh sets them). Running the workflow by hand,
@@ -180,7 +180,7 @@ jobs:
           fi
           gh release create "$TAG" dist/* --repo "$GITHUB_REPOSITORY" \
             --title "RMP libraries ${TAG#rmp-v}" \
-            --notes "librata_rmp (C and C++) for 6 targets: the static and shared library, rata_rmp.h, and rata_rmp.hpp. The same version is on PyPI and npm (rata-rmp) and Maven Central (io.github.markuskimius:rata-rmp)."
+            --notes "librata_rmp (C and C++) for 6 targets: the static and shared library, rata_rmp.h, and rata_rmp.hpp. The same version is on PyPI, npm, and Maven Central as rata-rmp."
 
   pypi:
     name: Publish to PyPI

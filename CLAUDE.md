@@ -100,7 +100,7 @@ sync with any behavior change.
   `browser.js` (WebSocket and WebCrypto). Hand-written `.d.ts` files,
   type-checked in CI by `tests/types.ts`. Tests: `npm test` (`node:test`),
   same binaries as Python.
-- `rmp/java/` (`io.github.markuskimius:rata-rmp`, Java 17+, no
+- `rmp/java/` (`rata-rmp` on Maven Central, Java 17+, no
   dependencies): `Json` (own reader and writer), `Wire` (frames, upgrade,
   messages, secrets), `Tls` (PEM files to JSSE), `Client` (a reader thread
   completes each request's future), `Server` (thread per connection; reads
