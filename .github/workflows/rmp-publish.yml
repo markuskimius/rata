@@ -98,7 +98,11 @@ jobs:
       - uses: actions/upload-artifact@v7
         with:
           name: c-${{ matrix.target }}
-          path: dist/librata_rmp-*.*
+          # Only the archive: the folder it was made from matches *.* too.
+          path: |
+            dist/*.tar.gz
+            dist/*.zip
+          if-no-files-found: error
 
   python-build:
     name: Python package
