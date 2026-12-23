@@ -21,9 +21,12 @@ rata itself (see CLAUDE.md, "Releasing").
    publishes nothing.
 3. `git tag -a rmp-vX.Y.Z -m "RMP libraries X.Y.Z" && git push origin rmp-vX.Y.Z`
 
-The tag must match the packages' version. The workflow builds everything
-first, then creates the GitHub Release, then publishes to PyPI, npm, and
-Maven Central. A registry that fails can be retried by re-running its job.
+The tag must match the packages' version. Each destination publishes as
+soon as its own package is built: the GitHub Release once all six C builds
+are done, and PyPI, npm, and Maven Central once theirs are. A version
+already published is skipped, so after a partial failure the whole
+workflow can be re-run. A tag's workflow runs from the tagged commit, so a
+fix to the workflow itself needs the tag moved (or a new version).
 
 ## One-time setup
 

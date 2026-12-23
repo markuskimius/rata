@@ -159,12 +159,15 @@ jobs:
 
   # ------------------------------------------------------------ publishing
   # Each publishing job runs in an environment that only rmp-v* tags may
-  # use (see rmp/PUBLISHING.md).
+  # use (see rmp/PUBLISHING.md). Each waits only for its own package, so a
+  # slow or cancelled build elsewhere (macOS runners can be scarce) doesn't
+  # hold it up, and each skips a version that is already published, so the
+  # workflow can be re-run after a partial failure.
 
   c-release:
     name: GitHub Release (librata_rmp)
     if: startsWith(github.ref, 'refs/tags/rmp-v')
-    needs: [version, c-build, python-build, js-build, java-build]
+    needs: [version, c-build]
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -189,7 +192,7 @@ jobs:
   pypi:
     name: Publish to PyPI
     if: startsWith(github.ref, 'refs/tags/rmp-v')
-    needs: [c-release]
+    needs: [version, python-build]
     runs-on: ubuntu-latest
     environment: pypi
     permissions:
@@ -208,7 +211,7 @@ jobs:
   npm:
     name: Publish to npm
     if: startsWith(github.ref, 'refs/tags/rmp-v')
-    needs: [c-release]
+    needs: [version, js-build]
     runs-on: ubuntu-latest
     environment: npm
     permissions:
@@ -237,7 +240,7 @@ jobs:
   maven:
     name: Publish to Maven Central
     if: startsWith(github.ref, 'refs/tags/rmp-v')
-    needs: [c-release]
+    needs: [version, java-build]
     runs-on: ubuntu-latest
     environment: maven-central
     steps:
@@ -251,8 +254,16 @@ jobs:
           server-password: CENTRAL_PASSWORD
           gpg-private-key: ${{ secrets.MAVEN_GPG_PRIVATE_KEY }}
           gpg-passphrase: MAVEN_GPG_PASSPHRASE
-      - run: mvn -B -ntp -P release deploy
+      - name: Deploy (unless this version is already on Central)
         working-directory: rmp/java
+        run: |
+          v="${GITHUB_REF_NAME#rmp-v}"
+          g=$(sed -n 's|^  <groupId>\(.*\)</groupId>|\1|p' pom.xml | head -1)
+          if curl -sfI "https://repo1.maven.org/maven2/${g//.//}/rata-rmp/$v/rata-rmp-$v.pom" > /dev/null; then
+            echo "rata-rmp $v is already on Maven Central; skipping"
+          else
+            mvn -B -ntp -P release deploy
+          fi
         env:
           CENTRAL_USERNAME: ${{ secrets.CENTRAL_USERNAME }}
           CENTRAL_PASSWORD: ${{ secrets.CENTRAL_PASSWORD }}
