@@ -231,7 +231,7 @@ jobs:
           if npm view "rata-rmp@$v" version > /dev/null 2>&1; then
             echo "rata-rmp $v is already on npm; skipping"
           else
-            npm publish --access public dist/rata-rmp-*.tgz
+            npm publish --access public ./dist/rata-rmp-*.tgz
           fi
 
   maven:
