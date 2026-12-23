@@ -297,12 +297,19 @@ public final class RmpTest {
                     check(c.challenged(), "challenged");
                     eq("ok", c.request("ping").status());
                 }
-                Client wrong = Client.connect(new ClientOptions("127.0.0.1", ports[1]).secret(Wire.newSecret()));
-                eq("auth_invalid", code(() -> wrong.request("ping")));
-                wrong.close();
-                Client none = Client.connect(new ClientOptions("127.0.0.1", ports[1]));
-                eq("auth_required", code(() -> none.request("ping")));
-                none.close();
+                // The rejection can arrive while connect is still waiting
+                // for the challenge (the reader thread answers it), so it
+                // may come from connect or from the first request.
+                eq("auth_invalid", code(() -> {
+                    try (Client wrong = Client.connect(new ClientOptions("127.0.0.1", ports[1]).secret(Wire.newSecret()))) {
+                        wrong.request("ping");
+                    }
+                }));
+                eq("auth_required", code(() -> {
+                    try (Client none = Client.connect(new ClientOptions("127.0.0.1", ports[1]))) {
+                        none.request("ping");
+                    }
+                }));
             });
             test("client: errors", () -> {
                 eq("connect_failed", code(() -> Client.connect(new ClientOptions("127.0.0.1", 1))));
