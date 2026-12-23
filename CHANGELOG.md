@@ -6,6 +6,8 @@ follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [0.9.0] - 2026-12-22
+
 ### Added
 
 - A draft of RMP, the rata messaging protocol: JSON requests and replies
@@ -71,6 +73,11 @@ follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   service, and needs `host` and `port`.
 - The default build now needs a C compiler (and on some platforms CMake) to
   build the TLS library, aws-lc.
+
+### Security
+
+- serde_json 1.0.157 (RUSTSEC-2026-0649, RUSTSEC-2026-0650,
+  RUSTSEC-2026-0659), and serde 1.0.230 in place of the yanked 1.0.229.
 
 ## [0.8.0] - 2026-12-05
 
@@ -413,7 +420,8 @@ service to the top of `service.toml` (see "Upgrading an install from rata
 - Prebuilt binaries for Linux, macOS, and Windows (x86_64 and ARM64) on
   GitHub Releases, with shell and PowerShell installers.
 
-[Unreleased]: https://github.com/markuskimius/rata/compare/v0.8.0...HEAD
+[Unreleased]: https://github.com/markuskimius/rata/compare/v0.9.0...HEAD
+[0.9.0]: https://github.com/markuskimius/rata/compare/v0.8.0...v0.9.0
 [0.8.0]: https://github.com/markuskimius/rata/compare/v0.7.0...v0.8.0
 [0.7.0]: https://github.com/markuskimius/rata/compare/v0.6.0...v0.7.0
 [0.6.0]: https://github.com/markuskimius/rata/compare/v0.5.0...v0.6.0
