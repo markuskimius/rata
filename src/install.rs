@@ -63,6 +63,10 @@ pub struct Report {
     pub included: Vec<(String, Vec<String>)>,
     /// Problems. If there are any, nothing was changed.
     pub errors: Vec<FileError>,
+    /// What else was done, such as creating this install's certificates.
+    pub notes: Vec<String>,
+    /// Things to look at that didn't stop the install.
+    pub warnings: Vec<String>,
 }
 
 impl Report {
@@ -432,6 +436,9 @@ pub fn adopt(rata: &Rata) -> Result<Vec<PathBuf>> {
     Ok(moved)
 }
 
+/// The file `rata install` writes for the RMP libraries in other languages.
+pub const RMP_JSON: &str = "rmp.json";
+
 /// Render and validate every source and, unless `check` is set, replace
 /// `work/cfg` with the result. Files in `work/cfg` that `rata install`
 /// did not write stop it (see [`adopt`]).
@@ -475,7 +482,41 @@ pub fn install(rata: &Rata, check: bool) -> Result<Report> {
         }
         report.files.push((s.rel.clone(), s.target_rel()));
     }
-    if !report.ok() || check {
+    if !report.ok() {
+        return Ok(report);
+    }
+    #[cfg(feature = "rmp")]
+    let keys = {
+        let text = rendered
+            .iter()
+            .find(|(s, _)| s.name == "service.toml")
+            .map_or("", |(_, t)| t.as_str());
+        let cfg = crate::config::Config::parse(text, Path::new("work/cfg/service.toml"))?;
+        let st = crate::rmp::keys::stage(rata, &cfg, check);
+        report.notes.extend(st.notes.iter().cloned());
+        report.warnings.extend(st.warnings.iter().cloned());
+        for e in &st.errors {
+            report.errors.push(FileError {
+                source: "work/private".into(),
+                message: format!("error: {e}"),
+            });
+        }
+        if !report.ok() {
+            return Ok(report);
+        }
+        let json = match crate::rmp::setup::compile(rata, &cfg, &st.secrets) {
+            Ok(v) => serde_json::to_string_pretty(&v).expect("JSON") + "\n",
+            Err(e) => {
+                report.errors.push(FileError {
+                    source: "work/cfg/rmp.json".into(),
+                    message: format!("error: {e}"),
+                });
+                return Ok(report);
+            }
+        };
+        (st, json)
+    };
+    if check {
         return Ok(report);
     }
 
@@ -491,11 +532,17 @@ pub fn install(rata: &Rata, check: bool) -> Result<Report> {
         fs::write(&p, text).map_err(io_err(format!("cannot write {}", p.display())))?;
         set_writable(&p, false);
     }
+    #[cfg(feature = "rmp")]
+    {
+        let p = new.join(RMP_JSON);
+        fs::write(&p, &keys.1).map_err(io_err(format!("cannot write {}", p.display())))?;
+        set_writable(&p, false);
+    }
     if let Ok(entries) = fs::read_dir(&cfg) {
         let mut gone: Vec<String> = entries
             .filter_map(|e| e.ok())
             .map(|e| e.file_name().to_string_lossy().into_owned())
-            .filter(|n| !rendered.iter().any(|(s, _)| &s.name == n))
+            .filter(|n| !rendered.iter().any(|(s, _)| &s.name == n) && n != RMP_JSON)
             .map(|n| format!("work/cfg/{n}"))
             .collect();
         gone.sort();
@@ -516,6 +563,8 @@ pub fn install(rata: &Rata, check: bool) -> Result<Report> {
     )))?;
     set_writable(&cfg, false);
     remove_tree(&old)?;
+    #[cfg(feature = "rmp")]
+    crate::rmp::keys::commit(rata, &keys.0).map_err(Error::Install)?;
     Ok(report)
 }
 

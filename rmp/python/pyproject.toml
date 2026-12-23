@@ -1,0 +1,24 @@
+[build-system]
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "rata-rmp"
+version = "0.0.2"
+description = "RMP, the rata messaging protocol: client and server"
+readme = "README.md"
+requires-python = ">=3.10"
+license = "MIT OR Apache-2.0"
+authors = [{ name = "Mark Kim" }]
+classifiers = [
+    "Programming Language :: Python :: 3",
+    "Operating System :: OS Independent",
+    "Topic :: System :: Networking",
+]
+
+[project.urls]
+Homepage = "https://github.com/markuskimius/rata"
+Documentation = "https://github.com/markuskimius/rata/blob/main/docs/rmp.md"
+
+[tool.setuptools.packages.find]
+where = ["src"]

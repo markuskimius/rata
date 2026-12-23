@@ -124,6 +124,10 @@ cargo install rata
 | `rata check` | Validate the config and show what each service matches |
 | `rata install [--check] [--print FILE] [--adopt]` | Render the config sources into `work/cfg` |
 | `rata init [DIR]` | Set up a new install in an empty directory |
+| `rata cert [--pem]`, `rata cert new [--host \| --ca]` | Show or replace this install's TLS certificates (see [Messaging](#messaging-rmp)) |
+| `rata secret FILE [--rotate]`, `rata secret -` | Create a shared secret, or show a secret file's fingerprints |
+| `rmp test SERVICE TOPIC [CONTENT]` | Send one RMP request and print the reply |
+| `rmp conformance ADDR`, `rmp conformance-server` | Test an RMP server against the conformance suite, or serve what clients are tested against |
 | `rata help [COMMAND]` | Show help (also `-h`, `--help`) |
 
 Without names, a command acts on every configured service, except that
@@ -925,6 +929,116 @@ To add archiving to an install set up before rata 0.4, copy
 [`docs/init.archive.toml`](docs/init.archive.toml) to
 `$RATA/core/cfg/archive.toml` and run `rata install`.
 
+## Messaging (RMP)
+
+RMP, the rata messaging protocol, carries JSON requests and replies over
+WebSocket, with TLS by default. A service that sets a `port` serves RMP; a
+`[[service]]` without `start` is a remote service, reached over RMP and never
+started by rata. The protocol is in [docs/rmp.md](docs/rmp.md); it is a draft
+and may change.
+
+The monitor serves its status this way: `rmp test RATA_MONITOR status`
+returns the same document as `rata mon --json`. `rata init` gives
+RATA_MONITOR `port = 7767`; for an existing install, add that line to
+RATA_MONITOR in `core/cfg/service.toml`, run `rata install`, and restart it.
+Two installs on one machine need different ports.
+
+```toml
+# core/cfg/service.toml
+host = ["0.0.0.0", "::"]      # listen beyond this machine (default: localhost)
+secret = "*.secret"           # services accept these secrets (default: none)
+
+[[service]]
+name  = "PRICE_FEED"
+start = "${RATA}/bin/feed"
+port  = 7768                  # serves RMP here
+
+[[service]]                   # no start: a remote service
+name   = "PROD2_MONITOR"
+host   = "prod2.example.com"
+port   = 7767
+cert   = "prod2.crt"          # trust only this authority (default: the OS's and this install's)
+secret = "monitoring.secret"  # the secret to prove
+```
+
+**Certificates.** `rata install` creates this install's certificate
+authority once, and issues and renews the server certificate its services
+use. To let another host connect to this one, copy this host's
+`work/public/ca.crt` (or `rata cert --pem`) into a package's `public/`
+folder there, say as `prod2.crt`, and name it in `cert`. `cert = false`
+turns TLS off for a service. `rata cert` shows both certificates; `rata cert
+new --host` or `--ca` replaces them. rata never replaces the authority by
+itself and warns a year before it expires.
+
+**Secrets.** `rata secret ops/private/monitoring.secret` creates a secret.
+Copy the file to the hosts on both ends, into a package's `private/` folder,
+which must be readable by its owner only. A client proves it holds the secret
+without sending it. A service with no secrets answers anyone who can reach it;
+where it listens (`host`) decides who that is.
+
+`rata install` merges every package's `private/` and `public/` into
+`work/private` and `work/public`, which is all services and clients read.
+A `private/` folder and its files must be owner-only, or `rata install`
+refuses them and says how to fix it: mode 700 and 600 on Unix; on Windows,
+no access for anyone but the owner, SYSTEM, and Administrators.
+It also writes `work/cfg/rmp.json`, each RMP service's settings resolved,
+for the RMP libraries in other languages (C and C++ in `rmp/c`, Python in
+`rmp/python`, JavaScript in `rmp/js`, Java in `rmp/java`).
+
+**Settings.** Each can go in a `[[service]]` or, as a default for all, at the
+top of the file:
+
+| Setting | Default | Meaning |
+|---|---|---|
+| `host` | `"localhost"` | Local: addresses to listen on (loopback is always included). Remote: where to connect |
+| `port` | | The RMP port (7767 is RMP's default) |
+| `cert` | OS trust store + own CA | A `.crt` in `work/public` to trust instead, or `false` for no TLS |
+| `secret` | `false` | `.secret` files (globs allowed) a service accepts, or the one a remote service presents |
+| `max_message` | `"1MB"` | Largest message |
+| `max_inflight` | `64` | Requests waiting per connection (local) |
+| `handshake_timeout` | `"5s"` | Time for a client to answer the challenge (local) |
+| `connect_timeout`, `request_timeout` | `"5s"`, `"10s"` | Client timeouts (remote) |
+| `ping` | `"30s"` | WebSocket ping when idle (`"0s"`: off) |
+| `keepalive`, `user_timeout` | `"30s"` | TCP keepalive and Linux `TCP_USER_TIMEOUT` (`"0s"`: off) |
+| `nodelay`, `quickack` | `true`, `false` | `TCP_NODELAY`, Linux `TCP_QUICKACK` |
+| `send_buffer`, `recv_buffer` | system | Socket buffer sizes |
+| `dscp` | | Traffic class, 0 to 63 |
+| `busy_poll` | `false` | Spin instead of sleeping (lowest latency; uses a CPU core) |
+| `workers` | `2` | Threads for slow handlers (local) |
+| `cpu` | none | Pin the network thread to this CPU (a list: one per network thread, in order) (local; Linux) |
+| `realtime` | `false` | Run the network thread under `SCHED_FIFO` at this priority, 1 to 99 (local; Linux; needs `CAP_SYS_NICE` or an `rtprio` limit) |
+| `lock_memory` | `false` | Lock the service's memory so it is never paged out (local; Linux; needs `CAP_IPC_LOCK` or a `memlock` limit) |
+
+A setting that doesn't apply to an entry is an error. Extra names for the
+server certificate go in `cert_names`, and interfaces to leave out of it in
+`cert_exclude` (both top-level).
+
+**Trying it.** `rmp test SERVICE TOPIC [CONTENT]` sends one request:
+
+```text
+$ rmp test PROD2_MONITOR info -v
+connected  prod2.example.com:7767 (10.0.0.6:7767)  TLS  3.2 ms
+secret     asked for; proved
+reply      ok in 0.21 ms (id MAIN00000001A)
+{ "service": "RATA_MONITOR", ... }
+```
+
+It exits 0, 1, or 2 for a reply whose status is `ok`, `warn`, or `error`,
+and 3 when the request couldn't be made. `--ignore CODE` resubmits past a
+warning.
+
+`rata status -v` shows where each local service serves RMP, and, without
+names, lists the remote services after the local ones:
+
+```text
+RATA_MONITOR  running  4120  rata Monitor
+    rmp        port 7767 on localhost; TLS; no secret
+
+REMOTE         ADDRESS                 DESCRIPTION
+PROD2_MONITOR  prod2.example.com:7767  The monitor on prod2
+    rmp        TLS, trusting prod2.crt; secret monitoring.secret
+```
+
 ## Directory layout
 
 ```text
@@ -932,6 +1046,8 @@ $RATA/
 ├── core/cfg/              config sources (edit these, then run rata install)
 ├── <package>/cfg/         config sources of add-on packages
 ├── <package>/include/     cron.toml and service.toml entries of add-on packages
+├── <package>/private/     RMP secrets (*.secret; owner-only)
+├── <package>/public/      CA certificates of hosts to trust (*.crt)
 └── work/
     ├── cfg/               config rendered by rata install (read-only)
     ├── cfg/service.toml   service configuration
@@ -942,6 +1058,8 @@ $RATA/
     ├── log/               one log file per start
     ├── log/cron/          one log file per job run
     ├── monitor/           stats recorded by rata-monitor
+    ├── private/           secrets and this install's keys (built by rata install; owner-only)
+    ├── public/            this install's ca.crt and the trusted certificates (built by rata install)
     └── run/               lock files; cron/ for jobs; on Windows, bin/ with program copies
 ```
 

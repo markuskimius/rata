@@ -1,0 +1,21 @@
+{
+  "name": "rata-rmp",
+  "version": "0.0.2",
+  "description": "RMP, the rata messaging protocol: client and server for Node, client for browsers",
+  "type": "module",
+  "license": "MIT OR Apache-2.0",
+  "author": "Mark Kim",
+  "repository": { "type": "git", "url": "git+https://github.com/markuskimius/rata.git", "directory": "rmp/js" },
+  "homepage": "https://github.com/markuskimius/rata/blob/main/docs/rmp.md",
+  "engines": { "node": ">=22" },
+  "exports": {
+    ".": {
+      "types": "./src/index.d.ts",
+      "browser": "./src/browser.js",
+      "default": "./src/index.js"
+    },
+    "./browser": { "types": "./src/browser.d.ts", "default": "./src/browser.js" }
+  },
+  "files": ["src", "README.md", "LICENSE-MIT", "LICENSE-APACHE"],
+  "scripts": { "test": "node --test tests/rmp.test.js" }
+}

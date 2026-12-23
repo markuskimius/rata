@@ -333,6 +333,9 @@ mod tests {
             stop_timeout: None,
             explicit_start: false,
             explicit_stop: false,
+            port: None,
+            host: None,
+            rmp: Default::default(),
         };
         let mut c = Collector::new();
         let s = c.sample(&rata, &cfg, std::slice::from_ref(&me));

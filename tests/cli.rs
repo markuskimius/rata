@@ -1834,3 +1834,347 @@ fn lost_runner(env: &Env) {
         env.run_lines()
     );
 }
+
+// ---------------------------------------------------------------- RMP
+
+/// A free TCP port on this machine.
+fn free_port() -> u16 {
+    std::net::TcpListener::bind("127.0.0.1:0")
+        .unwrap()
+        .local_addr()
+        .unwrap()
+        .port()
+}
+
+#[test]
+fn rmp_certs_secrets_and_requests() {
+    let env = Env::new("rmp");
+    let root = env.root().join("inst");
+    let rata = |args: &[&str]| {
+        let mut c = Command::cargo_bin("rata").unwrap();
+        c.env("RATA", &root)
+            .env("RATA_LOCK_TIMEOUT", "5")
+            .timeout(Duration::from_secs(60))
+            .args(args);
+        c
+    };
+    let rmp = |args: &[&str]| {
+        let mut c = Command::cargo_bin("rmp").unwrap();
+        c.env("RATA", &root)
+            .timeout(Duration::from_secs(60))
+            .args(args);
+        c
+    };
+    let mut c = Command::cargo_bin("rata").unwrap();
+    c.env_remove("RATA").arg("init").arg(&root);
+    c.assert().code(0);
+
+    // rata init created this install's authority and server certificate.
+    let ca_pem = root.join("work/public/ca.crt");
+    assert!(ca_pem.is_file());
+    rata(&["cert"]).assert().code(0).stdout(
+        predicate::str::contains("CA           rata CA")
+            .and(predicate::str::contains("server cert  ")),
+    );
+    rata(&["cert", "--pem"])
+        .assert()
+        .code(0)
+        .stdout(predicate::str::starts_with("-----BEGIN CERTIFICATE-----"));
+    rata(&["cert", "new"])
+        .assert()
+        .code(0)
+        .stdout(predicate::str::contains("server cert  kept"));
+    rata(&["cert", "new", "--host"])
+        .assert()
+        .code(0)
+        .stdout(predicate::str::contains("renewed"));
+
+    // A package with a secret and a copy of this install's CA, used by a
+    // remote service entry that points back at this machine.
+    let secret = root.join("ops/private/mon.secret");
+    rata(&["secret", secret.to_str().unwrap()])
+        .assert()
+        .code(0)
+        .stdout(predicate::str::starts_with("wrote "));
+    rata(&["secret", secret.to_str().unwrap()])
+        .assert()
+        .code(0)
+        .stdout(predicate::str::contains("presented"))
+        .stdout(predicate::str::contains("rmp1_").not());
+    std::fs::create_dir_all(root.join("ops/public")).unwrap();
+    std::fs::create_dir_all(root.join("ops/include")).unwrap();
+    std::fs::copy(&ca_pem, root.join("ops/public/self.crt")).unwrap();
+    let port = free_port();
+    std::fs::write(
+        root.join("ops/include/service.toml"),
+        format!(
+            "[[service]]\nname = \"SELF\"\nhost = \"localhost\"\nport = {port}\ncert = \"self.crt\"\nsecret = \"mon.secret\"\n"
+        ),
+    )
+    .unwrap();
+    std::fs::write(
+        root.join("core/cfg/service.toml"),
+        format!(
+            "[[service]]\nname = \"TESTRMP\"\nstart = {}\nport = {port}\nsecret = \"*.secret\"\n\n\
+             {{% include glob(\"*/include/service.toml\") %}}\n",
+            env.svc("rmp", &["--rmp", "TESTRMP"])
+        ),
+    )
+    .unwrap();
+    rata(&["install"])
+        .assert()
+        .code(0)
+        .stdout(predicate::str::contains("+ ops/include/service.toml"));
+    assert!(root.join("work/private/mon.secret").is_file());
+    assert!(root.join("work/public/self.crt").is_file());
+    // rmp.json resolves each RMP service for the other languages' libraries.
+    let rmp_json: Value =
+        serde_json::from_slice(&std::fs::read(root.join("work/cfg/rmp.json")).unwrap()).unwrap();
+    let selfsvc = &rmp_json["services"]["SELF"];
+    assert_eq!(selfsvc["remote"], true);
+    assert_eq!(selfsvc["connect"]["port"], port);
+    assert_eq!(selfsvc["connect"]["tls"], "file");
+    assert_eq!(selfsvc["connect"]["cert"], "self.crt");
+    assert_eq!(selfsvc["connect"]["secret"], "mon.secret");
+    let local = &rmp_json["services"]["TESTRMP"];
+    assert_eq!(local["remote"], false);
+    assert_eq!(local["serve"]["secrets"], serde_json::json!(["mon.secret"]));
+    assert_eq!(
+        local["serve"]["listen"],
+        serde_json::json!([format!("127.0.0.1:{port}"), format!("[::1]:{port}")])
+    );
+    assert_eq!(local["connect"]["tls"], "default");
+    assert!(
+        !std::fs::read_to_string(root.join("work/cfg/rmp.json"))
+            .unwrap()
+            .contains("rmp1_")
+    );
+    // status -v shows where TESTRMP serves RMP, and the remote entry.
+    rata(&["status", "-v"]).assert().code(2).stdout(
+        predicate::str::contains("    rmp        port ")
+            .and(predicate::str::contains(
+                "on localhost; TLS; secret *.secret",
+            ))
+            .and(predicate::str::contains("REMOTE"))
+            .and(predicate::str::contains(format!(
+                "SELF    localhost:{port}"
+            )))
+            .and(predicate::str::contains(
+                "TLS, trusting self.crt; secret mon.secret",
+            )),
+    );
+    rata(&["status"])
+        .assert()
+        .code(2)
+        .stdout(predicate::str::contains("REMOTE").not());
+    rata(&["start", "TESTRMP"]).assert().code(0);
+    rata(&["start", "SELF"])
+        .assert()
+        .code(3)
+        .stderr(predicate::str::contains("is a remote service"));
+
+    // Wait for the server.
+    let deadline = std::time::Instant::now() + Duration::from_secs(10);
+    while rmp(&["test", "TESTRMP", "ping"])
+        .output()
+        .unwrap()
+        .status
+        .code()
+        != Some(0)
+    {
+        assert!(
+            std::time::Instant::now() < deadline,
+            "TESTRMP never answered"
+        );
+        std::thread::sleep(Duration::from_millis(100));
+    }
+
+    rmp(&["test", "TESTRMP", "echo", r#"{"a":1}"#])
+        .assert()
+        .code(0)
+        .stdout(predicate::str::contains("\"a\": 1"));
+    rmp(&["test", "SELF", "echo", "[1,2]", "--json"])
+        .assert()
+        .code(0)
+        .stdout("[1,2]\n");
+    rmp(&["test", "SELF", "big"])
+        .assert()
+        .code(1)
+        .stderr(predicate::str::contains("this request is big (big)"));
+    rmp(&["test", "SELF", "big", "--ignore", "big"])
+        .assert()
+        .code(0)
+        .stdout(predicate::str::contains("done"));
+    rmp(&["test", "SELF", "nope"])
+        .assert()
+        .code(2)
+        .stderr(predicate::str::contains("unknown_topic"));
+    rmp(&["test", &format!("127.0.0.1:{port}"), "ping", "--plain"])
+        .assert()
+        .code(3)
+        .stderr(predicate::str::contains("auth_required"));
+    rmp(&["test", "SELF", "ping", "-v"])
+        .assert()
+        .code(0)
+        .stderr(predicate::str::contains("TLS").and(predicate::str::contains("asked for; proved")));
+    rata(&["stop", "TESTRMP"]).assert().code(0);
+
+    // A remote service whose secret matches more than one file is an error,
+    // and so is a secret others can read.
+    std::fs::write(
+        root.join("ops/include/service.toml"),
+        format!("[[service]]\nname = \"SELF\"\nhost = \"localhost\"\nport = {port}\nsecret = \"*.secret\"\n"),
+    )
+    .unwrap();
+    rata(&[
+        "secret",
+        root.join("ops/private/other.secret").to_str().unwrap(),
+    ])
+    .assert()
+    .code(0);
+    rata(&["install"])
+        .assert()
+        .code(3)
+        .stderr(predicate::str::contains("secret matches 2 files"));
+    std::fs::remove_file(root.join("ops/private/other.secret")).unwrap();
+    rata(&["install"]).assert().code(0);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        std::fs::set_permissions(&secret, std::fs::Permissions::from_mode(0o644)).unwrap();
+        rata(&["install"])
+            .assert()
+            .code(3)
+            .stderr(predicate::str::contains("chmod 600 ops/private/mon.secret"));
+    }
+}
+
+#[test]
+fn monitor_serves_status_over_rmp() {
+    let env = Env::new("monrmp");
+    env.monitored(false);
+    let port = free_port();
+    let cfg_path = env.root().join("work/cfg/service.toml");
+    let cfg = std::fs::read_to_string(&cfg_path).unwrap();
+    env.write_config(&cfg.replacen(
+        "explicit_stop = true\n",
+        &format!("explicit_stop = true\nport = {port}\n"),
+        1,
+    ));
+    env.rata(&["cert", "new"]).assert().code(0);
+    env.rata(&["start"]).assert().code(0);
+    wait_for_rows(&env, 1);
+    let rmp = |args: &[&str]| {
+        let mut c = Command::cargo_bin("rmp").unwrap();
+        c.env("RATA", env.root())
+            .timeout(Duration::from_secs(60))
+            .args(args);
+        c
+    };
+
+    let out = rmp(&["test", "RATA_MONITOR", "status", "--json"])
+        .output()
+        .unwrap();
+    assert_eq!(
+        out.status.code(),
+        Some(0),
+        "{}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+    let served: Value = serde_json::from_slice(&out.stdout).unwrap();
+    let mon = env.rata(&["mon", "--json"]).output().unwrap();
+    let local: Value = serde_json::from_slice(&mon.stdout).unwrap();
+    // The same document as rata mon --json (times aside).
+    let keys = |v: &Value| v.as_object().unwrap().keys().cloned().collect::<Vec<_>>();
+    assert_eq!(keys(&served), keys(&local));
+    assert_eq!(served["version"], 1);
+    assert_eq!(served["monitor"], "running");
+    assert_eq!(served["fresh"], true);
+    let names = |v: &Value| {
+        v["services"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|s| s["name"].clone())
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(names(&served), names(&local));
+    assert_eq!(served["time"], local["time"]);
+
+    let out = rmp(&["test", "RATA_MONITOR", "info", "--json"])
+        .output()
+        .unwrap();
+    let info: Value = serde_json::from_slice(&out.stdout).unwrap();
+    assert_eq!(
+        info["topics"],
+        serde_json::json!(["info", "ping", "status"])
+    );
+    assert!(
+        info["server"]
+            .as_str()
+            .unwrap()
+            .starts_with("rata-monitor ")
+    );
+    env.rata(&["stop", "RATA_MONITOR"]).assert().code(0);
+
+    // A port that is already taken stops the monitor, so the start fails.
+    let held = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let taken = held.local_addr().unwrap().port();
+    let cfg = std::fs::read_to_string(&cfg_path).unwrap();
+    env.write_config(&cfg.replace(&format!("port = {port}\n"), &format!("port = {taken}\n")));
+    env.rata(&["start", "RATA_MONITOR"]).assert().code(3);
+    let log = std::fs::read_dir(env.root().join("work/log"))
+        .unwrap()
+        .map(|e| e.unwrap().path())
+        .filter(|p| p.to_string_lossy().contains("RATA_MONITOR_"))
+        .map(|p| std::fs::read_to_string(p).unwrap())
+        .collect::<String>();
+    assert!(log.contains("cannot serve RMP"), "{log}");
+    drop(held);
+    env.rata(&["stop"]).assert().code(0);
+}
+
+#[test]
+fn rmp_conformance_over_the_network() {
+    // Two free ports in a row for the conformance server.
+    let port = loop {
+        let p = free_port();
+        if p < u16::MAX && std::net::TcpListener::bind(("127.0.0.1", p + 1)).is_ok() {
+            break p;
+        }
+    };
+    let mut server = StdCommand::new(env!("CARGO_BIN_EXE_rmp"))
+        .args(["conformance-server", "--port", &port.to_string()])
+        .stdout(std::process::Stdio::null())
+        .stderr(std::process::Stdio::null())
+        .spawn()
+        .unwrap();
+    let deadline = std::time::Instant::now() + Duration::from_secs(10);
+    while std::net::TcpStream::connect(("127.0.0.1", port + 1)).is_err() {
+        assert!(
+            std::time::Instant::now() < deadline,
+            "the conformance server didn't start"
+        );
+        std::thread::sleep(Duration::from_millis(50));
+    }
+    let open = format!("127.0.0.1:{port}");
+    let secret = format!("127.0.0.1:{}", port + 1);
+    let out = Command::cargo_bin("rmp")
+        .unwrap()
+        .args(["conformance", &open, "--secret-addr", &secret])
+        .timeout(Duration::from_secs(120))
+        .output()
+        .unwrap();
+    let text = String::from_utf8_lossy(&out.stdout).to_string();
+    // Without --secret-addr, the secret cases are skipped.
+    let partial = Command::cargo_bin("rmp")
+        .unwrap()
+        .args(["conformance", &open, "--case", "challenge"])
+        .output()
+        .unwrap();
+    let _ = server.kill();
+    let _ = server.wait();
+    assert_eq!(out.status.code(), Some(0), "{text}");
+    assert!(text.contains(" passed, 0 failed, 0 skipped"), "{text}");
+    assert!(String::from_utf8_lossy(&partial.stdout).contains("skip  challenge_comes_first"));
+}

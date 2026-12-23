@@ -6,14 +6,21 @@
 # README, for every option.
 version = 1
 
+# RMP, the rata messaging protocol, listens on this machine only by default.
+# To let other machines reach the services below that have a port:
+#host = ["0.0.0.0", "::"]
+
 # The rata monitor records host and per-service stats to $RATA/work/monitor;
 # view them with `rata mon`. explicit_stop keeps a bare `rata stop` from
 # stopping it: stop it with `rata stop RATA_MONITOR` or `rata stop --all`.
+# It also serves its status over RMP on port 7767 (try: rmp test RATA_MONITOR
+# status). Two rata installs on one machine need different ports.
 [[service]]
 name          = "RATA_MONITOR"
 description   = "rata Monitor"
 start         = "rata-monitor"
 explicit_stop = true
+port          = 7767
 
 # The rata scheduler runs the jobs in $RATA/work/cfg/cron.toml; see them with
 # `rata job`. A bare `rata stop` leaves it running, and stopping it never

@@ -1,0 +1,21 @@
+line_endings = "LF"
+language = "C"
+include_guard = "RATA_RMP_H"
+cpp_compat = true
+documentation_style = "c99"
+style = "type"
+usize_is_size_t = true
+header = """/*
+ * rata_rmp.h: the C interface to RMP, the rata messaging protocol.
+ * Generated from rmp/c/src/lib.rs by cbindgen; don't edit by hand.
+ * The protocol is described in docs/rmp.md.
+ */"""
+sys_includes = ["stddef.h", "stdint.h"]
+no_includes = true
+
+[export]
+include = ["rmp_issue", "rmp_error"]
+
+[enum]
+rename_variants = "ScreamingSnakeCase"
+prefix_with_name = true

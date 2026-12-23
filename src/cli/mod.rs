@@ -24,6 +24,7 @@ use crate::service;
 mod job;
 mod mon;
 mod output;
+mod tls;
 
 use output::Printer;
 
@@ -70,7 +71,8 @@ Monitoring:
   host and per-service stats every 30 seconds as CSV files in
   $RATA/work/monitor, checks them against the thresholds in monitor.toml,
   and can run a command when a check changes level. 'rata mon' shows the
-  system status and the latest sample.
+  system status and the latest sample. With a port (rata init sets 7767), the
+  monitor also serves that status over RMP: rmp test RATA_MONITOR status.
 
 Jobs:
   The RATA_CRON service (rata-cron, set up by 'rata init') runs the jobs in
@@ -84,6 +86,12 @@ Archiving:
   $RATA/work/cfg/archive.toml says. 'rata init' sets it to compress logs and
   monitor files after 3 days and delete them after 90, and adds an ARCHIVE
   job that runs it every night.
+
+Messaging (RMP):
+  A service with a port serves RMP, the rata messaging protocol (JSON over
+  WebSocket, TLS by default); a [[service]] without start is a remote one.
+  'rata cert' shows this install's certificates, 'rata secret' makes shared
+  secrets, and the rmp command sends requests ('rmp test'). See docs/rmp.md.
 
 Config:
   Edit the config sources in $RATA/core/cfg (and other $RATA/*/cfg
@@ -109,6 +117,38 @@ Exit codes:
 
 Run 'rata help <command>' for more on a specific command.";
 
+const CERT_AFTER_HELP: &str = "\
+rata install creates this install's certificate authority once, and issues
+and renews the server certificate its RMP services use (when it is missing,
+the host's names change, or a third of its lifetime is left). Other hosts
+trust this one through the authority's public certificate: copy
+work/public/ca.crt into a package's public/ folder there, and name it in the
+remote service's cert setting.
+
+  rata cert             show the authority and the server certificate
+  rata cert --pem       print work/public/ca.crt
+  rata cert new         create what is missing or due
+  rata cert new --host  issue a new server key and certificate now
+  rata cert new --ca    replace the authority (after a break-in, or near its
+                        expiry); copy the new ca.crt to every host that
+                        connects to this one
+
+rata never replaces the authority by itself; it warns a year before it
+expires.";
+
+const SECRET_AFTER_HELP: &str = "\
+A secret is a random value a client proves it holds, without sending it.
+Put secret files in a package's private/ folder (owner-only), and name them
+in a service's secret setting; rata install copies them to work/private.
+
+  rata secret FILE           create FILE, or show its secrets' fingerprints
+  rata secret FILE --rotate  add a new secret as the first line (clients
+                             prove the first; services accept every line)
+  rata secret -              print a new secret
+
+A secret itself is never shown: compare fingerprints to check that two hosts
+hold the same one.";
+
 const START_AFTER_HELP: &str = "\
 Starts each service whose start command (or psline) does not match a running
 process. Each start writes a new log file in $RATA/work/log. A service that
@@ -128,6 +168,11 @@ Without names, services that set explicit_start or explicit_stop are
 skipped.";
 
 const STATUS_AFTER_HELP: &str = "\
+With -v, a service that serves RMP also shows where it listens, whether it
+uses TLS, and which secrets it accepts; without NAMEs, remote services
+(entries without start) are listed after the local ones. To check that a
+remote service answers, use rmp test SERVICE ping.
+
 Exit status is 0 if all listed services are running, 2 if any are stopped.";
 
 const MON_AFTER_HELP: &str = "\
@@ -327,7 +372,7 @@ enum Command {
         #[arg(value_name = "NAME")]
         names: Vec<String>,
 
-        /// Show matched PIDs, full command lines, and near misses
+        /// Show matched PIDs, full command lines, near misses, and RMP settings
         #[arg(short, long)]
         verbose: bool,
 
@@ -415,6 +460,30 @@ enum Command {
     #[command(help_template = SUB_TEMPLATE, after_help = CHECK_AFTER_HELP)]
     Check,
 
+    /// Show or replace this install's TLS certificates
+    #[command(help_template = SUB_TEMPLATE, after_help = CERT_AFTER_HELP)]
+    Cert {
+        #[command(subcommand)]
+        action: Option<CertCommand>,
+
+        /// Print the authority's public certificate (work/public/ca.crt),
+        /// to copy to other hosts
+        #[arg(long)]
+        pem: bool,
+    },
+
+    /// Create a secret, or show a secret file's fingerprints
+    #[command(help_template = SUB_TEMPLATE, after_help = SECRET_AFTER_HELP)]
+    Secret {
+        /// The .secret file (- prints a new secret instead)
+        #[arg(value_name = "FILE")]
+        file: String,
+
+        /// Add a new secret as the first line, keeping the others
+        #[arg(long)]
+        rotate: bool,
+    },
+
     /// Show this help, or help for a command
     #[command(help_template = SUB_TEMPLATE)]
     Help {
@@ -426,6 +495,22 @@ enum Command {
     /// Windows graceful-stop helper (internal)
     #[command(name = "__ctrl-break", hide = true)]
     CtrlBreak { pid: u32, allowed: Vec<u32> },
+}
+
+#[derive(Subcommand, Debug)]
+enum CertCommand {
+    /// Create what is missing or due; with --host or --ca, replace it now
+    #[command(help_template = SUB_TEMPLATE)]
+    New {
+        /// Issue a new server key and certificate under the same authority
+        #[arg(long)]
+        host: bool,
+
+        /// Create a new authority (and server certificate). Every host that
+        /// connects to this one needs the new work/public/ca.crt
+        #[arg(long, conflicts_with = "host")]
+        ca: bool,
+    },
 }
 
 #[derive(Subcommand, Debug)]
@@ -632,10 +717,25 @@ fn dispatch(cli: Cli) -> Result<u8, Error> {
             let reports = service::status(&rata, &services);
             if json {
                 p.status_json(&reports);
-            } else if services.is_empty() {
+            } else if services.is_empty()
+                && !(verbose && names.is_empty() && !config.remotes.is_empty())
+            {
                 p.note("no services configured");
             } else {
-                p.status(&reports, verbose);
+                let endpoints: std::collections::BTreeMap<String, String> = if verbose {
+                    services
+                        .iter()
+                        .filter_map(|s| Some((s.name.clone(), rmp_endpoint(&config, s)?)))
+                        .collect()
+                } else {
+                    Default::default()
+                };
+                if !services.is_empty() {
+                    p.status(&reports, verbose, &endpoints);
+                }
+                if verbose && names.is_empty() {
+                    p.remotes(&config);
+                }
             }
             Ok(
                 if reports.iter().all(|r| r.state == service::State::Running) {
@@ -742,6 +842,14 @@ fn dispatch(cli: Cli) -> Result<u8, Error> {
             output::install(&report, check, quiet);
             Ok(if report.ok() { EXIT_OK } else { EXIT_FAILED })
         }
+        Command::Cert { action, pem } => {
+            let rata = Rata::from_env()?;
+            match action {
+                None => tls::show(&rata, pem),
+                Some(CertCommand::New { host, ca }) => tls::new(&rata, host, ca),
+            }
+        }
+        Command::Secret { file, rotate } => tls::secret(&file, rotate),
         Command::Check => {
             let (rata, config) = load()?;
             let all: Vec<_> = config.services.iter().collect();
@@ -788,6 +896,36 @@ fn ctrl_break(pid: u32, allowed: &[u32]) -> u8 {
 fn ctrl_break(_pid: u32, _allowed: &[u32]) -> u8 {
     eprintln!("error: __ctrl-break is only used on Windows");
     EXIT_FAILED
+}
+
+/// Where a local service serves RMP, for `rata status -v`: its listen
+/// addresses, TLS, and the secrets it accepts.
+fn rmp_endpoint(config: &crate::config::Config, svc: &crate::config::Service) -> Option<String> {
+    let port = svc.port?;
+    let eff = config.rmp_for(&svc.rmp);
+    Some(format!(
+        "port {port} on {}; {}; {}",
+        config.listen_hosts(svc).join(", "),
+        rmp_tls(&eff.cert),
+        rmp_secret(&eff.secret)
+    ))
+}
+
+fn rmp_tls(cert: &Option<crate::config::CertSetting>) -> String {
+    use crate::config::CertSetting;
+    match cert {
+        Some(CertSetting::Off) => "no TLS".into(),
+        Some(CertSetting::File(f)) => format!("TLS, trusting {f}"),
+        _ => "TLS".into(),
+    }
+}
+
+fn rmp_secret(secret: &Option<crate::config::SecretSetting>) -> String {
+    use crate::config::SecretSetting;
+    match secret {
+        Some(SecretSetting::Files(f)) if !f.is_empty() => format!("secret {}", f.join(", ")),
+        _ => "no secret".into(),
+    }
 }
 
 #[cfg(test)]

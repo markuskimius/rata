@@ -20,6 +20,7 @@
 //! | `archive` | | [`archive`](mod@archive): compressing, moving, and deleting old files (implies `monitor`) |
 //! | `cron` | | [`cron`](mod@cron): scheduled jobs and the `rata-cron` binary (implies `monitor`) |
 //! | `rex` | | [`rex`](mod@rex): the rata expression language, and [`install`](mod@install) |
+//! | `rmp` | | [`rmp`](mod@rmp): the rata messaging protocol, server and client (draft) |
 //! | `cli` | yes | `cli` and the `rata` binary (implies `service`, `monitor`, `archive`, `cron`, and `rex`) |
 //!
 //! Library users that do not need the CLI can depend on
@@ -41,7 +42,7 @@ pub mod logfile;
 pub mod archive;
 #[cfg(feature = "cron")]
 pub mod cron;
-#[cfg(any(feature = "archive", feature = "rex"))]
+#[cfg(any(feature = "archive", feature = "rex", feature = "rmp"))]
 pub mod glob;
 #[cfg(feature = "service")]
 pub mod lock;
@@ -51,6 +52,8 @@ pub mod monitor;
 pub mod process;
 #[cfg(feature = "rex")]
 pub mod rex;
+#[cfg(feature = "rmp")]
+pub mod rmp;
 #[cfg(feature = "service")]
 pub mod service;
 

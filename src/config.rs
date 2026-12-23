@@ -11,7 +11,16 @@
 //! stop_timeout   = 10                            # optional; seconds; default 10
 //! explicit_start = false                         # optional; see Service
 //! explicit_stop  = false                         # optional; see Service
+//! port           = 7767                          # optional; serve RMP here
+//!
+//! [[service]]                                  # no start: a remote service,
+//! name = "PROD2_MONITOR"                       # reached over RMP
+//! host = "prod2.example.com"
+//! port = 7767
 //! ```
+//!
+//! RMP settings ([`RmpSettings`]) may also appear before the first
+//! `[[service]]`, as defaults for every service.
 //!
 //! Service names are case-sensitive in the file. On the command line they
 //! match case-insensitively when only one service matches (see
@@ -100,7 +109,159 @@ pub struct Service {
     /// Bare `stop` and `restart` skip this service; it stops only when named
     /// or with `--all`.
     pub explicit_stop: bool,
+    /// The RMP port the service listens on, if it serves RMP.
+    pub port: Option<u16>,
+    /// Addresses to listen on, overriding the top-level `host`.
+    pub host: Option<Vec<String>>,
+    /// The service's own RMP settings (see [`Config::rmp_for`] for the
+    /// effective ones).
+    pub rmp: RmpSettings,
 }
+
+/// A service on another machine (or another rata install), reached over
+/// RMP: a `[[service]]` without `start`.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Remote {
+    /// Identifier, unique among local and remote services.
+    pub name: String,
+    /// Short human-readable name.
+    pub description: Option<String>,
+    /// Host name or address to connect to.
+    pub host: String,
+    /// Port to connect to.
+    pub port: u16,
+    /// The entry's own RMP settings.
+    pub rmp: RmpSettings,
+}
+
+/// What a service's `cert` says.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum CertSetting {
+    /// `cert = false`: no TLS.
+    Off,
+    /// `cert = "name.crt"`: trust only this authority certificate in
+    /// `work/public`.
+    File(String),
+}
+
+/// What a service's `secret` says.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum SecretSetting {
+    /// `secret = false`: none.
+    Off,
+    /// File names or globs in `work/private`, such as `"*.secret"`.
+    Files(Vec<String>),
+}
+
+/// RMP settings of a service or, at the top of the file, the defaults for
+/// every service. `None` means not set here. See `docs/rmp.md`.
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct RmpSettings {
+    /// Which authority to trust for the service, or no TLS.
+    pub cert: Option<CertSetting>,
+    /// Secrets accepted (local) or presented (remote).
+    pub secret: Option<SecretSetting>,
+    /// The largest message, in bytes.
+    pub max_message: Option<u64>,
+    /// Requests that may wait per connection (local only).
+    pub max_inflight: Option<u32>,
+    /// Time allowed for the upgrade and the challenge response (local only).
+    pub handshake_timeout: Option<Duration>,
+    /// Time allowed to connect (remote only).
+    pub connect_timeout: Option<Duration>,
+    /// Time to wait for a reply (remote only).
+    pub request_timeout: Option<Duration>,
+    /// WebSocket ping interval when idle; zero turns it off.
+    pub ping: Option<Duration>,
+    /// TCP keepalive idle time; zero turns it off.
+    pub keepalive: Option<Duration>,
+    /// Linux `TCP_USER_TIMEOUT`; zero leaves the system default.
+    pub user_timeout: Option<Duration>,
+    /// `TCP_NODELAY`.
+    pub nodelay: Option<bool>,
+    /// Linux `TCP_QUICKACK`.
+    pub quickack: Option<bool>,
+    /// Socket send buffer size, in bytes.
+    pub send_buffer: Option<u64>,
+    /// Socket receive buffer size, in bytes.
+    pub recv_buffer: Option<u64>,
+    /// DSCP traffic class, 0 to 63.
+    pub dscp: Option<u8>,
+    /// Spin instead of sleeping while waiting for the network.
+    pub busy_poll: Option<bool>,
+    /// Worker threads for slow handlers (local only).
+    pub workers: Option<u32>,
+    /// CPUs for the network threads, in order (local only; Linux).
+    pub cpu: Option<Vec<u16>>,
+    /// `SCHED_FIFO` priority of the network thread, 1 to 99; 0 for normal
+    /// scheduling (local only; Linux).
+    pub realtime: Option<u8>,
+    /// Lock the service's memory (local only; Linux).
+    pub lock_memory: Option<bool>,
+}
+
+macro_rules! each_setting {
+    ($m:ident) => {
+        $m!(
+            cert,
+            secret,
+            max_message,
+            max_inflight,
+            handshake_timeout,
+            connect_timeout,
+            request_timeout,
+            ping,
+            keepalive,
+            user_timeout,
+            nodelay,
+            quickack,
+            send_buffer,
+            recv_buffer,
+            dscp,
+            busy_poll,
+            workers,
+            cpu,
+            realtime,
+            lock_memory
+        )
+    };
+}
+
+impl RmpSettings {
+    /// These settings, with any left unset taken from `base`.
+    pub fn over(&self, base: &RmpSettings) -> RmpSettings {
+        macro_rules! merge {
+            ($($f:ident),*) => {
+                RmpSettings { $($f: self.$f.clone().or_else(|| base.$f.clone()),)* }
+            };
+        }
+        each_setting!(merge)
+    }
+
+    /// The names of the settings that are set.
+    pub fn set_names(&self) -> Vec<&'static str> {
+        let mut v = Vec::new();
+        macro_rules! names {
+            ($($f:ident),*) => {
+                $(if self.$f.is_some() { v.push(stringify!($f)); })*
+            };
+        }
+        each_setting!(names);
+        v
+    }
+}
+
+/// Settings only a service that rata runs can use.
+const LOCAL_ONLY: [&str; 6] = [
+    "max_inflight",
+    "handshake_timeout",
+    "workers",
+    "cpu",
+    "realtime",
+    "lock_memory",
+];
+/// Settings only a remote service can use.
+const REMOTE_ONLY: [&str; 2] = ["connect_timeout", "request_timeout"];
 
 impl Service {
     /// The command line used to find this service's processes.
@@ -133,30 +294,307 @@ pub struct Config {
     pub path: PathBuf,
     /// Config format version.
     pub version: i64,
-    /// Services, in file order.
+    /// Services rata runs, in file order.
     pub services: Vec<Service>,
+    /// Remote services (no `start`), in file order.
+    pub remotes: Vec<Remote>,
+    /// Addresses RMP services listen on (top-level `host`); default
+    /// `localhost`.
+    pub host: Vec<String>,
+    /// Top-level RMP settings: defaults for every service.
+    pub rmp: RmpSettings,
+    /// Extra names and addresses for this install's server certificate.
+    pub cert_names: Vec<String>,
+    /// Interfaces (globs) whose addresses stay out of the certificate.
+    pub cert_exclude: Vec<String>,
 }
 
-#[derive(Deserialize)]
-#[serde(deny_unknown_fields)]
-struct RawConfig {
-    version: Option<Spanned<i64>>,
-    #[serde(default)]
-    service: Vec<RawService>,
+/// The default RMP listen address.
+pub const DEFAULT_HOST: &str = "localhost";
+
+/// Declare a raw TOML table that also takes every RMP setting, kept as
+/// TOML values and checked by [`parse_settings`].
+macro_rules! with_settings {
+    ($(#[$m:meta])* struct $name:ident { $($(#[$fm:meta])* $f:ident : $t:ty,)* }) => {
+        $(#[$m])*
+        struct $name {
+            $($(#[$fm])* $f: $t,)*
+            cert: Option<Spanned<toml::Value>>,
+            secret: Option<Spanned<toml::Value>>,
+            max_message: Option<Spanned<toml::Value>>,
+            max_inflight: Option<Spanned<toml::Value>>,
+            handshake_timeout: Option<Spanned<toml::Value>>,
+            connect_timeout: Option<Spanned<toml::Value>>,
+            request_timeout: Option<Spanned<toml::Value>>,
+            ping: Option<Spanned<toml::Value>>,
+            keepalive: Option<Spanned<toml::Value>>,
+            user_timeout: Option<Spanned<toml::Value>>,
+            nodelay: Option<Spanned<toml::Value>>,
+            quickack: Option<Spanned<toml::Value>>,
+            send_buffer: Option<Spanned<toml::Value>>,
+            recv_buffer: Option<Spanned<toml::Value>>,
+            dscp: Option<Spanned<toml::Value>>,
+            busy_poll: Option<Spanned<toml::Value>>,
+            workers: Option<Spanned<toml::Value>>,
+            cpu: Option<Spanned<toml::Value>>,
+            realtime: Option<Spanned<toml::Value>>,
+            lock_memory: Option<Spanned<toml::Value>>,
+        }
+
+        impl $name {
+            fn settings(&self) -> Vec<(&'static str, &Spanned<toml::Value>)> {
+                [
+                    ("cert", &self.cert),
+                    ("secret", &self.secret),
+                    ("max_message", &self.max_message),
+                    ("max_inflight", &self.max_inflight),
+                    ("handshake_timeout", &self.handshake_timeout),
+                    ("connect_timeout", &self.connect_timeout),
+                    ("request_timeout", &self.request_timeout),
+                    ("ping", &self.ping),
+                    ("keepalive", &self.keepalive),
+                    ("user_timeout", &self.user_timeout),
+                    ("nodelay", &self.nodelay),
+                    ("quickack", &self.quickack),
+                    ("send_buffer", &self.send_buffer),
+                    ("recv_buffer", &self.recv_buffer),
+                    ("dscp", &self.dscp),
+                    ("busy_poll", &self.busy_poll),
+                    ("workers", &self.workers),
+                    ("cpu", &self.cpu),
+                    ("realtime", &self.realtime),
+                    ("lock_memory", &self.lock_memory),
+                ]
+                .into_iter()
+                .filter_map(|(n, v)| v.as_ref().map(|v| (n, v)))
+                .collect()
+            }
+        }
+    };
 }
 
-#[derive(Deserialize)]
-#[serde(deny_unknown_fields)]
-struct RawService {
-    name: Spanned<String>,
-    description: Option<Spanned<String>>,
-    start: Spanned<CommandSpec>,
-    psline: Option<Spanned<CommandSpec>>,
-    stop_timeout: Option<Spanned<i64>>,
-    #[serde(default)]
-    explicit_start: bool,
-    #[serde(default)]
-    explicit_stop: bool,
+with_settings! {
+    #[derive(Deserialize)]
+    #[serde(deny_unknown_fields)]
+    struct RawConfig {
+        version: Option<Spanned<i64>>,
+        host: Option<Spanned<toml::Value>>,
+        cert_names: Option<Spanned<Vec<String>>>,
+        cert_exclude: Option<Spanned<Vec<String>>>,
+        #[serde(default)]
+        service: Vec<RawService>,
+    }
+}
+
+with_settings! {
+    #[derive(Deserialize)]
+    #[serde(deny_unknown_fields)]
+    struct RawService {
+        name: Spanned<String>,
+        description: Option<Spanned<String>>,
+        start: Option<Spanned<CommandSpec>>,
+        psline: Option<Spanned<CommandSpec>>,
+        stop_timeout: Option<Spanned<i64>>,
+        explicit_start: Option<Spanned<bool>>,
+        explicit_stop: Option<Spanned<bool>>,
+        host: Option<Spanned<toml::Value>>,
+        port: Option<Spanned<i64>>,
+    }
+}
+
+/// Where settings appear, for the checks that depend on it.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Scope {
+    Top,
+    Local,
+    Remote,
+}
+
+/// Parse a size: a whole number of bytes, or a number with `B`, `KB`, `MB`,
+/// or `GB` (units of 1024), such as `"1MB"`.
+pub fn parse_size(s: &str) -> std::result::Result<u64, String> {
+    let t = s.trim();
+    let end = t.find(|c: char| !c.is_ascii_digit()).unwrap_or(t.len());
+    let (num, unit) = t.split_at(end);
+    let bad = || format!("'{s}' is not a size such as \"64KB\" or \"1MB\"");
+    let n: u64 = num.parse().map_err(|_| bad())?;
+    let mult: u64 = match unit.trim().to_ascii_uppercase().as_str() {
+        "" | "B" => 1,
+        "KB" => 1 << 10,
+        "MB" => 1 << 20,
+        "GB" => 1 << 30,
+        _ => return Err(bad()),
+    };
+    n.checked_mul(mult).ok_or_else(bad)
+}
+
+/// Parse a duration: a whole number and a unit, `s`, `m`, `h`, or `d`
+/// (`30s`, `2m`, `1h`). These are elapsed times, unlike `rata archive`'s
+/// calendar ages.
+pub fn parse_duration(s: &str) -> std::result::Result<Duration, String> {
+    let t = s.trim();
+    let end = t.find(|c: char| !c.is_ascii_digit()).unwrap_or(t.len());
+    let (num, unit) = t.split_at(end);
+    let bad = || format!("'{s}' is not a duration such as \"30s\", \"2m\", \"1h\", or \"1d\"");
+    let n: u64 = num.parse().map_err(|_| bad())?;
+    let secs = match unit.trim() {
+        "s" => 1,
+        "m" => 60,
+        "h" => 3600,
+        "d" => 86400,
+        _ => return Err(bad()),
+    };
+    n.checked_mul(secs).map(Duration::from_secs).ok_or_else(bad)
+}
+
+fn file_name_ok(n: &str, ext: &str) -> bool {
+    n.len() > ext.len() && n.ends_with(ext) && !n.contains(['/', '\\'])
+}
+
+/// Check one setting's value.
+fn setting_value(
+    settings: &mut RmpSettings,
+    name: &str,
+    v: &toml::Value,
+) -> std::result::Result<(), String> {
+    use toml::Value as V;
+    let dur = |v: &V| match v {
+        V::String(s) => parse_duration(s),
+        _ => Err("expected a duration such as \"30s\"".to_string()),
+    };
+    let size = |v: &V| -> std::result::Result<u64, String> {
+        let n = match v {
+            V::Integer(i) if *i > 0 => *i as u64,
+            V::String(s) => parse_size(s)?,
+            _ => return Err("expected a size such as \"1MB\"".into()),
+        };
+        if n == 0 {
+            Err("must be more than 0".into())
+        } else {
+            Ok(n)
+        }
+    };
+    let flag = |v: &V| {
+        v.as_bool()
+            .ok_or_else(|| "expected true or false".to_string())
+    };
+    let int = |v: &V, lo: i64, hi: i64| match v.as_integer() {
+        Some(i) if (lo..=hi).contains(&i) => Ok(i),
+        _ => Err(format!("expected a whole number from {lo} to {hi}")),
+    };
+    match name {
+        "cert" => {
+            settings.cert = Some(match v {
+                V::Boolean(false) => CertSetting::Off,
+                V::Boolean(true) => {
+                    return Err("TLS is on by default; give a certificate file such as \"prod2.crt\", or false".into());
+                }
+                V::String(f) if file_name_ok(f, ".crt") => CertSetting::File(f.clone()),
+                _ => {
+                    return Err(
+                        "expected a file name ending in .crt (in work/public), or false".into(),
+                    );
+                }
+            })
+        }
+        "secret" => {
+            let files: Vec<String> =
+                match v {
+                    V::Boolean(false) => {
+                        settings.secret = Some(SecretSetting::Off);
+                        return Ok(());
+                    }
+                    V::String(f) => vec![f.clone()],
+                    V::Array(a) if !a.is_empty() => a
+                        .iter()
+                        .map(|x| {
+                            x.as_str()
+                                .map(str::to_string)
+                                .ok_or_else(|| "expected strings".to_string())
+                        })
+                        .collect::<std::result::Result<_, _>>()?,
+                    _ => return Err(
+                        "expected a file name or glob ending in .secret, a list of them, or false"
+                            .into(),
+                    ),
+                };
+            if let Some(bad) = files.iter().find(|f| !file_name_ok(f, ".secret")) {
+                return Err(format!(
+                    "'{bad}' must be a file name or glob ending in .secret (in work/private)"
+                ));
+            }
+            settings.secret = Some(SecretSetting::Files(files));
+        }
+        "max_message" => settings.max_message = Some(size(v)?),
+        "send_buffer" => settings.send_buffer = Some(size(v)?),
+        "recv_buffer" => settings.recv_buffer = Some(size(v)?),
+        "max_inflight" => settings.max_inflight = Some(int(v, 1, 1 << 20)? as u32),
+        "workers" => settings.workers = Some(int(v, 0, 1024)? as u32),
+        "dscp" => settings.dscp = Some(int(v, 0, 63)? as u8),
+        "handshake_timeout" => settings.handshake_timeout = Some(dur(v)?),
+        "connect_timeout" => settings.connect_timeout = Some(dur(v)?),
+        "request_timeout" => settings.request_timeout = Some(dur(v)?),
+        "ping" => settings.ping = Some(dur(v)?),
+        "keepalive" => settings.keepalive = Some(dur(v)?),
+        "user_timeout" => settings.user_timeout = Some(dur(v)?),
+        "nodelay" => settings.nodelay = Some(flag(v)?),
+        "quickack" => settings.quickack = Some(flag(v)?),
+        "busy_poll" => settings.busy_poll = Some(flag(v)?),
+        "lock_memory" => settings.lock_memory = Some(flag(v)?),
+        "realtime" => {
+            settings.realtime = Some(match v {
+                V::Boolean(false) => 0,
+                V::Integer(_) => int(v, 1, 99)? as u8,
+                _ => return Err("expected a priority from 1 to 99, or false".into()),
+            })
+        }
+        "cpu" => {
+            let one = |x: &toml::Value| -> std::result::Result<u16, String> {
+                int(x, 0, 1023).map(|n| n as u16)
+            };
+            settings.cpu = Some(match v {
+                V::Integer(_) => vec![one(v)?],
+                V::Array(a) if !a.is_empty() => {
+                    a.iter().map(one).collect::<std::result::Result<_, _>>()?
+                }
+                _ => return Err("expected a CPU number, or a list of them".into()),
+            })
+        }
+        _ => unreachable!("unknown setting {name}"),
+    }
+    for (field, d) in [
+        ("handshake_timeout", settings.handshake_timeout),
+        ("connect_timeout", settings.connect_timeout),
+        ("request_timeout", settings.request_timeout),
+    ] {
+        if field == name && d == Some(Duration::ZERO) {
+            return Err("must be more than 0s".into());
+        }
+    }
+    Ok(())
+}
+
+/// A `host` value: one address or name, or a list.
+fn host_value(v: &toml::Value) -> std::result::Result<Vec<String>, String> {
+    let list: Vec<String> = match v {
+        toml::Value::String(s) => vec![s.clone()],
+        toml::Value::Array(a) if !a.is_empty() => a
+            .iter()
+            .map(|x| {
+                x.as_str()
+                    .map(str::to_string)
+                    .ok_or_else(|| "expected strings".to_string())
+            })
+            .collect::<std::result::Result<_, _>>()?,
+        _ => return Err("expected a host name or address, or a list of them".into()),
+    };
+    if list
+        .iter()
+        .any(|h| h.trim().is_empty() || h.contains(char::is_whitespace))
+    {
+        return Err("a host can't be empty or contain spaces".into());
+    }
+    Ok(list)
 }
 
 impl Config {
@@ -211,9 +649,51 @@ impl Config {
             _ => CONFIG_VERSION,
         };
 
+        // Settings: check each value, and where it may appear.
+        let parse_settings = |items: Vec<(&'static str, &Spanned<toml::Value>)>,
+                              scope: Scope,
+                              svc: &str|
+         -> Result<RmpSettings> {
+            let mut out = RmpSettings::default();
+            for (field, v) in items {
+                let who = if svc.is_empty() {
+                    String::new()
+                } else {
+                    format!("service \"{svc}\": ")
+                };
+                if scope == Scope::Remote && LOCAL_ONLY.contains(&field) {
+                    return Err(invalid(
+                        v.span(),
+                        format!(
+                            "{who}{field} is only for services rata runs (this one has no start)"
+                        ),
+                    ));
+                }
+                if scope == Scope::Local && REMOTE_ONLY.contains(&field) {
+                    return Err(invalid(
+                        v.span(),
+                        format!("{who}{field} is only for remote services (ones without start)"),
+                    ));
+                }
+                setting_value(&mut out, field, v.get_ref())
+                    .map_err(|e| invalid(v.span(), format!("{who}{field}: {e}")))?;
+            }
+            Ok(out)
+        };
+
+        let top = parse_settings(raw.settings(), Scope::Top, "")?;
+        let host = match &raw.host {
+            Some(h) => {
+                host_value(h.get_ref()).map_err(|e| invalid(h.span(), format!("host: {e}")))?
+            }
+            None => vec![DEFAULT_HOST.to_string()],
+        };
+
         let mut seen: HashMap<String, usize> = HashMap::new();
+        let mut ports: HashMap<u16, String> = HashMap::new();
         let mut services = Vec::with_capacity(raw.service.len());
-        for s in raw.service {
+        let mut remotes = Vec::new();
+        for s in &raw.service {
             let name = s.name.get_ref();
             if let Err(msg) = validate_name(name) {
                 return Err(invalid(s.name.span(), msg));
@@ -234,7 +714,85 @@ impl Config {
                     format!("service \"{name}\": description must be a single line"),
                 ));
             }
-            for (field, spec) in [("start", Some(&s.start)), ("psline", s.psline.as_ref())] {
+            let port = match &s.port {
+                None => None,
+                Some(p) => match u16::try_from(*p.get_ref()) {
+                    Ok(n) if n > 0 => Some(n),
+                    _ => {
+                        return Err(invalid(
+                            p.span(),
+                            format!(
+                                "service \"{name}\": port must be from 1 to 65535 (got {})",
+                                p.get_ref()
+                            ),
+                        ));
+                    }
+                },
+            };
+            let svc_host = match &s.host {
+                None => None,
+                Some(h) => Some(
+                    host_value(h.get_ref())
+                        .map_err(|e| invalid(h.span(), format!("service \"{name}\": host: {e}")))?,
+                ),
+            };
+
+            let Some(start) = &s.start else {
+                // A remote service.
+                let Some(h) = &s.host else {
+                    return Err(invalid(
+                        s.name.span(),
+                        format!(
+                            "service \"{name}\" has no start; a remote service also needs host (and port)"
+                        ),
+                    ));
+                };
+                let host = svc_host.expect("parsed above");
+                if host.len() != 1 {
+                    return Err(invalid(
+                        h.span(),
+                        format!("service \"{name}\": a remote service has one host"),
+                    ));
+                }
+                let Some(port) = port else {
+                    return Err(invalid(
+                        s.name.span(),
+                        format!(
+                            "service \"{name}\" has no start; a remote service also needs port"
+                        ),
+                    ));
+                };
+                let process_only: [(&str, Option<Range<usize>>); 4] = [
+                    ("psline", s.psline.as_ref().map(|x| x.span())),
+                    ("stop_timeout", s.stop_timeout.as_ref().map(|x| x.span())),
+                    (
+                        "explicit_start",
+                        s.explicit_start.as_ref().map(|x| x.span()),
+                    ),
+                    ("explicit_stop", s.explicit_stop.as_ref().map(|x| x.span())),
+                ];
+                if let Some((field, Some(span))) =
+                    process_only.into_iter().find(|(_, sp)| sp.is_some())
+                {
+                    return Err(invalid(
+                        span,
+                        format!(
+                            "service \"{name}\": {field} is only for services rata runs (this one has no start)"
+                        ),
+                    ));
+                }
+                let rmp = parse_settings(s.settings(), Scope::Remote, name)?;
+                remotes.push(Remote {
+                    name: name.clone(),
+                    description: s.description.as_ref().map(|d| d.get_ref().clone()),
+                    host: host.into_iter().next().expect("one host"),
+                    port,
+                    rmp,
+                });
+                continue;
+            };
+
+            for (field, spec) in [("start", Some(start)), ("psline", s.psline.as_ref())] {
                 let Some(spec) = spec else { continue };
                 // Validate with a placeholder root; only the shape matters here.
                 if let Err(msg) = CommandLine::from_spec(spec.get_ref(), "/") {
@@ -259,20 +817,82 @@ impl Config {
                     Some(secs as u64)
                 }
             };
+            let rmp = parse_settings(s.settings(), Scope::Local, name)?;
+            if port.is_none() {
+                let first = s
+                    .host
+                    .as_ref()
+                    .map(|h| ("host", h.span()))
+                    .or_else(|| s.settings().first().map(|(f, v)| (*f, v.span())));
+                if let Some((field, span)) = first {
+                    return Err(invalid(
+                        span,
+                        format!(
+                            "service \"{name}\": {field} needs port (the port this service serves RMP on)"
+                        ),
+                    ));
+                }
+            }
+            if let (Some(n), Some(p)) = (port, &s.port) {
+                if let Some(other) = ports.get(&n) {
+                    return Err(invalid(
+                        p.span(),
+                        format!("service \"{name}\": port {n} is already used by {other}"),
+                    ));
+                }
+                ports.insert(n, name.clone());
+            }
             services.push(Service {
-                name: s.name.into_inner(),
-                description: s.description.map(Spanned::into_inner),
-                start: s.start.into_inner(),
-                psline: s.psline.map(Spanned::into_inner),
+                name: name.clone(),
+                description: s.description.as_ref().map(|d| d.get_ref().clone()),
+                start: start.get_ref().clone(),
+                psline: s.psline.as_ref().map(|p| p.get_ref().clone()),
                 stop_timeout,
-                explicit_start: s.explicit_start,
-                explicit_stop: s.explicit_stop,
+                explicit_start: s.explicit_start.as_ref().is_some_and(|b| *b.get_ref()),
+                explicit_stop: s.explicit_stop.as_ref().is_some_and(|b| *b.get_ref()),
+                port,
+                host: svc_host,
+                rmp,
             });
         }
         Ok(Config {
             path: path.to_path_buf(),
             version,
             services,
+            remotes,
+            host,
+            rmp: top,
+            cert_names: raw.cert_names.map(Spanned::into_inner).unwrap_or_default(),
+            cert_exclude: raw
+                .cert_exclude
+                .map(Spanned::into_inner)
+                .unwrap_or_default(),
+        })
+    }
+
+    /// A service's effective RMP settings: its own, then the top-level
+    /// defaults.
+    pub fn rmp_for(&self, own: &RmpSettings) -> RmpSettings {
+        own.over(&self.rmp)
+    }
+
+    /// The addresses a local service listens on: its own `host`, or the
+    /// top-level one.
+    pub fn listen_hosts<'a>(&'a self, svc: &'a Service) -> &'a [String] {
+        svc.host.as_deref().unwrap_or(&self.host)
+    }
+
+    /// A remote service by name (exact, or the only case-insensitive match).
+    pub fn remote(&self, name: &str) -> Option<&Remote> {
+        self.remotes.iter().find(|r| r.name == name).or_else(|| {
+            let mut m = self
+                .remotes
+                .iter()
+                .filter(|r| r.name.eq_ignore_ascii_case(name));
+            match (m.next(), m.next()) {
+                (Some(r), None) => Some(r),
+                _ => None,
+            }
         })
     }
 
@@ -294,6 +914,11 @@ impl Config {
             .collect();
         match folded.as_slice() {
             [one] => Ok(one),
+            [] if self.remote(name).is_some() => Err(Error::RemoteService(
+                self.remote(name)
+                    .map(|r| r.name.clone())
+                    .unwrap_or_default(),
+            )),
             [] => Err(Error::UnknownService {
                 name: name.to_string(),
                 configured: self.services.iter().map(|s| s.name.clone()).collect(),

@@ -220,7 +220,12 @@ impl<'a> Printer<'a> {
         }
     }
 
-    pub(super) fn status(&self, reports: &[StatusReport], verbose: bool) {
+    pub(super) fn status(
+        &self,
+        reports: &[StatusReport],
+        verbose: bool,
+        rmp: &std::collections::BTreeMap<String, String>,
+    ) {
         let w = self.name_width;
         let pid_w = reports
             .iter()
@@ -258,8 +263,55 @@ impl<'a> Printer<'a> {
                 if let Some(log) = &r.log {
                     out!(self, "    log        {}", self.path(log));
                 }
+                if let Some(e) = rmp.get(&r.name) {
+                    out!(self, "    rmp        {e}");
+                }
                 self.near_misses("    ", &r.near_misses);
             }
+        }
+    }
+
+    /// Remote services (entries without `start`), for `rata status -v`.
+    pub(super) fn remotes(&self, config: &Config) {
+        if config.remotes.is_empty() {
+            return;
+        }
+        let w = config
+            .remotes
+            .iter()
+            .map(|r| r.name.len())
+            .max()
+            .unwrap_or(0)
+            .max("REMOTE".len());
+        let addrs: Vec<String> = config
+            .remotes
+            .iter()
+            .map(|r| {
+                if r.host.contains(':') {
+                    format!("[{}]:{}", r.host, r.port)
+                } else {
+                    format!("{}:{}", r.host, r.port)
+                }
+            })
+            .collect();
+        let aw = addrs.iter().map(String::len).max().unwrap_or(0).max(7);
+        out!(self, "");
+        out!(self, "{:<w$}  {:<aw$}  DESCRIPTION", "REMOTE", "ADDRESS");
+        for (r, a) in config.remotes.iter().zip(&addrs) {
+            let line = format!(
+                "{:<w$}  {:<aw$}  {}",
+                r.name,
+                a,
+                r.description.as_deref().unwrap_or("")
+            );
+            out!(self, "{}", line.trim_end());
+            let eff = config.rmp_for(&r.rmp);
+            out!(
+                self,
+                "    rmp        {}; {}",
+                super::rmp_tls(&eff.cert),
+                super::rmp_secret(&eff.secret)
+            );
         }
     }
 
@@ -580,17 +632,31 @@ pub(super) fn adopted(rata: &Rata, moved: &[std::path::PathBuf], quiet: bool) {
 
 /// The result of `rata install`.
 pub(super) fn install(r: &crate::install::Report, check: bool, quiet: bool) {
+    for w in &r.warnings {
+        let _ = writeln!(io::stderr(), "warning: {w}");
+    }
     if !r.ok() {
         let mut e = io::stderr().lock();
         for f in &r.errors {
             let _ = writeln!(e, "{}\n", f.message);
         }
-        let _ = writeln!(
-            e,
-            "error: {} of {} files failed; work/cfg is unchanged",
-            r.errors.len(),
-            r.files.len()
-        );
+        let files = r
+            .errors
+            .iter()
+            .filter(|f| f.source != "work/private")
+            .count();
+        if files > 0 {
+            let _ = writeln!(
+                e,
+                "error: {files} of {} files failed; work/cfg is unchanged",
+                r.files.len()
+            );
+        } else {
+            let _ = writeln!(
+                e,
+                "error: work/cfg, work/private, and work/public are unchanged"
+            );
+        }
         return;
     }
     if quiet {
@@ -610,6 +676,9 @@ pub(super) fn install(r: &crate::install::Report, check: bool, quiet: bool) {
     }
     for g in &r.removed {
         let _ = writeln!(o, "  removed {g}");
+    }
+    for n in &r.notes {
+        let _ = writeln!(o, "{n}");
     }
     if check {
         let _ = writeln!(o, "All files are valid; nothing was changed.");

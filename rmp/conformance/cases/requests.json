@@ -1,0 +1,103 @@
+[
+  {
+    "name": "ping_without_id",
+    "description": "A request needs only type and topic; the reply copies the topic and has no id or content.",
+    "server": "open",
+    "steps": [
+      {"send": {"type": "request", "topic": "ping"}},
+      {"expect": {"type": "reply", "topic": "ping", "id": "$absent", "status": "ok", "content": "$absent", "error": "$absent"}}
+    ]
+  },
+  {
+    "name": "echo_with_id",
+    "description": "The id and topic are copied into the reply; content comes back as sent.",
+    "server": "open",
+    "steps": [
+      {"send": {"type": "request", "topic": "echo", "id": "MAEC00000001A", "content": {"a": [1, "two", null, true]}}},
+      {"expect": {"type": "reply", "topic": "echo", "id": "MAEC00000001A", "status": "ok", "content": {"a": [1, "two", null, true]}}}
+    ]
+  },
+  {
+    "name": "id_copied_exactly",
+    "description": "Any string is a valid id, and is copied unchanged, escapes and all.",
+    "server": "open",
+    "steps": [
+      {"send": {"type": "request", "topic": "ping", "id": "quote \" backslash \\ é ✓ \n"}},
+      {"expect": {"type": "reply", "topic": "ping", "id": "quote \" backslash \\ é ✓ \n", "status": "ok"}}
+    ]
+  },
+  {
+    "name": "field_order_does_not_matter",
+    "description": "Receivers accept fields in any order, and ignore unknown fields.",
+    "server": "open",
+    "steps": [
+      {"send_text": "{\"content\":5,\"extra\":{\"x\":1},\"id\":\"7\",\"topic\":\"echo\",\"type\":\"request\"}"},
+      {"expect": {"type": "reply", "topic": "echo", "id": "7", "status": "ok", "content": 5}}
+    ]
+  },
+  {
+    "name": "two_topics_without_ids",
+    "description": "Requests on different topics need no ids; each reply carries its topic.",
+    "server": "open",
+    "steps": [
+      {"send": {"type": "request", "topic": "echo", "content": "e"}},
+      {"send": {"type": "request", "topic": "ping"}},
+      {"expect_any_order": [
+        {"type": "reply", "topic": "echo", "status": "ok", "content": "e"},
+        {"type": "reply", "topic": "ping", "status": "ok"}
+      ]}
+    ]
+  },
+  {
+    "name": "replies_out_of_order",
+    "description": "A quick request is answered before a slow one sent earlier.",
+    "server": "open",
+    "steps": [
+      {"send": {"type": "request", "topic": "slow", "id": "a", "content": 500}},
+      {"send": {"type": "request", "topic": "echo", "id": "b", "content": 1}},
+      {"expect": {"type": "reply", "topic": "echo", "id": "b", "status": "ok"}},
+      {"expect": {"type": "reply", "topic": "slow", "id": "a", "status": "ok", "content": 500}}
+    ]
+  },
+  {
+    "name": "busy",
+    "description": "More slow requests than max_inflight (4 on the conformance server): the extra one gets busy at once.",
+    "server": "open",
+    "steps": [
+      {"send": {"type": "request", "topic": "slow", "id": "s1", "content": 400}},
+      {"send": {"type": "request", "topic": "slow", "id": "s2", "content": 400}},
+      {"send": {"type": "request", "topic": "slow", "id": "s3", "content": 400}},
+      {"send": {"type": "request", "topic": "slow", "id": "s4", "content": 400}},
+      {"send": {"type": "request", "topic": "slow", "id": "s5", "content": 400}},
+      {"expect": {"type": "reply", "topic": "slow", "id": "s5", "status": "error", "error": [{"level": "error", "code": "busy", "message": "$string"}]}},
+      {"expect_any_order": [
+        {"type": "reply", "id": "s1", "status": "ok"},
+        {"type": "reply", "id": "s2", "status": "ok"},
+        {"type": "reply", "id": "s3", "status": "ok"},
+        {"type": "reply", "id": "s4", "status": "ok"}
+      ]}
+    ]
+  },
+  {
+    "name": "info",
+    "description": "info describes the service and its limits, and never names a secret.",
+    "server": "open",
+    "steps": [
+      {"send": {"type": "request", "topic": "info", "id": "i"}},
+      {"expect": {"type": "reply", "topic": "info", "id": "i", "status": "ok", "content": {
+        "service": "$string", "server": "$string", "max_message": 65536, "max_inflight": 4,
+        "topics": "$array", "secret": "$absent"
+      }}}
+    ]
+  },
+  {
+    "name": "response_without_challenge_is_ignored",
+    "description": "A service that wants no secret ignores a response.",
+    "server": "open",
+    "steps": [
+      {"send": {"type": "response", "proof": "anything"}},
+      {"send": {"type": "request", "topic": "ping"}},
+      {"expect": {"type": "reply", "topic": "ping", "status": "ok"}}
+    ]
+  }
+]
