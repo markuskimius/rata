@@ -20,6 +20,8 @@ rata itself (see CLAUDE.md, "Releasing").
    Run workflow). It builds every package and keeps them as artifacts, and
    publishes nothing.
 3. `git tag -a rmp-vX.Y.Z -m "RMP libraries X.Y.Z" && git push origin rmp-vX.Y.Z`
+4. Afterwards, run `scripts/check-install.sh`: rata's install links must
+   still work (they use GitHub's latest release, which must stay rata's).
 
 The tag must match the packages' version. Each destination publishes as
 soon as its own package is built: the GitHub Release once all six C builds
