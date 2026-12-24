@@ -11,6 +11,24 @@ same client and server, TLS, and secrets as rata itself.
 | `include/rata_rmp.hpp` | The C++ wrapper |
 | `librata_rmp.a`, `.so`, `.dylib`, `.lib`, `.dll` | The library, static and shared |
 
+## From a release
+
+Each GitHub release of the rata repository tagged `rmp-vX.Y.Z` has an
+archive for each platform, holding `include/`,
+`lib/` (the static and shared library), and `link-flags.txt`: the system
+libraries a program needs when it links the static library.
+
+```sh
+# Shared library
+cc app.c -I include -L lib -lrata_rmp -o app
+# Static library
+cc app.c -I include lib/librata_rmp.a $(cat link-flags.txt) -o app
+```
+
+On macOS that list is `-framework Security -framework CoreFoundation
+-framework IOKit -liconv` (with the system's own `-lSystem -lc -lm`). The
+macOS libraries support macOS 11 and later.
+
 ## Building
 
 ```sh
@@ -30,7 +48,8 @@ c++ app.cpp -std=c++17 -I rmp/c/include -L rmp/c/target/release -lrata_rmp -o ap
 
 With the static library, also link the system libraries Rust needs; `cargo
 rustc --release --lib --crate-type staticlib -- --print native-static-libs`
-lists them for your platform.
+lists them for your platform (this is how the release makes
+`link-flags.txt`).
 
 ## C
 

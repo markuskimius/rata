@@ -1,0 +1,9 @@
+# Applies to every build in this repository, including rmp/c and the
+# release workflows.
+
+[env]
+# The oldest macOS the binaries support. Rust targets 11.0 (Apple
+# Silicon) by default, but C code built by dependencies (aws-lc, for TLS)
+# otherwise targets the macOS of the machine that builds it, so released
+# binaries and librata_rmp could need the newest macOS. Ignored elsewhere.
+MACOSX_DEPLOYMENT_TARGET = "11.0"

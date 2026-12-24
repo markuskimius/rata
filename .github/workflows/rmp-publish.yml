@@ -79,11 +79,20 @@ jobs:
           targets: ${{ matrix.target }}
       - run: cargo build --locked --release --lib --target ${{ matrix.target }}
         working-directory: rmp/c
+      # The system libraries a program linking the static library also
+      # needs, for link-flags.txt in the archive.
+      - name: Static link flags
+        working-directory: rmp/c
+        run: |
+          cargo rustc --locked --release --lib --target ${{ matrix.target }} --crate-type staticlib \
+            -- --print native-static-libs 2>&1 | sed -n 's/^note: native-static-libs: //p' | tail -1 > ../../link-flags.txt
+          cat ../../link-flags.txt
+          test -s ../../link-flags.txt
       - name: Package
         run: |
           name=librata_rmp-${{ needs.version.outputs.version }}-${{ matrix.target }}
           mkdir -p "dist/$name/lib"
-          cp -R rmp/c/include rmp/c/README.md LICENSE-MIT LICENSE-APACHE "dist/$name/"
+          cp -R rmp/c/include rmp/c/README.md link-flags.txt LICENSE-MIT LICENSE-APACHE "dist/$name/"
           out=rmp/c/target/${{ matrix.target }}/release
           for f in librata_rmp.a librata_rmp.so librata_rmp.dylib rata_rmp.lib rata_rmp.dll rata_rmp.dll.lib; do
             if [ -f "$out/$f" ]; then cp "$out/$f" "dist/$name/lib/"; fi

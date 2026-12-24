@@ -179,6 +179,10 @@ sync with any behavior change.
 
 ## Rules
 
+- `.cargo/config.toml` sets `MACOSX_DEPLOYMENT_TARGET = "11.0"` for every
+  build here (rata, `rmp/c`, the release workflows): without it, the C code
+  of aws-lc targets the build machine's macOS. Changing it needs a clean
+  rebuild of `aws-lc-sys` to take effect locally.
 - Minimum Rust is 1.89, because of `File::try_lock` (and sysinfo 0.38 needs
   1.88). Do not bump sysinfo past 0.38 without raising the minimum.
 - Features: `cli` (the default) implies `service`, `monitor`, `archive`,

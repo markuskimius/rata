@@ -6,6 +6,13 @@ follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Fixed
+
+- The macOS binaries support macOS 11 and later, as intended. The TLS
+  library's C code was compiled for the macOS of the machine that built
+  the release, so they could need a newer macOS (`.cargo/config.toml` now
+  sets `MACOSX_DEPLOYMENT_TARGET`).
+
 ## [0.9.0] - 2026-12-22
 
 ### Added
