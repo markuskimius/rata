@@ -169,6 +169,7 @@ jobs:
         with:
           distribution: temurin
           java-version: ${{ matrix.java }}
+          cache: maven
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
       # The tests use the rata and rmp binaries (conformance, rata init).
@@ -199,6 +200,7 @@ jobs:
         with:
           distribution: temurin
           java-version: "25"
+          cache: maven
       - uses: dtolnay/rust-toolchain@stable
         with:
           components: rustfmt, clippy

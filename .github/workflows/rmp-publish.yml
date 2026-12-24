@@ -162,6 +162,7 @@ jobs:
         with:
           distribution: temurin
           java-version: "17"
+          cache: maven
       - run: mvn -B -ntp package
         working-directory: rmp/java
       - uses: actions/upload-artifact@v7
@@ -261,6 +262,7 @@ jobs:
         with:
           distribution: temurin
           java-version: "17"
+          cache: maven
           server-id: central
           server-username: CENTRAL_USERNAME
           server-password: CENTRAL_PASSWORD
