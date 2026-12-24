@@ -7,7 +7,7 @@
 #
 # Pushing a tag rmp-vX.Y.Z publishes all of them; every package's version
 # must be X.Y.Z (rmp/set-version.sh sets them). Running the workflow by hand,
-# or changing it on main or rmp, only builds the packages and keeps them as
+# or changing it on main, only builds the packages and keeps them as
 # artifacts, to check the build.
 # The one-time setup each registry needs is in rmp/PUBLISHING.md.
 #
@@ -20,7 +20,7 @@ on:
     tags: ["rmp-v*"]
     # Changes to this workflow build the packages, to check it (paths are
     # ignored for tags, and only tags publish).
-    branches: [main, rmp]
+    branches: [main]
     paths: [".github/workflows/rmp-publish.yml"]
   workflow_dispatch:
 

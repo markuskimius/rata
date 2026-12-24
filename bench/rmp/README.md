@@ -14,7 +14,7 @@ what the settled design costs before the real implementation is written:
 
 It is a standalone package, not part of the rata build. The `RMP bench`
 workflow (`.github/workflows/bench.yml`) runs it on Linux when this folder
-changes on the `rmp` branch.
+changes on `main`, or when run by hand.
 
 ## Running
 

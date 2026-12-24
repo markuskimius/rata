@@ -6,7 +6,7 @@ name: RMP bench
 
 on:
   push:
-    branches: [rmp]
+    branches: [main]
     paths:
       - bench/rmp/**
       - .github/workflows/bench.yml
