@@ -55,6 +55,12 @@ name = "testsvc"
 path = "examples/testsvc.rs"
 test = false
 
+[[example]]
+name = "rmp-fuzz"
+path = "examples/rmp-fuzz.rs"
+test = false
+required-features = ["rmp"]
+
 [dependencies]
 jiff = "1"
 serde = { version = "1", features = ["derive"] }

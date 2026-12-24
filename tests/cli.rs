@@ -2136,27 +2136,53 @@ fn monitor_serves_status_over_rmp() {
 
 #[test]
 fn rmp_conformance_over_the_network() {
-    // Two free ports in a row for the conformance server.
-    let port = loop {
-        let p = free_port();
-        if p < u16::MAX && std::net::TcpListener::bind(("127.0.0.1", p + 1)).is_ok() {
-            break p;
+    // Two free ports in a row for the conformance server. Another test can
+    // take one before the server binds it, so a server that exits (it can't
+    // bind) is retried on new ports, and its error is kept for the message.
+    let mut tries = Vec::new();
+    let (port, mut server) = loop {
+        let port = loop {
+            let p = free_port();
+            if p < u16::MAX && std::net::TcpListener::bind(("127.0.0.1", p + 1)).is_ok() {
+                break p;
+            }
+        };
+        let mut server = StdCommand::new(env!("CARGO_BIN_EXE_rmp"))
+            .args(["conformance-server", "--port", &port.to_string()])
+            .stdout(std::process::Stdio::null())
+            .stderr(std::process::Stdio::piped())
+            .spawn()
+            .unwrap();
+        let deadline = std::time::Instant::now() + Duration::from_secs(20);
+        let started = loop {
+            if std::net::TcpStream::connect(("127.0.0.1", port + 1)).is_ok() {
+                break true;
+            }
+            if let Ok(Some(status)) = server.try_wait() {
+                let mut err = String::new();
+                let _ = std::io::Read::read_to_string(server.stderr.as_mut().unwrap(), &mut err);
+                tries.push(format!("ports {port}-{}: exited {status}: {err}", port + 1));
+                break false;
+            }
+            if std::time::Instant::now() > deadline {
+                let _ = server.kill();
+                tries.push(format!(
+                    "ports {port}-{}: not listening after 20 s",
+                    port + 1
+                ));
+                break false;
+            }
+            std::thread::sleep(Duration::from_millis(50));
+        };
+        if started {
+            break (port, server);
         }
-    };
-    let mut server = StdCommand::new(env!("CARGO_BIN_EXE_rmp"))
-        .args(["conformance-server", "--port", &port.to_string()])
-        .stdout(std::process::Stdio::null())
-        .stderr(std::process::Stdio::null())
-        .spawn()
-        .unwrap();
-    let deadline = std::time::Instant::now() + Duration::from_secs(10);
-    while std::net::TcpStream::connect(("127.0.0.1", port + 1)).is_err() {
         assert!(
-            std::time::Instant::now() < deadline,
-            "the conformance server didn't start"
+            tries.len() < 3,
+            "the conformance server didn't start:\n{}",
+            tries.join("\n")
         );
-        std::thread::sleep(Duration::from_millis(50));
-    }
+    };
     let open = format!("127.0.0.1:{port}");
     let secret = format!("127.0.0.1:{}", port + 1);
     let out = Command::cargo_bin("rmp")

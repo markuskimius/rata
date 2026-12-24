@@ -229,6 +229,28 @@ jobs:
         if: success() || failure()
         run: rmp/java/test.sh
 
+  # A minute each of examples/rmp-fuzz.rs: the parsers, then the Rust
+  # conformance server over the network. Longer runs: see CLAUDE.md.
+  fuzz:
+    name: fuzz
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - run: cargo build --locked --release --example rmp-fuzz --bin rmp
+      - run: target/release/examples/rmp-fuzz parsers --seconds 60
+      - name: Server
+        run: |
+          target/release/rmp conformance-server --port 47901 &
+          sleep 2
+          target/release/examples/rmp-fuzz server 127.0.0.1:47901 --secret-addr 127.0.0.1:47902 --seconds 60
+      - uses: actions/upload-artifact@v7
+        if: failure()
+        with:
+          name: fuzz-failures
+          path: fuzz-failures/
+
   msrv:
     name: msrv (1.89)
     runs-on: ubuntu-latest

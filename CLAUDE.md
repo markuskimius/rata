@@ -165,6 +165,11 @@ sync with any behavior change.
   without waiting.
 - `src/cli/`: clap definitions with custom help templates; `output.rs`
   does all printing.
+- `examples/rmp-fuzz.rs`: a fuzzer on stable Rust (`parsers`: mutated
+  input into the WebSocket, upgrade, message, and secret parsers;
+  `server HOST:PORT`: attacks a running RMP server of any language, then
+  checks a new client still gets an answer). CI's `fuzz` job runs both for
+  a minute; findings are saved under `fuzz-failures/`.
 - `examples/testsvc.rs`: a fake service for the end-to-end tests (not a
   usage example).
 - `tests/cli.rs`: end-to-end tests through the real binaries. Monitor tests

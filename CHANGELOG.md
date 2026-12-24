@@ -19,6 +19,15 @@ follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 - Dependencies: windows-sys 0.101 (from 0.61), jiff 1.1.1, libc 0.2.192.
 
+### Security
+
+- The RMP WebSocket frame decoder no longer panics on a frame whose 64-bit
+  length is near the largest possible value. With rata's own settings the
+  frame was already refused as too large, but a program that set the
+  largest message size to `usize::MAX` (or `SIZE_MAX` through the C
+  interface) could be stopped by one such frame. Found by the new fuzzer,
+  `examples/rmp-fuzz.rs`.
+
 ## [0.9.0] - 2026-12-22
 
 ### Added

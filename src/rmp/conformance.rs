@@ -26,7 +26,8 @@ pub const MAX_INFLIGHT: usize = 4;
 /// The conformance server's handshake timeout.
 pub const HANDSHAKE_TIMEOUT: Duration = Duration::from_secs(2);
 
-const FILES: [(&str, &str); 4] = [
+/// The case files (`rmp/conformance/cases/*.json`): name and text.
+pub const CASE_FILES: [(&str, &str); 4] = [
     (
         "requests.json",
         include_str!("../../rmp/conformance/cases/requests.json"),
@@ -85,7 +86,7 @@ fn default_subprotocol() -> Option<String> {
 /// Every case, from the embedded scripts.
 pub fn cases() -> Vec<Case> {
     let mut all = Vec::new();
-    for (file, text) in FILES {
+    for (file, text) in CASE_FILES {
         let cs: Vec<Case> = serde_json::from_str(text).unwrap_or_else(|e| panic!("{file}: {e}"));
         all.extend(cs);
     }

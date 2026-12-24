@@ -237,7 +237,10 @@ pub fn decode(buf: &mut [u8], masked: bool, max: usize) -> Result<Option<Frame>,
     } else {
         None
     };
-    let end = pos + len;
+    // A length near usize::MAX (possible when max is that large) would wrap.
+    let Some(end) = pos.checked_add(len) else {
+        return Err(FrameError::TooBig(len as u64));
+    };
     if buf.len() < end {
         return Ok(None);
     }
@@ -337,6 +340,22 @@ pub fn close_code(payload: &[u8]) -> Option<u16> {
 
 #[cfg(test)]
 mod tests {
+
+    #[test]
+    fn a_length_near_usize_max_is_refused_not_wrapped() {
+        // Found by examples/rmp-fuzz.rs: with max = usize::MAX, the end of
+        // the frame used to wrap around (a panic, or a backwards range).
+        let mut f = vec![0x81, 0x7f, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff];
+        f.extend_from_slice(b"\"request\",\"topic\"");
+        assert_eq!(
+            decode(&mut f.clone(), false, usize::MAX),
+            Err(FrameError::TooBig(u64::MAX))
+        );
+        let mut masked = f.clone();
+        masked[1] |= 0x80;
+        assert!(decode(&mut masked, true, usize::MAX).is_err());
+    }
+
     use super::*;
 
     #[test]
