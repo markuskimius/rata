@@ -198,7 +198,9 @@ jobs:
             gh release upload "$TAG" dist/* --clobber --repo "$GITHUB_REPOSITORY"
             exit 0
           fi
-          gh release create "$TAG" dist/* --repo "$GITHUB_REPOSITORY" \
+          # --latest=false: GitHub's "latest" release must stay rata's, because
+          # the README's installer links download from releases/latest.
+          gh release create "$TAG" dist/* --repo "$GITHUB_REPOSITORY" --latest=false \
             --title "RMP libraries ${TAG#rmp-v}" \
             --notes "librata_rmp (C and C++) for 6 targets: the static and shared library, rata_rmp.h, and rata_rmp.hpp. The same version is on PyPI, npm, and Maven Central as rata-rmp."
 
