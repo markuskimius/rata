@@ -49,9 +49,11 @@ curl --proto '=https' --tlsv1.2 -LsSf https://github.com/markuskimius/rata/relea
 powershell -ExecutionPolicy Bypass -c "irm https://github.com/markuskimius/rata/releases/latest/download/rata-installer.ps1 | iex"
 ```
 
-With [Homebrew](https://brew.sh) (macOS and Linux):
+With [Homebrew](https://brew.sh) (macOS and Linux). Homebrew 7 and later
+load a formula from a third-party tap only once you trust it:
 
 ```sh
+brew trust --formula markuskimius/tap/rata
 brew install markuskimius/tap/rata
 ```
 

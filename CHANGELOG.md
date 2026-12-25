@@ -6,6 +6,11 @@ follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Documentation
+
+- README: Homebrew 7 and later need `brew trust --formula
+  markuskimius/tap/rata` before `brew install`.
+
 ## [0.10.0] - 2026-12-25
 
 ### Added
