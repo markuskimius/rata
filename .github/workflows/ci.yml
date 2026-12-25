@@ -245,6 +245,26 @@ jobs:
           target/release/rmp conformance-server --port 47901 &
           sleep 2
           target/release/examples/rmp-fuzz server 127.0.0.1:47901 --secret-addr 127.0.0.1:47902 --seconds 60
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.13"
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "24"
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: "25"
+      # The clients against a server that answers wrongly (rmp/fuzz/).
+      - name: Clients
+        run: |
+          target/release/examples/rmp-fuzz hostile --drive --seconds 30
+          target/release/examples/rmp-fuzz hostile --port 47951 --seconds 150 &
+          sleep 2
+          python rmp/fuzz/client.py 47951 30
+          node rmp/fuzz/client.mjs 47951 30
+          javac -d /tmp/fz $(find rmp/java/src/main -name '*.java') rmp/fuzz/FuzzClient.java
+          java -cp /tmp/fz FuzzClient 47951 30
       - uses: actions/upload-artifact@v7
         if: failure()
         with:

@@ -291,6 +291,20 @@ public final class RmpTest {
                     eq("invalid_content", code(() -> c.request("echo", new Object())));
                 }
             });
+            test("client: an async timeout is an RmpException", () -> {
+                // Found by rmp/fuzz/FuzzClient.java: requestAsync used to fail
+                // with java.util.concurrent.TimeoutException.
+                try (Client c = Client.connect(new ClientOptions("127.0.0.1", ports[0]).requestTimeout(Duration.ofMillis(100)))) {
+                    try {
+                        c.requestAsync("slow", 2000, List.of()).get();
+                        throw new AssertionError("no timeout");
+                    } catch (java.util.concurrent.ExecutionException e) {
+                        check(e.getCause() instanceof RmpException, "cause is " + e.getCause());
+                        eq("timeout", ((RmpException) e.getCause()).code());
+                    }
+                    eq("timeout", code(() -> c.request("slow", 2000)));
+                }
+            });
             test("client: secrets", () -> {
                 ClientOptions s = new ClientOptions("127.0.0.1", ports[1]).secret(SECRET);
                 try (Client c = Client.connect(s)) {

@@ -6,6 +6,13 @@ follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Fixed
+
+- RMP for Java: `Client.requestAsync` failed a timed-out request with
+  `java.util.concurrent.TimeoutException` instead of an `RmpException`
+  with code `timeout`, as every other failure is. Found by the new client
+  fuzzing (`rmp/fuzz/`).
+
 ## [0.9.1] - 2026-12-24
 
 ### Fixed

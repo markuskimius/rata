@@ -3,6 +3,7 @@
 //! ```text
 //! cargo run --release --example rmp-fuzz -- parsers [--seconds N] [--seed S]
 //! cargo run --release --example rmp-fuzz -- server HOST:PORT [--secret-addr HOST:PORT] [--seconds N] [--seed S]
+//! cargo run --release --example rmp-fuzz -- hostile [--port P] [--drive] [--seconds N] [--seed S]
 //! ```
 //!
 //! `parsers` feeds mutated input straight into the Rust parsers (WebSocket
@@ -11,7 +12,11 @@
 //! running server over plain TCP (any implementation, such as one started
 //! by `rmp conformance-server --port P`: P open, P+1 with the conformance
 //! secret) and, after each attack, checks that a new client still gets an
-//! answer, so crashes and hangs show up. Inputs that fail are saved under
+//! answer, so crashes and hangs show up. `hostile` is a server that answers
+//! every connection wrongly (garbage, mutated upgrades and frames, half
+//! frames, impossible lengths, floods), for testing clients: `--drive` runs
+//! the Rust client against it, and `rmp/fuzz/` has drivers for the
+//! Python, JavaScript, and Java clients. Inputs that fail are saved under
 //! `fuzz-failures/`. Exit status 0: nothing found; 1: something found.
 
 use rata::rmp::{auth, client, conformance, msg, ws};
@@ -550,6 +555,196 @@ fn alive(addr: SocketAddr, secret: Option<&str>) -> Result<(), String> {
     Ok(())
 }
 
+// ------------------------------------------------------------ hostile
+
+/// Server-to-client frames (unmasked) around the seed messages, plus
+/// control frames.
+fn server_frames(msgs: &[Vec<u8>]) -> Vec<Vec<u8>> {
+    let mut v: Vec<Vec<u8>> = msgs
+        .iter()
+        .take(10)
+        .map(|m| {
+            let mut f = Vec::new();
+            ws::encode(&mut f, ws::op::TEXT, m, None);
+            f
+        })
+        .collect();
+    for (op, payload) in [
+        (ws::op::PING, b"p".to_vec()),
+        (ws::op::CLOSE, ws::close_payload(1008, "go away")),
+        (ws::op::BINARY, vec![7; 50]),
+    ] {
+        let mut f = Vec::new();
+        ws::encode(&mut f, op, &payload, None);
+        v.push(f);
+    }
+    v
+}
+
+/// A server that answers every connection wrongly, for testing clients.
+/// With `drive`, the Rust client is run against it too.
+fn hostile(port: u16, seconds: u64, seed: u64, drive: bool) -> usize {
+    let listener = match std::net::TcpListener::bind(("127.0.0.1", port)) {
+        Ok(l) => l,
+        Err(e) => {
+            eprintln!("cannot listen on {port}: {e}");
+            return 1;
+        }
+    };
+    let port = listener.local_addr().map_or(port, |a| a.port());
+    println!("hostile server on 127.0.0.1:{port}");
+    let counter = Arc::new(std::sync::atomic::AtomicU64::new(0));
+    {
+        let counter = counter.clone();
+        std::thread::spawn(move || {
+            for conn in listener.incoming().flatten() {
+                let n = counter.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+                std::thread::spawn(move || {
+                    hostile_conn(
+                        conn,
+                        Rng(seed ^ (n.wrapping_mul(0x9E37_79B9_7F4A_7C15)) | 1),
+                    )
+                });
+            }
+        });
+    }
+    if !drive {
+        std::thread::sleep(Duration::from_secs(seconds));
+        println!(
+            "hostile: {} connections",
+            counter.load(std::sync::atomic::Ordering::Relaxed)
+        );
+        return 0;
+    }
+    // The Rust client: every attempt must end, with a reply or an Error.
+    let end = Instant::now() + Duration::from_secs(seconds);
+    let (mut attempts, mut codes) = (0u64, std::collections::BTreeMap::<String, u64>::new());
+    let mut found = 0;
+    while Instant::now() < end {
+        attempts += 1;
+        let secret = attempts % 3 == 0;
+        let (tx, rx) = std::sync::mpsc::channel();
+        std::thread::spawn(move || {
+            let mut o = client::ClientOptions::new("127.0.0.1", port);
+            o.connect_timeout = Duration::from_secs(2);
+            o.request_timeout = Duration::from_secs(2);
+            o.secret = secret.then(|| conformance::SECRET.to_string());
+            let r = panic::catch_unwind(AssertUnwindSafe(|| {
+                client::Client::connect(o).and_then(|mut c| c.request("echo", Some(&attempts)))
+            }));
+            let _ = tx.send(r.map(|r| r.map(|_| ()).map_err(|e| e.code)));
+        });
+        match rx.recv_timeout(Duration::from_secs(15)) {
+            Ok(Ok(Ok(()))) => *codes.entry("reply".into()).or_default() += 1,
+            Ok(Ok(Err(code))) => *codes.entry(code.to_string()).or_default() += 1,
+            Ok(Err(_)) => {
+                found += 1;
+                eprintln!("FOUND rust client: panic on attempt {attempts}");
+            }
+            Err(_) => {
+                found += 1;
+                eprintln!("FOUND rust client: attempt {attempts} didn't end in 15 s");
+            }
+        }
+    }
+    println!("rust client: {attempts} attempts, {found} finding(s); outcomes: {codes:?}");
+    found
+}
+
+fn hostile_conn(mut s: TcpStream, mut rng: Rng) {
+    let rng = &mut rng;
+    let _ = s.set_read_timeout(Some(Duration::from_secs(2)));
+    let _ = s.set_write_timeout(Some(Duration::from_secs(2)));
+    // Read the client's upgrade request (or whatever it sends).
+    let mut head = Vec::new();
+    let mut buf = [0u8; 4096];
+    while ws::head_end(&head).is_none() && head.len() < 16384 {
+        match s.read(&mut buf) {
+            Ok(0) | Err(_) => break,
+            Ok(n) => head.extend_from_slice(&buf[..n]),
+        }
+    }
+    let end = ws::head_end(&head).unwrap_or(head.len());
+    let ok = match ws::accept(&head[..end]) {
+        Ok(r) => r,
+        Err(r) => r,
+    };
+    let msgs = messages();
+    let frms = server_frames(&msgs);
+    let all: Vec<Vec<u8>> = msgs.iter().chain(&frms).cloned().collect();
+    let mut out = Vec::new();
+    match rng.below(8) {
+        0 => {
+            let n = rng.below(2048) + 1;
+            out.extend(rng.bytes(n));
+        }
+        1 => out.extend(mutate(rng, &ok, &all)),
+        2 => {
+            out.extend(&ok);
+            for _ in 0..1 + rng.below(6) {
+                out.extend(mutate_from(rng, &frms, &all));
+            }
+        }
+        3 => {
+            out.extend(&ok);
+            for _ in 0..1 + rng.below(4) {
+                let m = mutate_from(rng, &msgs, &all);
+                ws::encode(&mut out, ws::op::TEXT, &m, None);
+            }
+        }
+        4 => {
+            // Half a frame, then nothing for a while.
+            out.extend(&ok);
+            let f = rng.pick(&frms).clone();
+            out.extend(&f[..rng.below(f.len())]);
+            let _ = s.write_all(&out);
+            std::thread::sleep(Duration::from_millis(rng.below(3000) as u64));
+            return;
+        }
+        5 => {
+            // A length far beyond what follows.
+            out.extend(&ok);
+            out.extend([0x81, 127]);
+            out.extend(rng.pick(&INTERESTING_LENGTHS).to_be_bytes());
+            out.extend(b"{\"type\":");
+        }
+        6 => {
+            // A challenge with a strange nonce, then a reply.
+            out.extend(&ok);
+            let n = rng.below(40);
+            let nonce = String::from_utf8_lossy(&rng.bytes(n)).into_owned();
+            let mut c = Vec::new();
+            msg::write_challenge(&mut c, &nonce);
+            ws::encode(&mut out, ws::op::TEXT, &c, None);
+            ws::encode(
+                &mut out,
+                ws::op::TEXT,
+                br#"{"type":"reply","topic":"echo","status":"ok","content":1}"#,
+                None,
+            );
+        }
+        _ => {
+            // A flood of replies with random ids.
+            out.extend(&ok);
+            for i in 0..200 + rng.below(800) {
+                let r = format!(
+                    r#"{{"type":"reply","topic":"echo","id":"{i}","status":"ok","content":{i}}}"#
+                );
+                ws::encode(&mut out, ws::op::TEXT, r.as_bytes(), None);
+            }
+        }
+    }
+    let _ = s.write_all(&out);
+    // Let the client react, then close.
+    let until = Instant::now() + Duration::from_millis(500);
+    while Instant::now() < until {
+        match s.read(&mut buf) {
+            Ok(0) | Err(_) => break,
+            Ok(_) => {}
+        }
+    }
+}
+
 // ------------------------------------------------------------ main
 
 fn main() {
@@ -573,6 +768,10 @@ fn main() {
     let mut rng = Rng(seed);
     let found = match args.first().map(String::as_str) {
         Some("parsers") => fuzz_parsers(seconds, &mut rng),
+        Some("hostile") => {
+            let port: u16 = flag("--port").and_then(|p| p.parse().ok()).unwrap_or(0);
+            hostile(port, seconds, seed, args.iter().any(|a| a == "--drive"))
+        }
         Some("server") => {
             let parse = |s: Option<&String>| s.and_then(|a| a.parse::<SocketAddr>().ok());
             let Some(addr) = parse(args.get(1)) else {
@@ -590,7 +789,7 @@ fn main() {
         }
         _ => {
             eprintln!(
-                "usage: rmp-fuzz parsers|server ... (see the comment at the top of examples/rmp-fuzz.rs)"
+                "usage: rmp-fuzz parsers|server|hostile ... (see the comment at the top of examples/rmp-fuzz.rs)"
             );
             std::process::exit(2);
         }

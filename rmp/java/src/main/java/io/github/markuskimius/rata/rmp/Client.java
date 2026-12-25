@@ -13,6 +13,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CompletionException;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.LinkedBlockingQueue;
@@ -288,7 +289,9 @@ public final class Client implements AutoCloseable {
         }
     }
 
-    /** Send a request with a generated id; its reply, when it arrives. */
+    /** Send a request with a generated id; its reply, when it arrives. The
+     * future fails with an {@link RmpException} (such as {@code timeout}
+     * after the request timeout) if no reply comes. */
     public CompletableFuture<Reply> requestAsync(String topic, Object content, List<String> ignore) {
         if (dead != null) return CompletableFuture.failedFuture(dead);
         String id = ids.next(topic);
@@ -301,7 +304,15 @@ public final class Client implements AutoCloseable {
             return CompletableFuture.failedFuture(e);
         }
         if (dead != null && byId.remove(id) != null) f.completeExceptionally(dead);
-        return f.orTimeout(opts.requestTimeout.toMillis(), TimeUnit.MILLISECONDS).whenComplete((r, e) -> byId.remove(id));
+        // A timeout fails the future with an RmpException ("timeout"), like
+        // every other failure, not with the TimeoutException orTimeout uses.
+        return f.orTimeout(opts.requestTimeout.toMillis(), TimeUnit.MILLISECONDS)
+                .exceptionallyCompose(e -> {
+                    Throwable c = e instanceof CompletionException && e.getCause() != null ? e.getCause() : e;
+                    if (c instanceof TimeoutException) c = new RmpException("timeout", "timed out waiting for a reply");
+                    return CompletableFuture.failedFuture(c);
+                })
+                .whenComplete((r, e) -> byId.remove(id));
     }
 
     /** Send a request with a generated id and wait for its reply. */

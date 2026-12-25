@@ -168,8 +168,10 @@ sync with any behavior change.
 - `examples/rmp-fuzz.rs`: a fuzzer on stable Rust (`parsers`: mutated
   input into the WebSocket, upgrade, message, and secret parsers;
   `server HOST:PORT`: attacks a running RMP server of any language, then
-  checks a new client still gets an answer). CI's `fuzz` job runs both for
-  a minute; findings are saved under `fuzz-failures/`.
+  checks a new client still gets an answer; `hostile`: a server that
+  answers wrongly, for clients, with `--drive` for the Rust client and
+  drivers for Python, Node, and Java in `rmp/fuzz/`). CI's `fuzz` job runs
+  each briefly; findings are saved under `fuzz-failures/`.
 - `examples/testsvc.rs`: a fake service for the end-to-end tests (not a
   usage example).
 - `tests/cli.rs`: end-to-end tests through the real binaries. Monitor tests
