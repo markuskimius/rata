@@ -6,6 +6,8 @@ follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [0.10.1] - 2026-12-25
+
 ### Added
 
 - `rata status -v` asks each running local service with a port, and each
@@ -511,7 +513,8 @@ service to the top of `service.toml` (see "Upgrading an install from rata
 - Prebuilt binaries for Linux, macOS, and Windows (x86_64 and ARM64) on
   GitHub Releases, with shell and PowerShell installers.
 
-[Unreleased]: https://github.com/markuskimius/rata/compare/v0.10.0...HEAD
+[Unreleased]: https://github.com/markuskimius/rata/compare/v0.10.1...HEAD
+[0.10.1]: https://github.com/markuskimius/rata/compare/v0.10.0...v0.10.1
 [0.10.0]: https://github.com/markuskimius/rata/compare/v0.9.1...v0.10.0
 [0.9.1]: https://github.com/markuskimius/rata/compare/v0.9.0...v0.9.1
 [0.9.0]: https://github.com/markuskimius/rata/compare/v0.8.0...v0.9.0
