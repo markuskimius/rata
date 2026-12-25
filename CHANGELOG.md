@@ -6,6 +6,8 @@ follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [0.10.0] - 2026-12-25
+
 ### Added
 
 - RATA_CRON serves RMP: `rmp test RATA_CRON status` returns the same
@@ -38,7 +40,8 @@ follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   fuzzing (`rmp/fuzz/`).
 - RMP for Java: a request sent just as the server ended the connection
   (such as after a wrong secret) failed with `connect_failed` instead of
-  the server's reason (`auth_invalid`).
+  the server's reason (`auth_invalid`). Both were released in the RMP
+  libraries 0.0.5.
 
 ## [0.9.1] - 2026-12-24
 
@@ -476,7 +479,8 @@ service to the top of `service.toml` (see "Upgrading an install from rata
 - Prebuilt binaries for Linux, macOS, and Windows (x86_64 and ARM64) on
   GitHub Releases, with shell and PowerShell installers.
 
-[Unreleased]: https://github.com/markuskimius/rata/compare/v0.9.1...HEAD
+[Unreleased]: https://github.com/markuskimius/rata/compare/v0.10.0...HEAD
+[0.10.0]: https://github.com/markuskimius/rata/compare/v0.9.1...v0.10.0
 [0.9.1]: https://github.com/markuskimius/rata/compare/v0.9.0...v0.9.1
 [0.9.0]: https://github.com/markuskimius/rata/compare/v0.8.0...v0.9.0
 [0.8.0]: https://github.com/markuskimius/rata/compare/v0.7.0...v0.8.0

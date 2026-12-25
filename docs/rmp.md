@@ -315,7 +315,7 @@ version.
 ```json
 → {"type":"request","topic":"info"}
 ← {"type":"reply","topic":"info","status":"ok","content":{"service":"RATA_MONITOR",
-     "server":"rata-monitor 0.9.0","max_message":1048576,"max_inflight":64,
+     "server":"rata-monitor 0.10.0","max_message":1048576,"max_inflight":64,
      "topics":["info","ping","status"]}}
 ```
 
