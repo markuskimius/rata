@@ -1,6 +1,6 @@
 {
   "name": "rata-rmp",
-  "version": "0.0.4",
+  "version": "0.0.5",
   "description": "RMP, the rata messaging protocol: client and server for Node, client for browsers",
   "type": "module",
   "license": "MIT OR Apache-2.0",
