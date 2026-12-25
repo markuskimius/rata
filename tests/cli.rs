@@ -2250,6 +2250,39 @@ fn services_answer_status_and_the_monitor_asks() {
     // Without -v, nothing is asked.
     let plain = env.rata(&["status"]).output().unwrap();
     assert!(!String::from_utf8_lossy(&plain.stdout).contains("    status"));
+    // JSON always has it for running local services with a port.
+    let v: Value =
+        serde_json::from_slice(&env.rata(&["status", "--json"]).output().unwrap().stdout).unwrap();
+    let svc = |name: &str| {
+        v["services"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|s| s["name"] == name)
+            .cloned()
+            .unwrap()
+    };
+    assert_eq!(
+        svc("API")["rmp_status"],
+        serde_json::json!({
+            "result": "answered", "level": "error",
+            "summary": "testsvc says error", "fields": {},
+        })
+    );
+    assert_eq!(svc("RATA_CRON")["rmp_status"]["level"], "ok");
+    assert_eq!(
+        svc("RATA_CRON")["rmp_status"]["fields"]["jobs"][0]["name"],
+        "NIGHTLY"
+    );
+    assert!(svc("WEB").get("rmp_status").is_none(), "{v}");
+    // Remote services aren't in the JSON.
+    assert!(
+        v["services"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .all(|s| s["name"] != "GONE")
+    );
 
     let mon = rmp(&["test", "RATA_MONITOR", "status", "--json"]);
     assert_eq!(mon["level"], "error");

@@ -178,6 +178,10 @@ status (at most 3 seconds), and the level and summary it reports are shown:
 ERROR and why if it can't be reached or its answer has no level, none if it
 has no status topic.
 
+--json always includes rmp_status for each running local service with a
+port: result answered (with level, summary, and fields), none, or failed
+(with message).
+
 Exit status is 0 if all listed services are running, 2 if any are stopped,
 whatever the services report.";
 
@@ -723,8 +727,16 @@ fn dispatch(cli: Cli) -> Result<u8, Error> {
             let services = config.select(&names)?;
             let p = Printer::new(&rata, &services, quiet);
             let reports = service::status(&rata, &services);
+            // Running local services with a port are asked for their RMP
+            // status (for JSON always, for text with -v).
+            let local_asks: Vec<&str> = services
+                .iter()
+                .zip(&reports)
+                .filter(|(s, r)| s.port.is_some() && r.state == service::State::Running)
+                .map(|(s, _)| s.name.as_str())
+                .collect();
             if json {
-                p.status_json(&reports);
+                p.status_json(&reports, &ask_statuses(&rata, &config, &local_asks));
             } else if services.is_empty()
                 && !(verbose && names.is_empty() && !config.remotes.is_empty())
             {
@@ -740,13 +752,8 @@ fn dispatch(cli: Cli) -> Result<u8, Error> {
                 };
                 let with_remotes = verbose && names.is_empty();
                 let statuses = if verbose {
-                    // Running local services with a port, and remote ones.
-                    let mut ask: Vec<&str> = services
-                        .iter()
-                        .zip(&reports)
-                        .filter(|(s, r)| s.port.is_some() && r.state == service::State::Running)
-                        .map(|(s, _)| s.name.as_str())
-                        .collect();
+                    // And remote services.
+                    let mut ask = local_asks.clone();
                     if with_remotes {
                         ask.extend(config.remotes.iter().map(|r| r.name.as_str()));
                     }
@@ -976,6 +983,23 @@ fn status_line(a: &crate::rmp::status::Answer) -> String {
     }
 }
 
+/// A reported status in `rata status --json`: `answered` with the level,
+/// summary, and the service's own fields; `none` (no status topic); or
+/// `failed` with why.
+fn status_json(a: &crate::rmp::status::Answer) -> serde_json::Value {
+    use crate::rmp::status::Answer;
+    match a {
+        Answer::Status(s) => serde_json::json!({
+            "result": "answered",
+            "level": s.level.as_str(),
+            "summary": s.summary,
+            "fields": s.fields,
+        }),
+        Answer::NotOffered => serde_json::json!({ "result": "none" }),
+        Answer::Failed(why) => serde_json::json!({ "result": "failed", "message": why }),
+    }
+}
+
 /// Where a local service serves RMP, for `rata status -v`: its listen
 /// addresses, TLS, and the secrets it accepts.
 fn rmp_endpoint(config: &crate::config::Config, svc: &crate::config::Service) -> Option<String> {
@@ -1009,6 +1033,28 @@ fn rmp_secret(secret: &Option<crate::config::SecretSetting>) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn status_json_shapes() {
+        use crate::rmp::status::{Answer, ServiceStatus};
+        assert_eq!(
+            status_json(&Answer::Status(
+                ServiceStatus::warn("feed behind").field("lag_ms", 4120)
+            )),
+            serde_json::json!({
+                "result": "answered", "level": "warn", "summary": "feed behind",
+                "fields": {"lag_ms": 4120},
+            })
+        );
+        assert_eq!(
+            status_json(&Answer::NotOffered),
+            serde_json::json!({"result": "none"})
+        );
+        assert_eq!(
+            status_json(&Answer::Failed("does not answer on RMP: x".into())),
+            serde_json::json!({"result": "failed", "message": "does not answer on RMP: x"})
+        );
+    }
 
     #[test]
     fn status_lines() {

@@ -10,7 +10,10 @@ follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 - `rata status -v` asks each running local service with a port, and each
   remote service, for its RMP `status` (all at once, at most 3 seconds)
-  and shows the level and summary it reports.
+  and shows the level and summary it reports. `rata status --json` gives
+  each running local service with a port an `rmp_status` (`result`
+  `answered` with `level`, `summary`, and `fields`; `none`; or `failed`
+  with `message`).
 - A `status` helper in every RMP library, with the type `ServiceStatus`
   (C: `rmp_service_status`): Rust `rata::rmp::status` (`Topics::add_status`,
   `add_status_slow`, `Client::status`, and `status::ask`); C

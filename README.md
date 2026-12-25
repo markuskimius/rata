@@ -1084,6 +1084,17 @@ A service that can't be reached, or whose answer has no `level`, shows
 `ERROR` and why; one without a `status` topic shows `none`. The exit
 status still says only whether services are running.
 
+`rata status --json` always asks the running local services with a port
+(remote services aren't in the JSON) and gives each of them `rmp_status`:
+
+```json
+"rmp_status": {"result": "answered", "level": "warn", "summary": "price feed 4s behind", "fields": {"lag_ms": 4120}}
+"rmp_status": {"result": "none"}
+"rmp_status": {"result": "failed", "message": "does not answer on RMP: ..."}
+```
+
+A stopped service, or one without a port, has no `rmp_status`.
+
 ## Directory layout
 
 ```text

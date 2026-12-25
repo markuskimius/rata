@@ -326,8 +326,22 @@ impl<'a> Printer<'a> {
         }
     }
 
-    pub(super) fn status_json(&self, reports: &[StatusReport]) {
-        let doc = serde_json::json!({ "version": 1, "services": reports });
+    pub(super) fn status_json(
+        &self,
+        reports: &[StatusReport],
+        statuses: &std::collections::BTreeMap<String, crate::rmp::status::Answer>,
+    ) {
+        let services: Vec<serde_json::Value> = reports
+            .iter()
+            .map(|r| {
+                let mut v = serde_json::to_value(r).expect("status is serializable");
+                if let (Some(a), Some(m)) = (statuses.get(&r.name), v.as_object_mut()) {
+                    m.insert("rmp_status".into(), super::status_json(a));
+                }
+                v
+            })
+            .collect();
+        let doc = serde_json::json!({ "version": 1, "services": services });
         let _ = writeln!(
             io::stdout().lock(),
             "{}",
