@@ -4,7 +4,7 @@ import { randomBytes } from 'node:crypto';
 import net from 'node:net';
 import tls from 'node:tls';
 import { CLIENT_DEFAULTS, clientCa, clientOptionsForService, currentUser, envPartition } from './config.js';
-import { IdGen, RmpError, defaultPrefix, parseServerMessage, requestMessage, responseMessage } from './messages.js';
+import { IdGen, RmpError, STATUS_TOPIC, defaultPrefix, parseServerMessage, replyStatus, requestMessage, responseMessage } from './messages.js';
 import { CLOSE, OP, MAX_HEAD, FrameError, checkResponse, closeCode, closePayload, decode, encode, headEnd, proof, request } from './wire.js';
 
 const UNTRUSTED = new Set([
@@ -244,6 +244,13 @@ export class Client {
     const p = this.#wait(this.#byId, id);
     this.#sock.write(encode(OP.TEXT, msg, true));
     return p;
+  }
+
+  /** Ask for the service's status (the `status` topic convention).
+   * Rejects with RmpError unknown_topic if it offers none, invalid_status
+   * if its answer has no valid level. */
+  async status() {
+    return replyStatus(await this.request(STATUS_TOPIC));
   }
 
   /** Close the connection. */

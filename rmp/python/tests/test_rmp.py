@@ -19,7 +19,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 
 import rata_rmp  # noqa: E402
 from rata_rmp import _wire, ids  # noqa: E402
-from rata_rmp import AsyncClient, Client, ClientOptions, Reply, RmpError, Server, ServerOptions  # noqa: E402
+from rata_rmp import AsyncClient, Client, ClientOptions, Reply, RmpError, Server, ServerOptions, ServiceStatus  # noqa: E402
 
 REPO = Path(__file__).resolve().parents[3]
 SECRET = "rmp1_AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8"
@@ -147,6 +147,55 @@ class ConformanceTests(unittest.TestCase):
 
 
 @unittest.skipUnless(binary("rmp"), "needs the rmp binary")
+class StatusTests(unittest.TestCase):
+    def test_values(self):
+        st = ServiceStatus.warn("feed\n  behind ", lag_ms=4120, level="ok", summary="x")
+        self.assertEqual(st.to_json(), {"level": "warn", "summary": "feed behind", "lag_ms": 4120})
+        self.assertEqual(ServiceStatus.ok().to_json(), {"level": "ok", "summary": ""})
+        self.assertEqual(ServiceStatus.error("down").level, "error")
+        with self.assertRaises(ValueError):
+            ServiceStatus("bad")
+        self.assertEqual(ServiceStatus.parse({"level": "ok", "summary": 3, "n": 1}), ServiceStatus("ok", "", {"n": 1}))
+        for bad in (None, [1], {"summary": "x"}, {"level": "fine"}):
+            with self.assertRaises(RmpError) as e:
+                ServiceStatus.parse(bad)
+            self.assertEqual(e.exception.code, "invalid_status")
+
+    def test_server(self):
+        server = Server(ServerOptions(service="PYSTATUS", listen=["127.0.0.1:0"]))
+        calls = []
+
+        @server.status
+        def status():
+            calls.append(1)
+            return ServiceStatus.error("db down", tries=len(calls))
+
+        with self.assertRaises(ValueError):
+            server.status(lambda: ServiceStatus.ok())
+        bad = Server(ServerOptions(service="PYBAD", listen=["127.0.0.1:0"]))
+        bad.status(lambda: {"level": "ok"}, slow=True)
+        broken = Server(ServerOptions(service="PYBROKEN", listen=["127.0.0.1:0"]))
+        broken.topic("status", lambda req: {"summary": "no level"})
+        with server, bad, broken:
+            with Client.connect(ClientOptions("127.0.0.1", server.port())) as c:
+                self.assertEqual(c.status(), ServiceStatus("error", "db down", {"tries": 1}))
+                self.assertEqual(c.request("status").content, {"level": "error", "summary": "db down", "tries": 2})
+                self.assertIn("status", c.request("info").content["topics"])
+            with Client.connect(ClientOptions("127.0.0.1", bad.port())) as c, self.assertRaises(RmpError) as e:
+                c.status()
+            self.assertEqual(e.exception.code, "handler_failed")
+            with Client.connect(ClientOptions("127.0.0.1", broken.port())) as c, self.assertRaises(RmpError) as e:
+                c.status()
+            self.assertEqual(e.exception.code, "invalid_status")
+            # The Rust client reads the Python server's status.
+            if not binary("rmp"):
+                return
+            out = subprocess.run([binary("rmp"), "test", f"127.0.0.1:{server.port()}", "status", "--plain", "--json"],
+                                 capture_output=True, text=True, timeout=60)
+            self.assertEqual(out.returncode, 0, out.stderr)
+            self.assertEqual(json.loads(out.stdout)["level"], "error")
+
+
 class ClientTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
@@ -188,6 +237,22 @@ class ClientTests(unittest.TestCase):
             c.send("slow", "a", 300)
             c.send("echo", "b", 1)
             self.assertEqual([c.recv().id, c.recv().id], ["b", "a"])
+
+    def test_status(self):
+        with Client.connect(self.opts()) as c:
+            st = c.status()
+            self.assertEqual(st, ServiceStatus("warn", "conformance server status", {"answer": 42}))
+        with Client.connect(self.opts(self.secret_port, secret=SECRET)) as c, self.assertRaises(RmpError) as e:
+            c.status()
+        self.assertEqual(e.exception.code, "unknown_topic")
+
+        async def run():
+            c = await AsyncClient.connect(self.opts())
+            st = await c.status()
+            await c.close()
+            return st
+
+        self.assertEqual(asyncio.run(run()).level, "warn")
 
     def test_secrets(self):
         with Client.connect(self.opts(self.secret_port, secret=SECRET)) as c:

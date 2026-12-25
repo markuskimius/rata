@@ -49,6 +49,15 @@ round trips, `slow` and `echo` together for replies out of order, `warn`
 with and without `ignore`, `fail` for errors, and the secret port with the
 conformance secret (and with a wrong one) for the challenge.
 
+For a library's `status` helper, the open port also answers `status` (it
+is not a conformance topic, and servers under test need not offer it):
+
+```json
+{"level": "warn", "summary": "conformance server status", "answer": 42}
+```
+
+The secret port doesn't offer it, so asking there gives `unknown_topic`.
+
 ## Case format
 
 `cases/*.json` each hold a list of cases:

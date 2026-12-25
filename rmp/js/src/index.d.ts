@@ -1,6 +1,6 @@
-import type { Issue, Reply, RequestOptions, SendOptions } from './common.js';
+import type { Issue, Reply, RequestOptions, SendOptions, ServiceStatus } from './common.js';
 
-export { DEFAULT_PORT, IdGen, Issue, Level, Reply, RequestOptions, RmpError, SendOptions, Status, SUBPROTOCOL, splitId } from './common.js';
+export { DEFAULT_PORT, IdGen, Issue, Level, Reply, RequestOptions, RmpError, SendOptions, ServiceLevel, ServiceStatus, Status, SUBPROTOCOL, splitId } from './common.js';
 
 export interface ClientOptions {
   host: string;
@@ -35,6 +35,9 @@ export declare class Client {
   send(topic: string, options?: SendOptions): void;
   /** The next reply not claimed by `request`, in arrival order. */
   recv(): Promise<Reply>;
+  /** The service's status; rejects with unknown_topic if it offers none,
+   * invalid_status if its answer has no valid level. */
+  status(): Promise<ServiceStatus>;
   close(): void;
 }
 
@@ -97,6 +100,8 @@ export declare class Server {
   /** Options for a local service from $RATA's work/cfg/rmp.json. */
   static optionsForService(name: string, options?: { rata?: string }): ServerOptions;
   topic(name: string, handler: Handler): this;
+  /** Answer the status topic with what `handler` returns. */
+  status(handler: () => ServiceStatus | Promise<ServiceStatus>): this;
   start(): Promise<this>;
   port(index?: number): number;
   /** Clients get an abort (shutdown); connections close. */

@@ -351,6 +351,18 @@ public final class Client implements AutoCloseable {
         return request(topic, null, List.of());
     }
 
+    /** Ask for the service's status (the {@code status} topic convention).
+     * Throws {@link RmpException} {@code unknown_topic} if it offers none,
+     * {@code invalid_status} if its answer has no valid level. */
+    public ServiceStatus status() {
+        return ServiceStatus.of(request(ServiceStatus.TOPIC));
+    }
+
+    /** {@link #status} without waiting. */
+    public CompletableFuture<ServiceStatus> statusAsync() {
+        return requestAsync(ServiceStatus.TOPIC, null, List.of()).thenApply(ServiceStatus::of);
+    }
+
     @Override
     public void close() {
         if (dead == null) {

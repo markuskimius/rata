@@ -55,3 +55,21 @@ export declare class IdGen {
 }
 
 export declare function splitId(id: string): IdParts | null;
+
+export type ServiceLevel = 'ok' | 'warn' | 'error';
+
+/** A service's status, by the `status` topic convention: its level, a
+ * one-line summary, and its own fields (never level or summary). */
+export declare class ServiceStatus {
+  constructor(level: ServiceLevel, summary?: string, fields?: Record<string, unknown>);
+  static ok(summary?: string, fields?: Record<string, unknown>): ServiceStatus;
+  static warn(summary?: string, fields?: Record<string, unknown>): ServiceStatus;
+  static error(summary?: string, fields?: Record<string, unknown>): ServiceStatus;
+  /** Read a status reply's content; throws RmpError invalid_status without a valid level. */
+  static parse(content: unknown): ServiceStatus;
+  readonly level: ServiceLevel;
+  readonly summary: string;
+  readonly fields: Record<string, unknown>;
+  /** The object the status topic returns. */
+  toJSON(): Record<string, unknown>;
+}

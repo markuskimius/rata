@@ -157,3 +157,69 @@ export function splitId(id) {
   const m = /^([A-Za-z0-9]{4})([0-9]{8,})([A-Z])$/.exec(id);
   return m ? { prefix: m[1], counter: m[2], partition: m[3] } : null;
 }
+
+// ---------------------------------------------------------------- status
+
+/** The `status` topic: a rata convention, not a built-in topic. */
+export const STATUS_TOPIC = 'status';
+const LEVELS = ['ok', 'warn', 'error'];
+const oneLine = (s) => String(s).split(/\s+/).filter(Boolean).join(' ');
+
+/** A service's status: its level ("ok", "warn", or "error"), a one-line
+ * summary, and its own fields (never level or summary). */
+export class ServiceStatus {
+  constructor(level, summary = '', fields = {}) {
+    if (!LEVELS.includes(level)) throw new RmpError('invalid_argument', `level must be ok, warn, or error, not '${level}'`);
+    this.level = level;
+    this.summary = oneLine(summary);
+    this.fields = {};
+    for (const [k, v] of Object.entries(fields ?? {})) {
+      if (k !== 'level' && k !== 'summary') this.fields[k] = v;
+    }
+  }
+
+  static ok(summary, fields) {
+    return new ServiceStatus('ok', summary, fields);
+  }
+
+  static warn(summary, fields) {
+    return new ServiceStatus('warn', summary, fields);
+  }
+
+  static error(summary, fields) {
+    return new ServiceStatus('error', summary, fields);
+  }
+
+  /** The object the `status` topic returns. */
+  toJSON() {
+    return { ...this.fields, level: this.level, summary: this.summary };
+  }
+
+  /** Read a `status` reply's content (parsed). Throws RmpError
+   * invalid_status without a valid level. */
+  static parse(content) {
+    if (content === null || typeof content !== 'object' || Array.isArray(content)) {
+      throw new RmpError('invalid_status', 'the status reply is not a JSON object');
+    }
+    if (!LEVELS.includes(content.level)) {
+      throw new RmpError('invalid_status', 'the status reply has no level (ok, warn, or error)');
+    }
+    return new ServiceStatus(content.level, typeof content.summary === 'string' ? content.summary : '', content);
+  }
+}
+
+/** The ServiceStatus in a reply to `status`, or the RmpError of its first
+ * issue (unknown_topic when the service offers none). */
+export function replyStatus(reply) {
+  if (reply.status !== 'ok') {
+    const first = reply.error[0];
+    throw first ? new RmpError(first.code, first.message) : new RmpError('handler_failed', 'the status request failed');
+  }
+  let content;
+  try {
+    content = reply.content;
+  } catch {
+    content = undefined;
+  }
+  return ServiceStatus.parse(content);
+}

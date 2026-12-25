@@ -86,6 +86,30 @@ rmp_server_start(s, &err);
 rmp_server_free(s);                             /* stops it */
 ```
 
+The `status` topic (a rata convention, not a built-in topic: a `level`
+and a one-line `summary`, next to fields of the service's own; rata-monitor
+asks every local service with a port for it, see docs/rmp.md):
+
+```c
+static void status(rmp_service_status *st, void *user) {
+    rmp_service_status_set(st, RMP_STATUS_WARN, "price feed 4s behind");
+    rmp_service_status_field(st, "lag_ms", "4120");   /* any JSON value */
+}
+rmp_server_status(s, status, NULL, 0, &err);    /* before rmp_server_start */
+
+rmp_service_status *got = rmp_client_status(c, &err);
+if (got) printf("%d %s %s\n", rmp_service_status_level(got), rmp_service_status_summary(got),
+                rmp_service_status_fields(got));   /* fields as a JSON object */
+rmp_service_status_free(got);
+```
+
+A status's level uses `RMP_STATUS_OK`, `_WARN`, and `_ERROR`, the same three
+words as a reply's status. A handler starts at `RMP_STATUS_OK` with an empty
+summary; a field that isn't JSON, or `rmp_service_status_fail`, gives the
+client `handler_failed`. `rmp_client_status` fails with `unknown_topic` when
+the service offers no `status`, and `invalid_status` when its answer has no
+valid level.
+
 `rmp_server_options_for_service("NAME", &err)` takes a service's port,
 listen addresses, TLS, secrets, and other settings from the rata install in
 `$RATA`, so a service started by rata can serve with one call.
@@ -104,7 +128,8 @@ Conventions:
   client, and turns into `handler_failed` on a server.
 - **Handlers** may run on several threads at once, so they and their
   `user_data` must be thread-safe. A handler marked slow (`slow = 1`) runs
-  on a worker thread and doesn't hold up other clients.
+  on a worker thread and doesn't hold up other clients. Add topics before
+  `rmp_server_start`; after it, adding one fails with `invalid_argument`.
 - **Warnings:** add warnings and errors with `rmp_response_warn` and
   `rmp_response_error`, then act only if `rmp_response_proceed` returns 1.
   The library applies the client's `ignore` list.
@@ -122,14 +147,17 @@ s.topic("hello", [](const Request& req, Response& res) {
     if (!req.content()) res.warn("empty", "no name given");
     if (res.proceed()) res.ok("\"hello\"");
 });
+
+s.status([](StatusResponse& st) { st.set(Status::Warn, "price feed 4s behind").field("lag_ms", "4120"); });
 s.start();
 
 auto c = Client::connect(ClientOptions("127.0.0.1", 7768).plain());
 Reply r = c.request("hello", std::string("\"world\""));
+ServiceStatus st = c.status();                  // level, summary, fields_json
 ```
 
-Errors throw `rata::rmp::Error` (with `code()` and `message()`); `try_connect`
-and `try_request` return a `Result` instead. A handler that throws gets a
+Errors throw `rata::rmp::Error` (with `code()` and `message()`); `try_connect`,
+`try_request`, and `try_status` return a `Result` instead. A handler that throws gets a
 `handler_failed` reply with the exception's message.
 
 ## Testing

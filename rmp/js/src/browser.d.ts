@@ -1,6 +1,6 @@
-import type { Reply, RequestOptions, SendOptions } from './common.js';
+import type { Reply, RequestOptions, SendOptions, ServiceStatus } from './common.js';
 
-export { DEFAULT_PORT, IdGen, Issue, Level, Reply, RequestOptions, RmpError, SendOptions, Status, SUBPROTOCOL, splitId } from './common.js';
+export { DEFAULT_PORT, IdGen, Issue, Level, Reply, RequestOptions, RmpError, SendOptions, ServiceLevel, ServiceStatus, Status, SUBPROTOCOL, splitId } from './common.js';
 
 export interface ClientOptions {
   /** Such as wss://host:7767/; or give host, port, and tls. */
@@ -24,6 +24,7 @@ export declare class Client {
   request(topic: string, content?: unknown, options?: RequestOptions): Promise<Reply>;
   send(topic: string, options?: SendOptions): void;
   recv(): Promise<Reply>;
+  status(): Promise<ServiceStatus>;
   close(): void;
 }
 

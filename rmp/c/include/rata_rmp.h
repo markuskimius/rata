@@ -54,6 +54,11 @@ typedef struct rmp_server rmp_server;
 // How a server runs.
 typedef struct rmp_server_options rmp_server_options;
 
+// A service's status, by the `status` topic convention (docs/rmp.md): a
+// level, a one-line summary, and fields of the service's own. A handler
+// fills one in; rmp_client_status returns one.
+typedef struct rmp_service_status rmp_service_status;
+
 // One issue of a reply. The strings belong to the reply.
 typedef struct {
   // `RMP_LEVEL_WARN` or `RMP_LEVEL_ERROR`.
@@ -78,6 +83,10 @@ typedef struct {
 
 // A topic handler. It may run on several threads at once.
 typedef void (*rmp_handler)(const rmp_request *req, rmp_response *res, void *user_data);
+
+// A status handler: it fills in `st`, which starts at RMP_STATUS_OK with
+// an empty summary. It may run on several threads at once.
+typedef void (*rmp_status_handler)(rmp_service_status *st, void *user_data);
 
 #ifdef __cplusplus
 extern "C" {
@@ -254,7 +263,8 @@ rmp_server *rmp_server_new(rmp_server_options *o);
 
 // Answer `topic` with `handler`, passing it `user_data`. With `slow` set,
 // the handler runs on a worker thread, so it can't hold up other clients.
-// Add topics before rmp_server_start.
+// Add topics before rmp_server_start (after it, this fails with
+// invalid_argument).
 int rmp_server_topic(rmp_server *s,
                      const char *topic,
                      rmp_handler handler,
@@ -270,6 +280,47 @@ uint16_t rmp_server_port(const rmp_server *s, size_t index);
 
 // Stop the server (clients get an abort, shutdown) and release it.
 void rmp_server_free(rmp_server *s);
+
+// Set the level (RMP_STATUS_OK, RMP_STATUS_WARN, or RMP_STATUS_ERROR: the
+// same three words as a reply's status) and the summary (line breaks
+// become spaces). Returns 0, or -1 if `summary` is NULL or not UTF-8.
+int rmp_service_status_set(rmp_service_status *st, rmp_status level, const char *summary);
+
+// Add a field of the service's own: `value_json` is any JSON value. A
+// `level` or `summary` field is ignored. Returns 0, or -1 if the name is
+// NULL or the value isn't JSON (the client then gets handler_failed).
+int rmp_service_status_field(rmp_service_status *st, const char *name, const char *value_json);
+
+// Give up: the client gets a handler_failed reply with `message`
+// instead of a status.
+void rmp_service_status_fail(rmp_service_status *st, const char *message);
+
+// The level.
+rmp_status rmp_service_status_level(const rmp_service_status *st);
+
+// The summary ("" if none).
+const char *rmp_service_status_summary(const rmp_service_status *st);
+
+// The service's own fields, as a JSON object ("{}" if none). Valid until
+// the status changes or is freed.
+const char *rmp_service_status_fields(rmp_service_status *st);
+
+// Release a status from rmp_client_status. (A handler's status belongs to
+// the server: don't free it.)
+void rmp_service_status_free(rmp_service_status *st);
+
+// Answer the `status` topic with `handler`, passing it `user_data`. With
+// `slow` set, it runs on a worker thread. Add it before rmp_server_start.
+int rmp_server_status(rmp_server *s,
+                      rmp_status_handler handler,
+                      void *user_data,
+                      int slow,
+                      rmp_error *err);
+
+// Ask the service for its `status`. NULL on failure: `unknown_topic` when
+// the service doesn't offer it, `invalid_status` when its answer has no
+// valid level. Release the result with rmp_service_status_free.
+rmp_service_status *rmp_client_status(rmp_client *c, rmp_error *err);
 
 // A new secret (`rmp1_...`), into `out` of `len` bytes (at least 49).
 // Returns 0, or -1 if `out` is too small.

@@ -239,6 +239,28 @@ impl Topics {
         self.insert(topic, Arc::new(f), true)
     }
 
+    /// Answer the `status` topic ([`super::status`]) with what `f`
+    /// returns, on the network thread: `f` must be quick.
+    pub fn add_status<F>(&mut self, f: F) -> Result<(), String>
+    where
+        F: Fn() -> super::status::ServiceStatus + Send + Sync + 'static,
+    {
+        self.add(super::status::TOPIC, move |_req| {
+            Reply::json(&f().to_json())
+        })
+    }
+
+    /// [`Topics::add_status`] on a worker thread, for an `f` that may take
+    /// a while.
+    pub fn add_status_slow<F>(&mut self, f: F) -> Result<(), String>
+    where
+        F: Fn() -> super::status::ServiceStatus + Send + Sync + 'static,
+    {
+        self.add_slow(super::status::TOPIC, move |_req| {
+            Reply::json(&f().to_json())
+        })
+    }
+
     fn insert(&mut self, topic: &str, h: Handler, slow: bool) -> Result<(), String> {
         if !msg::valid_topic(topic) {
             return Err(format!(
@@ -248,9 +270,10 @@ impl Topics {
         if BUILTIN_TOPICS.contains(&topic) {
             return Err(format!("'{topic}' is a built-in topic"));
         }
-        if self.map.insert(topic.to_string(), (h, slow)).is_some() {
+        if self.map.contains_key(topic) {
             return Err(format!("topic '{topic}' is already defined"));
         }
+        self.map.insert(topic.to_string(), (h, slow));
         Ok(())
     }
 

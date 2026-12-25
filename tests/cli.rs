@@ -2141,11 +2141,13 @@ fn services_answer_status_and_the_monitor_asks() {
     let bin = env.root().join("bin");
     let cron = bin.join(format!("rata-cron{}", std::env::consts::EXE_SUFFIX));
     std::fs::copy(rata_cron(), &cron).unwrap();
-    let (mon_port, cron_port, api_port) = (free_port(), free_port(), free_port());
+    let (mon_port, cron_port, api_port, gone_port) =
+        (free_port(), free_port(), free_port(), free_port());
     let svc = std::fs::read_to_string(env.root().join("work/cfg/service.toml")).unwrap();
     env.write_config(&format!(
         "{}\n[[service]]\nname = \"RATA_CRON\"\nstart = ['{}']\nexplicit_stop = true\nport = {cron_port}\n\n\
-         [[service]]\nname = \"API\"\nstart = {}\nport = {api_port}\n",
+         [[service]]\nname = \"API\"\nstart = {}\nport = {api_port}\n\n\
+         [[service]]\nname = \"GONE\"\nhost = \"127.0.0.1\"\nport = {gone_port}\n",
         svc.replacen(
             "explicit_stop = true\n",
             &format!("explicit_stop = true\nport = {mon_port}\n"),
@@ -2218,6 +2220,37 @@ fn services_answer_status_and_the_monitor_asks() {
             .iter()
             .any(|l| l.contains(",service.status,RATA_CRON,"))
     );
+    // rata status -v shows what each service reports.
+    let out = env.rata(&["status", "-v"]).output().unwrap();
+    let text = String::from_utf8_lossy(&out.stdout);
+    let block = |name: &str| -> String {
+        text.split("\n")
+            .skip_while(|l| !l.starts_with(&format!("{name} ")))
+            .take_while(|l| l.starts_with(&format!("{name} ")) || l.starts_with("    "))
+            .collect::<Vec<_>>()
+            .join("\n")
+    };
+    assert!(
+        block("API").contains("    status     ERROR  testsvc says error"),
+        "{text}"
+    );
+    assert!(
+        block("RATA_CRON").contains("    status     OK     1 job, none running"),
+        "{text}"
+    );
+    assert!(
+        block("RATA_MONITOR").contains("    status     ERROR  "),
+        "{text}"
+    );
+    assert!(!block("WEB").contains("    status "), "{text}");
+    assert!(
+        block("GONE").contains("    status     ERROR  does not answer on RMP"),
+        "{text}"
+    );
+    // Without -v, nothing is asked.
+    let plain = env.rata(&["status"]).output().unwrap();
+    assert!(!String::from_utf8_lossy(&plain.stdout).contains("    status"));
+
     let mon = rmp(&["test", "RATA_MONITOR", "status", "--json"]);
     assert_eq!(mon["level"], "error");
     assert!(

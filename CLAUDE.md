@@ -63,7 +63,10 @@ sync with any behavior change.
   `localhost` = both loopbacks, loopback always added), `sock.rs` (socket2
   TCP settings; `listen` binds with `SO_EXCLUSIVEADDRUSE` on Windows and
   `SO_REUSEADDR` elsewhere), `owner.rs` (owner-only folders and files: mode
-  bits on Unix, access lists on Windows), `sched.rs` (`cpu`, `realtime`,
+  bits on Unix, access lists on Windows), `status.rs` (the `status` topic
+  convention: `ServiceStatus`, `parse`, `ask`; `Topics::add_status` and
+  `Client::status` use it, as do the monitor's poller and `rata status -v`),
+  `sched.rs` (`cpu`, `realtime`,
   `lock_memory`; Linux only, an error elsewhere; the network thread applies
   them before `start` returns). `src/cli/tls.rs`: `rata cert` and `rata secret`.
   `conformance.rs` (plays `rmp/conformance/cases/*.json`, embedded with
@@ -237,7 +240,12 @@ sync with any behavior change.
   run without a shell, never block sampling, and log to the monitor's log.
 - A service's RMP `status` topic (a rata convention, not a built-in
   topic) returns an object with `level` and `summary`; rata's own services
-  serve the same document as their `--json` command.
+  serve the same document as their `--json` command. Every RMP library has
+  a helper for it, named `ServiceStatus` (C `rmp_service_status`; never
+  `Status`, which is a reply's status), plus server registration and a
+  client `status()`; `invalid_status` is its library-only error code.
+  `rmp conformance-server`'s open port answers `status`
+  (`client_test_status`) so each library's client can test against it.
 - Windows: services must not inherit rata's std handles
   (`disinherit_std_handles`), or anything reading rata's output hangs.
   `TerminateProcess` gives "access denied" on a process that is already

@@ -4,7 +4,7 @@ import net from 'node:net';
 import { Duplex } from 'node:stream';
 import tls from 'node:tls';
 import { SERVER_DEFAULTS, serverOptionsForService } from './config.js';
-import { RmpError, abortMessage, challengeMessage, replyIssues, replyOk, validTopic } from './messages.js';
+import { RmpError, STATUS_TOPIC, ServiceStatus, abortMessage, challengeMessage, replyIssues, replyOk, validTopic } from './messages.js';
 import { CLOSE, OP, MAX_HEAD, FrameError, accept, closeCode, closePayload, decode, encode, headEnd, nonce, verify } from './wire.js';
 
 export const BUILTIN_TOPICS = ['info', 'ping'];
@@ -131,6 +131,17 @@ export class Server {
     if (this.#topics.has(name)) throw new RmpError('invalid_argument', `topic '${name}' is already defined`);
     this.#topics.set(name, handler);
     return this;
+  }
+
+  /** Answer the `status` topic with what `handler()` returns: a
+   * ServiceStatus, or a Promise of one. Anything else, or a throw, gives a
+   * handler_failed reply. */
+  status(handler) {
+    return this.topic(STATUS_TOPIC, async () => {
+      const st = await handler();
+      if (!(st instanceof ServiceStatus)) throw new RmpError('handler_failed', 'the status handler must return a ServiceStatus');
+      return st.toJSON();
+    });
   }
 
   async start() {

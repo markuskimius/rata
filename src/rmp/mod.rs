@@ -6,6 +6,7 @@
 //! - [`client`]: a blocking client.
 //! - [`msg`]: the messages; [`ws`]: WebSocket framing; [`auth`]: secrets
 //!   and the challenge/response; [`id`]: generated request ids.
+//! - [`status`]: the `status` topic convention (`level` and `summary`).
 //!
 //! Status: the protocol is a draft and may change before release.
 
@@ -21,6 +22,7 @@ pub mod sched;
 pub mod server;
 pub mod setup;
 pub mod sock;
+pub mod status;
 pub mod ws;
 
 #[cfg(test)]

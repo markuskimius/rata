@@ -159,6 +159,7 @@ public final class RmpTest {
     public static void main(String[] args) throws Exception {
         wire();
         Path rmp = binary("rmp");
+        status(rmp);
         if (rmp == null) {
             skip("conformance", "needs the rmp binary");
             skip("client", "needs the rmp binary");
@@ -239,6 +240,76 @@ public final class RmpTest {
             eq("error", r.status());
             eq("e", r.error().get(0).code());
         });
+    }
+
+    static void status(Path rmp) {
+        test("status: values", () -> {
+            ServiceStatus st = ServiceStatus.warn("feed\n  behind ").with("lag_ms", 4120).with("level", "ok").with("summary", "x");
+            eq("{\"level\":\"warn\",\"summary\":\"feed behind\",\"lag_ms\":4120}", Json.write(st.toJson()));
+            eq("{\"level\":\"ok\",\"summary\":\"\"}", Json.write(ServiceStatus.ok(null).toJson()));
+            eq("error", ServiceStatus.error("down").level());
+            check(!st.equals(st.with("more", 1)), "with() returns a new status");
+            try {
+                new ServiceStatus("bad", "");
+                throw new AssertionError("bad level accepted");
+            } catch (IllegalArgumentException expected) {
+                // ok
+            }
+            ServiceStatus p = ServiceStatus.parse(Json.parse("{\"level\":\"ok\",\"summary\":3,\"n\":1}"));
+            eq("", p.summary());
+            eq(Map.of("n", 1L), p.fields());
+            for (String bad : new String[] {"null", "[1]", "\"x\"", "{\"summary\":\"x\"}", "{\"level\":\"fine\"}"}) {
+                eq("invalid_status", code(() -> ServiceStatus.parse(Json.parse(bad))));
+            }
+        });
+        test("status: server", () -> {
+            int[] calls = {0};
+            Server s = new Server(new ServerOptions().service("JAVASTATUS").listen("127.0.0.1:0"));
+            s.status(() -> ServiceStatus.error("db down").with("tries", ++calls[0]));
+            check(refused(() -> s.status(() -> ServiceStatus.ok(""))), "a second status topic is refused");
+            Server slow = new Server(new ServerOptions().service("JAVASLOW").listen("127.0.0.1:0"));
+            slow.slowStatus(() -> {
+                Thread.sleep(20);
+                return ServiceStatus.ok("later");
+            });
+            Server bad = new Server(new ServerOptions().service("JAVABAD").listen("127.0.0.1:0"));
+            bad.status(() -> null);
+            Server broken = new Server(new ServerOptions().service("JAVABROKEN").listen("127.0.0.1:0"));
+            broken.topic("status", req -> Map.of("summary", "no level"));
+            try (Server a = s.start(); Server b = slow.start(); Server c = bad.start(); Server d = broken.start()) {
+                try (Client cl = Client.connect(new ClientOptions("127.0.0.1", a.port(0)))) {
+                    ServiceStatus st = cl.status();
+                    eq("error", st.level());
+                    eq("db down", st.summary());
+                    eq(Map.of("tries", 1L), st.fields());
+                    eq("{\"level\":\"error\",\"summary\":\"db down\",\"tries\":2}", cl.request("status").contentJson());
+                    check(Json.write(Json.object(cl.request("info").content()).get("topics")).contains("\"status\""), "info lists status");
+                }
+                try (Client cl = Client.connect(new ClientOptions("127.0.0.1", b.port(0)))) {
+                    eq("later", cl.status().summary());
+                }
+                try (Client cl = Client.connect(new ClientOptions("127.0.0.1", c.port(0)))) {
+                    eq("handler_failed", code(cl::status));
+                }
+                try (Client cl = Client.connect(new ClientOptions("127.0.0.1", d.port(0)))) {
+                    eq("invalid_status", code(cl::status));
+                }
+                // The Rust client reads the Java server's status.
+                if (rmp != null) {
+                    String out = run(List.of(rmp.toString(), "test", "127.0.0.1:" + a.port(0), "status", "--plain", "--json"), null);
+                    check(out.contains("\"level\":\"error\""), out);
+                }
+            }
+        });
+    }
+
+    static boolean refused(Runnable r) {
+        try {
+            r.run();
+            return false;
+        } catch (IllegalArgumentException e) {
+            return true;
+        }
     }
 
     static void client(Path rmp) throws Exception {
@@ -324,6 +395,18 @@ public final class RmpTest {
                         none.request("ping");
                     }
                 }));
+            });
+            test("client: status", () -> {
+                try (Client c = Client.connect(plain)) {
+                    ServiceStatus st = c.status();
+                    eq("warn", st.level());
+                    eq("conformance server status", st.summary());
+                    eq(Map.of("answer", 42L), st.fields());
+                    eq(st, c.statusAsync().get());
+                }
+                try (Client c = Client.connect(new ClientOptions("127.0.0.1", ports[1]).secret(SECRET))) {
+                    eq("unknown_topic", code(c::status));
+                }
             });
             test("client: errors", () -> {
                 eq("connect_failed", code(() -> Client.connect(new ClientOptions("127.0.0.1", 1))));

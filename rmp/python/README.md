@@ -15,9 +15,8 @@ from rata_rmp import Client, ClientOptions
 
 # By name, from the rata install in $RATA (host, port, TLS, secret):
 with Client.connect_service("RATA_MONITOR") as c:
-    reply = c.request("status")
-    if reply.status == "ok":
-        print(reply.content["status"]["level"])
+    st = c.status()                             # see "Status" below
+    print(st.level, st.summary)
 
 # Or directly:
 opts = ClientOptions("prod2.example.com", 7767, tls="/path/prod2.crt", secret="rmp1_...")
@@ -72,6 +71,35 @@ secrets, and limits from the rata install in `$RATA`.
 Handlers may run on several threads at once. An exception in a handler
 becomes a `handler_failed` reply. A server with TLS also accepts plain
 connections, but only from this machine.
+
+## Status
+
+By a rata convention (not a built-in topic), a service's `status` topic
+returns an object with `level` (`"ok"`, `"warn"`, or `"error"`: how the
+service judges its own health) and a one-line `summary`, next to fields of
+its own. rata-monitor asks every local service with a port for it, so
+answering it is how a service reports its health
+([docs/rmp.md](https://github.com/markuskimius/rata/blob/main/docs/rmp.md#the-status-topic)).
+
+```python
+from rata_rmp import ServiceStatus
+
+@server.status                                  # or server.status(fn, slow=True)
+def status():
+    if lag_ms() > 3000:
+        return ServiceStatus.warn(f"price feed {lag_ms() // 1000}s behind", lag_ms=lag_ms())
+    return ServiceStatus.ok("price feed current")
+
+st = client.status()                            # ServiceStatus(level, summary, fields)
+```
+
+`ServiceStatus.ok`, `.warn`, and `.error` take the summary and the
+service's own fields as keywords (`level` and `summary` among them are
+ignored); line breaks in a summary become spaces. A status handler that
+raises, or returns something other than a `ServiceStatus`, gives a
+`handler_failed` reply. `client.status()` raises `RmpError`:
+`unknown_topic` when the service offers no `status`, `invalid_status` when
+its answer has no valid `level`.
 
 ## Tests
 

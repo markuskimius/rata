@@ -122,13 +122,14 @@ fn rmp(service: &str) -> ! {
         .unwrap();
     let file = rata.root().join("work").join(format!("{service}.status"));
     topics
-        .add("status", move |_req| {
-            let level = std::fs::read_to_string(&file).unwrap_or_else(|_| "ok".into());
-            let level = level.trim().to_string();
-            Reply::json(&serde_json::json!({
-                "level": level,
-                "summary": format!("testsvc says {level}"),
-            }))
+        .add_status(move || {
+            let text = std::fs::read_to_string(&file).unwrap_or_else(|_| "ok".into());
+            let level = match text.trim() {
+                "warn" => rata::rmp::status::Level::Warn,
+                "error" => rata::rmp::status::Level::Error,
+                _ => rata::rmp::status::Level::Ok,
+            };
+            rata::rmp::status::ServiceStatus::new(level, format!("testsvc says {level}"))
         })
         .unwrap();
     let handle = server::start(opts, topics).expect("serve");

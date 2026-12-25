@@ -26,6 +26,7 @@
 use rata::rmp::client::{self, Client, ClientOptions, Outgoing};
 use rata::rmp::msg::{self, Issue, Level, Status};
 use rata::rmp::server::{self, Reply, ServerHandle, ServerOptions, Topics};
+use rata::rmp::status::{self, Level as StatusLevel, ServiceStatus};
 use rata::rmp::{auth, setup};
 use serde_json::value::RawValue;
 use std::ffi::{CStr, CString, c_char, c_int, c_void};
@@ -884,6 +885,17 @@ pub struct rmp_server {
     handle: Option<ServerHandle>,
 }
 
+/// Topics can only be added before rmp_server_start.
+fn not_started(s: &rmp_server) -> Result<(), Fail> {
+    if s.opts.is_none() {
+        return Err(fail(
+            "invalid_argument",
+            "the server was already started; add topics before rmp_server_start",
+        ));
+    }
+    Ok(())
+}
+
 /// A server with these options (which it takes over: don't free them).
 /// NULL if `o` is NULL.
 #[unsafe(no_mangle)]
@@ -901,7 +913,8 @@ pub unsafe extern "C" fn rmp_server_new(o: *mut rmp_server_options) -> *mut rmp_
 
 /// Answer `topic` with `handler`, passing it `user_data`. With `slow` set,
 /// the handler runs on a worker thread, so it can't hold up other clients.
-/// Add topics before rmp_server_start.
+/// Add topics before rmp_server_start (after it, this fails with
+/// invalid_argument).
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn rmp_server_topic(
     s: *mut rmp_server,
@@ -914,6 +927,7 @@ pub unsafe extern "C" fn rmp_server_topic(
     unsafe {
         guard(err, -1, || {
             let s = s.as_mut().ok_or_else(|| bad_arg("server"))?;
+            not_started(s)?;
             let topic = text(topic).ok_or_else(|| bad_arg("topic"))?;
             let h = handler.ok_or_else(|| bad_arg("handler"))?;
             let user = user_data as usize;
@@ -992,6 +1006,201 @@ pub unsafe extern "C" fn rmp_server_free(s: *mut rmp_server) {
     if !s.is_null() {
         let s = unsafe { Box::from_raw(s) };
         let _ = catch_unwind(AssertUnwindSafe(move || drop(s)));
+    }
+}
+
+// ---------------------------------------------------------------- status
+
+/// A service's status, by the `status` topic convention (docs/rmp.md): a
+/// level, a one-line summary, and fields of the service's own. A handler
+/// fills one in; rmp_client_status returns one.
+pub struct rmp_service_status {
+    inner: ServiceStatus,
+    summary: CString,
+    fields: Option<CString>,
+    invalid: Option<String>,
+}
+
+impl rmp_service_status {
+    fn new(inner: ServiceStatus) -> rmp_service_status {
+        rmp_service_status {
+            summary: cstring(&inner.summary),
+            inner,
+            fields: None,
+            invalid: None,
+        }
+    }
+}
+
+fn to_level(l: rmp_status) -> StatusLevel {
+    match l {
+        rmp_status::Ok => StatusLevel::Ok,
+        rmp_status::Warn => StatusLevel::Warn,
+        rmp_status::Error => StatusLevel::Error,
+    }
+}
+
+/// A status handler: it fills in `st`, which starts at RMP_STATUS_OK with
+/// an empty summary. It may run on several threads at once.
+pub type rmp_status_handler =
+    Option<unsafe extern "C" fn(st: *mut rmp_service_status, user_data: *mut c_void)>;
+
+/// Set the level (RMP_STATUS_OK, RMP_STATUS_WARN, or RMP_STATUS_ERROR: the
+/// same three words as a reply's status) and the summary (line breaks
+/// become spaces). Returns 0, or -1 if `summary` is NULL or not UTF-8.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn rmp_service_status_set(
+    st: *mut rmp_service_status,
+    level: rmp_status,
+    summary: *const c_char,
+) -> c_int {
+    let Some(st) = (unsafe { st.as_mut() }) else {
+        return -1;
+    };
+    let Some(summary) = (unsafe { text(summary) }) else {
+        st.invalid = Some("the status summary is NULL or not UTF-8".into());
+        return -1;
+    };
+    let fields = std::mem::take(&mut st.inner.fields);
+    st.inner = ServiceStatus::new(to_level(level), summary);
+    st.inner.fields = fields;
+    st.summary = cstring(&st.inner.summary);
+    0
+}
+
+/// Add a field of the service's own: `value_json` is any JSON value. A
+/// `level` or `summary` field is ignored. Returns 0, or -1 if the name is
+/// NULL or the value isn't JSON (the client then gets handler_failed).
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn rmp_service_status_field(
+    st: *mut rmp_service_status,
+    name: *const c_char,
+    value_json: *const c_char,
+) -> c_int {
+    let Some(st) = (unsafe { st.as_mut() }) else {
+        return -1;
+    };
+    let (Some(name), Some(value)) = (unsafe { text(name) }, unsafe { text(value_json) }) else {
+        st.invalid = Some("a status field's name or value is NULL or not UTF-8".into());
+        return -1;
+    };
+    match serde_json::from_str::<serde_json::Value>(value) {
+        Ok(v) => {
+            st.inner = std::mem::replace(&mut st.inner, ServiceStatus::ok("")).field(name, v);
+            st.fields = None;
+            0
+        }
+        Err(e) => {
+            st.invalid = Some(format!("status field '{name}' is not JSON: {e}"));
+            -1
+        }
+    }
+}
+
+/// Give up: the client gets a handler_failed reply with `message`
+/// instead of a status.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn rmp_service_status_fail(
+    st: *mut rmp_service_status,
+    message: *const c_char,
+) {
+    if let Some(st) = unsafe { st.as_mut() } {
+        let why = unsafe { text(message) }.unwrap_or("the status handler failed");
+        st.invalid = Some(why.to_string());
+    }
+}
+
+/// The level.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn rmp_service_status_level(st: *const rmp_service_status) -> rmp_status {
+    match unsafe { st.as_ref() }.map(|s| s.inner.level) {
+        Some(StatusLevel::Ok) => rmp_status::Ok,
+        Some(StatusLevel::Warn) => rmp_status::Warn,
+        _ => rmp_status::Error,
+    }
+}
+
+/// The summary ("" if none).
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn rmp_service_status_summary(
+    st: *const rmp_service_status,
+) -> *const c_char {
+    unsafe { st.as_ref() }.map_or(std::ptr::null(), |s| s.summary.as_ptr())
+}
+
+/// The service's own fields, as a JSON object ("{}" if none). Valid until
+/// the status changes or is freed.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn rmp_service_status_fields(st: *mut rmp_service_status) -> *const c_char {
+    let Some(st) = (unsafe { st.as_mut() }) else {
+        return std::ptr::null();
+    };
+    let fields = &st.inner.fields;
+    st.fields
+        .get_or_insert_with(|| cstring(&serde_json::Value::Object(fields.clone()).to_string()))
+        .as_ptr()
+}
+
+/// Release a status from rmp_client_status. (A handler's status belongs to
+/// the server: don't free it.)
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn rmp_service_status_free(st: *mut rmp_service_status) {
+    if !st.is_null() {
+        drop(unsafe { Box::from_raw(st) });
+    }
+}
+
+/// Answer the `status` topic with `handler`, passing it `user_data`. With
+/// `slow` set, it runs on a worker thread. Add it before rmp_server_start.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn rmp_server_status(
+    s: *mut rmp_server,
+    handler: rmp_status_handler,
+    user_data: *mut c_void,
+    slow: c_int,
+    err: *mut rmp_error,
+) -> c_int {
+    unsafe {
+        guard(err, -1, || {
+            let s = s.as_mut().ok_or_else(|| bad_arg("server"))?;
+            not_started(s)?;
+            let h = handler.ok_or_else(|| bad_arg("handler"))?;
+            let user = user_data as usize;
+            let f = move |_req: &server::Request<'_>| -> Reply {
+                let mut st = rmp_service_status::new(ServiceStatus::ok(""));
+                // SAFETY: the caller promised a valid handler and a
+                // thread-safe user_data.
+                h(&mut st, user as *mut c_void);
+                match st.invalid {
+                    Some(why) => Reply::error(msg::code::HANDLER_FAILED, why),
+                    None => Reply::json(&st.inner.to_json()),
+                }
+            };
+            let r = if slow != 0 {
+                s.topics.add_slow(status::TOPIC, f)
+            } else {
+                s.topics.add(status::TOPIC, f)
+            };
+            r.map_err(|e| fail("invalid_argument", e))?;
+            Ok(0)
+        })
+    }
+}
+
+/// Ask the service for its `status`. NULL on failure: `unknown_topic` when
+/// the service doesn't offer it, `invalid_status` when its answer has no
+/// valid level. Release the result with rmp_service_status_free.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn rmp_client_status(
+    c: *mut rmp_client,
+    err: *mut rmp_error,
+) -> *mut rmp_service_status {
+    unsafe {
+        guard(err, std::ptr::null_mut(), || {
+            let c = c.as_mut().ok_or_else(|| bad_arg("client"))?;
+            let st = c.inner.status().map_err(client_error)?;
+            Ok(Box::into_raw(Box::new(rmp_service_status::new(st))))
+        })
     }
 }
 

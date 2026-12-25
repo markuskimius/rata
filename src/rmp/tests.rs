@@ -690,3 +690,99 @@ fn scheduling_options() {
         }
     }
 }
+
+#[test]
+fn status_topic_helper() {
+    use super::status::{self as st, Answer, Level as StatusLevel, ServiceStatus};
+    use std::sync::atomic::{AtomicU32, Ordering};
+
+    let calls = Arc::new(AtomicU32::new(0));
+    let counted = calls.clone();
+    let mut t = Topics::new();
+    t.add_status(move || {
+        let n = counted.fetch_add(1, Ordering::SeqCst) + 1;
+        ServiceStatus::warn("feed behind").field("calls", n)
+    })
+    .unwrap();
+    // One status topic only.
+    assert!(t.add_status(|| ServiceStatus::ok("again")).is_err());
+    assert!(t.add("status", |_| Reply::ok()).is_err());
+    let o = ServerOptions {
+        service: "STATUSY".into(),
+        listen: local(),
+        ..ServerOptions::default()
+    };
+    let s = server::start(o, t).unwrap();
+    let mut c = connect(&s);
+    let got = c.status().unwrap();
+    assert_eq!(got.level, StatusLevel::Warn);
+    assert_eq!(got.summary, "feed behind");
+    assert_eq!(got.fields["calls"], 1);
+    // The raw reply is ok, with the object as content.
+    let r = c.request::<()>("status", None).unwrap();
+    assert_eq!(r.status, Status::Ok);
+    let v: serde_json::Value = r.content().unwrap();
+    assert_eq!(
+        v,
+        json!({"level": "warn", "summary": "feed behind", "calls": 2})
+    );
+    let info: serde_json::Value = c.request::<()>("info", None).unwrap().content().unwrap();
+    assert_eq!(info["topics"], json!(["info", "ping", "status"]));
+    drop(c);
+    assert!(matches!(st::ask(opts(&s)), Answer::Status(x) if x.level == StatusLevel::Warn));
+
+    // A slow status handler works the same way.
+    let mut t = Topics::new();
+    t.add_status_slow(|| {
+        std::thread::sleep(Duration::from_millis(20));
+        ServiceStatus::ok("fine")
+    })
+    .unwrap();
+    let o = ServerOptions {
+        service: "SLOWSTATUS".into(),
+        listen: local(),
+        ..ServerOptions::default()
+    };
+    let slow = server::start(o, t).unwrap();
+    assert_eq!(connect(&slow).status().unwrap(), ServiceStatus::ok("fine"));
+
+    // A service without status, and one whose status breaks the convention.
+    let plain = start(|_| {});
+    let e = connect(&plain).status().unwrap_err();
+    assert_eq!(e.code, code::UNKNOWN_TOPIC);
+    assert_eq!(st::ask(opts(&plain)), Answer::NotOffered);
+    let mut t = Topics::new();
+    t.add("status", |_| Reply::json(&json!({"summary": "no level"})))
+        .unwrap();
+    let o = ServerOptions {
+        service: "BADSTATUS".into(),
+        listen: local(),
+        ..ServerOptions::default()
+    };
+    let bad = server::start(o, t).unwrap();
+    let e = connect(&bad).status().unwrap_err();
+    assert_eq!(e.code, code::INVALID_STATUS);
+    assert!(matches!(st::ask(opts(&bad)), Answer::Failed(why) if why.contains("no level")));
+    let mut t = Topics::new();
+    t.add("status", |_| {
+        Reply::error("db_down", "the database is down")
+    })
+    .unwrap();
+    let o = ServerOptions {
+        service: "FAILSTATUS".into(),
+        listen: local(),
+        ..ServerOptions::default()
+    };
+    let failing = server::start(o, t).unwrap();
+    assert_eq!(connect(&failing).status().unwrap_err().code, "db_down");
+
+    // Nobody listening.
+    let port = std::net::TcpListener::bind("127.0.0.1:0")
+        .unwrap()
+        .local_addr()
+        .unwrap()
+        .port();
+    let mut o = ClientOptions::new("127.0.0.1", port);
+    o.connect_timeout = Duration::from_secs(2);
+    assert!(matches!(st::ask(o), Answer::Failed(why) if why.contains("does not answer on RMP")));
+}

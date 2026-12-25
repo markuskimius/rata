@@ -10,6 +10,7 @@ from .config import ClientOptions, ServerOptions, client_tls, server_tls
 from .errors import Issue, Reply, RmpError
 from .ids import IdGen
 from .server import Checks, Request, Server
+from .status import ServiceStatus
 
 __all__ = [
     "AsyncClient",
@@ -25,6 +26,7 @@ __all__ = [
     "SUBPROTOCOL",
     "Server",
     "ServerOptions",
+    "ServiceStatus",
     "client_tls",
     "new_secret",
     "proof",

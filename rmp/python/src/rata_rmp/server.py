@@ -31,6 +31,8 @@ from typing import Any, Callable
 from . import _wire
 from .config import ServerOptions
 from .errors import Issue, Reply
+from .status import TOPIC as STATUS_TOPIC
+from .status import ServiceStatus
 
 BUILTIN_TOPICS = ("info", "ping")
 
@@ -161,6 +163,23 @@ class Server:
             if name in self._topics:
                 raise ValueError(f"topic {name!r} is already defined")
             self._topics[name] = (h, slow)
+            return h
+
+        return add(handler) if handler is not None else add
+
+    def status(self, handler: Callable[[], ServiceStatus] | None = None, *, slow: bool = False):
+        """Answer the `status` topic with what `handler()` returns, a
+        ServiceStatus (also usable as a decorator). A handler that returns
+        anything else, or raises, gives a `handler_failed` reply."""
+
+        def add(h: Callable[[], ServiceStatus]) -> Callable[[], ServiceStatus]:
+            def answer(req: Request) -> Any:
+                st = h()
+                if not isinstance(st, ServiceStatus):
+                    raise TypeError("the status handler must return a ServiceStatus")
+                return st.to_json()
+
+            self.topic(STATUS_TOPIC, answer, slow=slow)
             return h
 
         return add(handler) if handler is not None else add

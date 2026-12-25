@@ -19,8 +19,8 @@ use super::jobs::Fact;
 use super::{is_monitor, runs_program};
 use crate::config::Config;
 use crate::env::Rata;
-use crate::rmp::client::{Client, ClientOptions, Error as RmpError};
-use crate::rmp::msg::Status;
+use crate::rmp::client::ClientOptions;
+use crate::rmp::status::{self, Answer, Level as StatusLevel, ServiceStatus};
 
 /// The program of RATA_CRON, which the built-in check leaves out.
 const CRON: &str = "rata-cron";
@@ -87,7 +87,11 @@ fn ask_on_thread(
         };
         opts.connect_timeout = wait;
         opts.request_timeout = wait;
-        ask(&who, Client::connect(opts))
+        match status::ask(opts) {
+            Answer::Status(s) => Some(judge(&who, &s)),
+            Answer::NotOffered => None,
+            Answer::Failed(why) => Some(error(&who, &why)),
+        }
     });
     (name, builtin, handle)
 }
@@ -118,66 +122,21 @@ fn error(name: &str, why: &str) -> Fact {
     }
 }
 
-/// Request `status` and judge the answer; `None` when the service doesn't
-/// offer it.
-fn ask(name: &str, client: Result<Client, RmpError>) -> Option<Fact> {
-    let mut c = match client {
-        Ok(c) => c,
-        Err(e) => return Some(error(name, &format!("does not answer on RMP: {e}"))),
+/// The fact for a service's status.
+pub(crate) fn judge(name: &str, s: &ServiceStatus) -> Fact {
+    let text = match (s.level, s.summary.is_empty()) {
+        (StatusLevel::Ok, _) => format!("{name} status ok"),
+        (l, false) => format!("{name} {l}: {}", s.summary),
+        (l, true) => format!("{name} status {l}"),
     };
-    let reply = c.request::<()>("status", None);
-    c.close();
-    let reply = match reply {
-        Ok(r) => r,
-        Err(e) => return Some(error(name, &format!("does not answer status: {e}"))),
-    };
-    if reply.status != Status::Ok {
-        if reply
-            .error
-            .iter()
-            .any(|i| i.code == crate::rmp::msg::code::UNKNOWN_TOPIC)
-        {
-            return None;
-        }
-        let why = reply
-            .error
-            .first()
-            .map_or_else(String::new, |i| format!(": {} ({})", i.message, i.code));
-        return Some(error(name, &format!("status request failed{why}")));
-    }
-    Some(judge(name, reply.content_raw().map(|r| r.get())))
-}
-
-/// The fact for a `status` reply's content.
-pub(crate) fn judge(name: &str, content: Option<&str>) -> Fact {
-    #[derive(serde::Deserialize)]
-    struct Head {
-        level: Option<String>,
-        summary: Option<String>,
-    }
-    let head: Option<Head> = content.and_then(|c| serde_json::from_str(c).ok());
-    let Some(head) = head else {
-        return error(name, "status reply is not a JSON object");
-    };
-    let Some(level) = head.level.as_deref().and_then(Level::parse) else {
-        return error(name, "status reply has no level (ok, warn, or error)");
-    };
-    let summary = head
-        .summary
-        .map(|s| s.lines().next().unwrap_or_default().trim().to_string())
-        .filter(|s| !s.is_empty());
-    let text = match (level, summary) {
-        (Level::Ok, _) => format!("{name} status ok"),
-        (l, Some(s)) => format!("{name} {}: {s}", l.as_str()),
-        (l, None) => format!("{name} status {}", l.as_str()),
+    let (level, value) = match s.level {
+        StatusLevel::Ok => (Level::Ok, 0.0),
+        StatusLevel::Warn => (Level::Warn, 1.0),
+        StatusLevel::Error => (Level::Error, 2.0),
     };
     Fact {
         level,
-        value: Some(match level {
-            Level::Ok => 0.0,
-            Level::Warn => 1.0,
-            Level::Error => 2.0,
-        }),
+        value: Some(value),
         threshold: None,
         text,
     }
@@ -189,23 +148,15 @@ mod tests {
 
     #[test]
     fn judging() {
-        let f = judge("WEB", Some(r#"{"level":"ok","summary":"3 jobs"}"#));
+        let f = judge("WEB", &ServiceStatus::ok("3 jobs"));
         assert_eq!((f.level, f.text.as_str()), (Level::Ok, "WEB status ok"));
-        let f = judge(
-            "WEB",
-            Some(r#"{"summary":"db down\nmore","level":"error"}"#),
-        );
+        let f = judge("WEB", &ServiceStatus::error("db down"));
         assert_eq!(
             (f.level, f.text.as_str()),
             (Level::Error, "WEB error: db down")
         );
-        let f = judge("WEB", Some(r#"{"level":"warn"}"#));
+        assert_eq!(f.value, Some(2.0));
+        let f = judge("WEB", &ServiceStatus::warn(""));
         assert_eq!((f.level, f.text.as_str()), (Level::Warn, "WEB status warn"));
-        let f = judge("WEB", Some(r#"{"level":"bad"}"#));
-        assert_eq!(f.level, Level::Error);
-        assert!(f.text.contains("no level"));
-        let f = judge("WEB", Some("[1]"));
-        assert!(f.text.contains("not a JSON object"));
-        assert_eq!(judge("WEB", None).level, Level::Error);
     }
 }

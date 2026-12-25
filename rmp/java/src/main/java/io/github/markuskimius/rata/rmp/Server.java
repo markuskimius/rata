@@ -67,6 +67,25 @@ public final class Server implements AutoCloseable {
         return add(name, handler, true);
     }
 
+    /** Answer the {@code status} topic with what {@code handler} returns. */
+    public Server status(StatusHandler handler) {
+        return add(ServiceStatus.TOPIC, statusTopic(handler), false);
+    }
+
+    /** {@link #status} on a worker thread, for a handler that may take a
+     * while. */
+    public Server slowStatus(StatusHandler handler) {
+        return add(ServiceStatus.TOPIC, statusTopic(handler), true);
+    }
+
+    private static Handler statusTopic(StatusHandler handler) {
+        return req -> {
+            ServiceStatus st = handler.status();
+            if (st == null) throw new IllegalStateException("the status handler returned null");
+            return st.toJson();
+        };
+    }
+
     private Server add(String name, Handler h, boolean isSlow) {
         if (!Wire.validTopic(name)) throw new IllegalArgumentException("'" + name + "' is not a valid topic name (letters, digits, and _)");
         if (BUILTIN_TOPICS.contains(name)) throw new IllegalArgumentException("'" + name + "' is a built-in topic");

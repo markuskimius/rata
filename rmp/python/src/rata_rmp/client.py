@@ -16,6 +16,8 @@ from typing import Any
 
 from . import _wire
 from .config import ClientOptions
+from .status import TOPIC as STATUS_TOPIC
+from .status import ServiceStatus, reply_status
 from .errors import Issue, Reply, RmpError, _MISSING
 from .ids import IdGen
 
@@ -234,6 +236,12 @@ class Client:
             else:
                 self._waiting.append(value)
 
+    def status(self) -> ServiceStatus:
+        """Ask for the service's status (the `status` topic convention).
+        Raises RmpError `unknown_topic` if it offers none, `invalid_status`
+        if its answer has no valid level."""
+        return reply_status(self.request(STATUS_TOPIC))
+
     def close(self) -> None:
         try:
             self._sock.sendall(_wire.encode(_wire.OP_CLOSE, _wire.close_payload(_wire.CLOSE_NORMAL), True))
@@ -373,6 +381,10 @@ class AsyncClient:
                 return value
             else:
                 self._waiting.append(value)
+
+    async def status(self) -> ServiceStatus:
+        """Ask for the service's status; see Client.status."""
+        return reply_status(await self.request(STATUS_TOPIC))
 
     async def close(self) -> None:
         try:

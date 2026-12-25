@@ -4,10 +4,11 @@
 // installed in the browser or the operating system.
 
 import {
-  DEFAULT_PORT, IdGen, RmpError, SUBPROTOCOL, b64url, parseServerMessage, requestMessage, responseMessage,
+  DEFAULT_PORT, IdGen, RmpError, STATUS_TOPIC, SUBPROTOCOL, b64url, parseServerMessage, replyStatus, requestMessage,
+  responseMessage,
 } from './messages.js';
 
-export { DEFAULT_PORT, IdGen, Reply, RmpError, SUBPROTOCOL, splitId } from './messages.js';
+export { DEFAULT_PORT, IdGen, Reply, RmpError, SUBPROTOCOL, ServiceStatus, splitId } from './messages.js';
 
 async function hmacProof(secret, nonce) {
   const enc = new TextEncoder();
@@ -193,6 +194,11 @@ export class Client {
       return Promise.reject(e);
     }
     return this.#wait(id);
+  }
+
+  /** Ask for the service's status; see the Node client's status(). */
+  async status() {
+    return replyStatus(await this.request(STATUS_TOPIC));
   }
 
   close() {

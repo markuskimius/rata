@@ -6,6 +6,30 @@ follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Added
+
+- `rata status -v` asks each running local service with a port, and each
+  remote service, for its RMP `status` (all at once, at most 3 seconds)
+  and shows the level and summary it reports.
+- A `status` helper in every RMP library, with the type `ServiceStatus`
+  (C: `rmp_service_status`): Rust `rata::rmp::status` (`Topics::add_status`,
+  `add_status_slow`, `Client::status`, and `status::ask`); C
+  `rmp_server_status` and `rmp_client_status`; C++ `Server::status` and
+  `Client::status`; Python `server.status` and `client.status()`;
+  JavaScript `server.status` and `client.status()` (Node and browsers);
+  Java `server.status`, `slowStatus`, `client.status()`, and
+  `statusAsync()`. A new library-only error code, `invalid_status`, means
+  a `status` answer had no valid `level`.
+- `rmp conformance-server` also answers `status` on its open port, for
+  testing clients' status helpers (it is not a conformance topic).
+
+### Fixed
+
+- Rust: `Topics::add` with a topic that was already defined returned an
+  error but replaced the first handler anyway.
+- C: `rmp_server_topic` after `rmp_server_start` did nothing and returned
+  0; it now fails with `invalid_argument`.
+
 ### Documentation
 
 - README: Homebrew 7 and later need `brew trust --formula

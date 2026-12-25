@@ -225,6 +225,7 @@ impl<'a> Printer<'a> {
         reports: &[StatusReport],
         verbose: bool,
         rmp: &std::collections::BTreeMap<String, String>,
+        statuses: &std::collections::BTreeMap<String, crate::rmp::status::Answer>,
     ) {
         let w = self.name_width;
         let pid_w = reports
@@ -266,13 +267,20 @@ impl<'a> Printer<'a> {
                 if let Some(e) = rmp.get(&r.name) {
                     out!(self, "    rmp        {e}");
                 }
+                if let Some(a) = statuses.get(&r.name) {
+                    out!(self, "    status     {}", super::status_line(a));
+                }
                 self.near_misses("    ", &r.near_misses);
             }
         }
     }
 
     /// Remote services (entries without `start`), for `rata status -v`.
-    pub(super) fn remotes(&self, config: &Config) {
+    pub(super) fn remotes(
+        &self,
+        config: &Config,
+        statuses: &std::collections::BTreeMap<String, crate::rmp::status::Answer>,
+    ) {
         if config.remotes.is_empty() {
             return;
         }
@@ -312,6 +320,9 @@ impl<'a> Printer<'a> {
                 super::rmp_tls(&eff.cert),
                 super::rmp_secret(&eff.secret)
             );
+            if let Some(a) = statuses.get(&r.name) {
+                out!(self, "    status     {}", super::status_line(a));
+            }
         }
     }
 

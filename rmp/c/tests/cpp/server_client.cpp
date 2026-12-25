@@ -31,7 +31,28 @@ int main() {
         if (res.proceed()) res.ok("\"done\"");
     });
     s.topic("throws", [](const Request&, Response&) { throw std::runtime_error("oops"); });
+    s.status([](StatusResponse& st) { st.set(Status::Error, "db down").field("tries", "3"); });
     s.start();
+
+    // Status handlers that fail: a bad field, and an exception.
+    Server bad(ServerOptions("CPP_BAD").listen("127.0.0.1:0"));
+    bad.status([](StatusResponse& st) { st.field("x", "{not json"); });
+    try {
+        bad.status([](StatusResponse&) {});  // one status topic only
+        CHECK(false);
+    } catch (const Error& e) {
+        CHECK(e.code() == "invalid_argument");
+    }
+    bad.start();
+    Server thrower(ServerOptions("CPP_THROWS").listen("127.0.0.1:0"));
+    thrower.status([](StatusResponse&) { throw std::runtime_error("no status"); }, true);
+    thrower.start();
+    try {
+        s.topic("late", [](const Request&, Response&) {});  // after start
+        CHECK(false);
+    } catch (const Error& e) {
+        CHECK(e.code() == "invalid_argument" && e.message().find("already started") != std::string::npos);
+    }
     CHECK(s.port() != 0);
 
     auto c = Client::connect(ClientOptions("127.0.0.1", s.port())
@@ -52,6 +73,13 @@ int main() {
 
     r = c.request("throws");
     CHECK(r.status() == Status::Error && r.issues()[0].code == "handler_failed" && r.issues()[0].message == "oops");
+
+    ServiceStatus st = c.status();
+    CHECK(st.level == Status::Error && st.summary == "db down" && st.fields_json == "{\"tries\":3}");
+    auto bt = Client::connect(ClientOptions("127.0.0.1", bad.port())).try_status();
+    CHECK(!bt && bt.error->code() == "handler_failed");
+    auto tt = Client::connect(ClientOptions("127.0.0.1", thrower.port())).try_status();
+    CHECK(!tt && tt.error->code() == "handler_failed" && tt.error->message() == "no status");
 
     auto t = c.try_request("upper", std::string("{not json"));
     CHECK(!t && t.error->code() == "invalid_content");

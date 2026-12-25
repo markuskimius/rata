@@ -172,10 +172,14 @@ skipped.";
 const STATUS_AFTER_HELP: &str = "\
 With -v, a service that serves RMP also shows where it listens, whether it
 uses TLS, and which secrets it accepts; without NAMEs, remote services
-(entries without start) are listed after the local ones. To check that a
-remote service answers, use rmp test SERVICE ping.
+(entries without start) are listed after the local ones. Each running local
+service with a port, and each remote service, is also asked for its RMP
+status (at most 3 seconds), and the level and summary it reports are shown:
+ERROR and why if it can't be reached or its answer has no level, none if it
+has no status topic.
 
-Exit status is 0 if all listed services are running, 2 if any are stopped.";
+Exit status is 0 if all listed services are running, 2 if any are stopped,
+whatever the services report.";
 
 const MON_AFTER_HELP: &str = "\
 Shows the system status, then the newest sample that rata-monitor (the
@@ -376,7 +380,7 @@ enum Command {
         #[arg(value_name = "NAME")]
         names: Vec<String>,
 
-        /// Show matched PIDs, full command lines, near misses, and RMP settings
+        /// Also show PIDs, command lines, near misses, and RMP settings and status
         #[arg(short, long)]
         verbose: bool,
 
@@ -734,11 +738,27 @@ fn dispatch(cli: Cli) -> Result<u8, Error> {
                 } else {
                     Default::default()
                 };
+                let with_remotes = verbose && names.is_empty();
+                let statuses = if verbose {
+                    // Running local services with a port, and remote ones.
+                    let mut ask: Vec<&str> = services
+                        .iter()
+                        .zip(&reports)
+                        .filter(|(s, r)| s.port.is_some() && r.state == service::State::Running)
+                        .map(|(s, _)| s.name.as_str())
+                        .collect();
+                    if with_remotes {
+                        ask.extend(config.remotes.iter().map(|r| r.name.as_str()));
+                    }
+                    ask_statuses(&rata, &config, &ask)
+                } else {
+                    Default::default()
+                };
                 if !services.is_empty() {
-                    p.status(&reports, verbose, &endpoints);
+                    p.status(&reports, verbose, &endpoints, &statuses);
                 }
-                if verbose && names.is_empty() {
-                    p.remotes(&config);
+                if with_remotes {
+                    p.remotes(&config, &statuses);
                 }
             }
             Ok(
@@ -902,6 +922,60 @@ fn ctrl_break(_pid: u32, _allowed: &[u32]) -> u8 {
     EXIT_FAILED
 }
 
+/// How long `rata status -v` waits for each service's `status`.
+const STATUS_WAIT: std::time::Duration = std::time::Duration::from_secs(3);
+
+/// Ask each of `names` for its RMP `status`, all at once, for `rata status
+/// -v`.
+fn ask_statuses(
+    rata: &Rata,
+    config: &crate::config::Config,
+    names: &[&str],
+) -> std::collections::BTreeMap<String, crate::rmp::status::Answer> {
+    use crate::rmp::status::{self, Answer};
+    let asks: Vec<_> = names
+        .iter()
+        .map(|&name| {
+            let opts = crate::rmp::setup::client_options(rata, config, name);
+            let handle = std::thread::spawn(move || match opts {
+                Ok(mut o) => {
+                    o.connect_timeout = o.connect_timeout.min(STATUS_WAIT);
+                    o.request_timeout = o.request_timeout.min(STATUS_WAIT);
+                    status::ask(o)
+                }
+                Err(e) => Answer::Failed(format!("cannot ask for status: {e}")),
+            });
+            (name.to_string(), handle)
+        })
+        .collect();
+    asks.into_iter()
+        .map(|(name, h)| {
+            let a = h
+                .join()
+                .unwrap_or_else(|_| Answer::Failed("asking for status failed".into()));
+            (name, a)
+        })
+        .collect()
+}
+
+/// The `status` line of `rata status -v`: the level and summary a service
+/// reported, or why there is none.
+fn status_line(a: &crate::rmp::status::Answer) -> String {
+    use crate::rmp::status::{Answer, Level};
+    match a {
+        Answer::Status(s) => {
+            let level = match s.level {
+                Level::Ok => "OK",
+                Level::Warn => "WARN",
+                Level::Error => "ERROR",
+            };
+            format!("{level:<5}  {}", s.summary).trim_end().to_string()
+        }
+        Answer::NotOffered => "none (the service has no status topic)".into(),
+        Answer::Failed(why) => format!("ERROR  {why}"),
+    }
+}
+
 /// Where a local service serves RMP, for `rata status -v`: its listen
 /// addresses, TLS, and the secrets it accepts.
 fn rmp_endpoint(config: &crate::config::Config, svc: &crate::config::Service) -> Option<String> {
@@ -935,6 +1009,24 @@ fn rmp_secret(secret: &Option<crate::config::SecretSetting>) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn status_lines() {
+        use crate::rmp::status::{Answer, ServiceStatus};
+        assert_eq!(
+            status_line(&Answer::Status(ServiceStatus::warn("feed behind"))),
+            "WARN   feed behind"
+        );
+        assert_eq!(status_line(&Answer::Status(ServiceStatus::ok(""))), "OK");
+        assert_eq!(
+            status_line(&Answer::NotOffered),
+            "none (the service has no status topic)"
+        );
+        assert_eq!(
+            status_line(&Answer::Failed("does not answer on RMP: x".into())),
+            "ERROR  does not answer on RMP: x"
+        );
+    }
 
     #[test]
     fn clap_definition_is_valid() {

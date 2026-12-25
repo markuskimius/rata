@@ -300,6 +300,7 @@ Reported by client libraries; never sent over the network:
 | `timeout` | No reply within the request timeout |
 | `tls_mismatch` | One end uses TLS and the other doesn't |
 | `closed` | The server closed the connection without an `abort` |
+| `invalid_status` | A `status` reply's content has no valid `level` (see [the `status` topic](#the-status-topic)) |
 
 ## Built-in topics
 
@@ -342,6 +343,17 @@ local service with a port for its `status` at each sample (the
 `service.status` check): a service that answers `unknown_topic` isn't
 judged; one that can't be reached, or whose content has no valid `level`,
 is an `error`.
+
+Every RMP library has helpers for it: a server registers a handler that
+returns a status (Rust `Topics::add_status`, C `rmp_server_status`, C++
+`Server::status`, and `server.status` in Python, JavaScript, and Java), and
+a client asks with `status()`, which fails with `unknown_topic` when the
+service offers none and `invalid_status` when the content has no valid
+`level`. The status type is `ServiceStatus` everywhere (C:
+`rmp_service_status`), so it can't be confused with a reply's `status`.
+
+`rata status -v` asks every running local service with a port, and every
+remote service, for its `status` and shows the level and summary.
 
 rata's own services offer it:
 

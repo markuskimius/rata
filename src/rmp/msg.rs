@@ -65,6 +65,8 @@ pub mod code {
     pub const TIMEOUT: &str = "timeout";
     /// Client library: one end uses TLS and the other doesn't.
     pub const TLS_MISMATCH: &str = "tls_mismatch";
+    /// Client library: a `status` reply's content has no valid `level`.
+    pub const INVALID_STATUS: &str = "invalid_status";
 }
 
 /// The envelope of any message. Strings are borrowed from the buffer when

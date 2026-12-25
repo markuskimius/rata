@@ -49,6 +49,14 @@ static void fail(const rmp_request *req, rmp_response *res, void *user) {
     rmp_response_ok(res, "this is not JSON"); /* an unexpected failure */
 }
 
+/* Not a conformance topic: the status helper, on the open server. */
+static void status(rmp_service_status *st, void *user) {
+    (void)user;
+    rmp_service_status_set(st, RMP_STATUS_WARN, "feed\nbehind");
+    rmp_service_status_field(st, "lag_ms", "4120");
+    rmp_service_status_field(st, "level", "\"ok\""); /* ignored */
+}
+
 static rmp_server *serve(const char *name, int port, int secret) {
     rmp_error err;
     char addr[64];
@@ -61,7 +69,7 @@ static rmp_server *serve(const char *name, int port, int secret) {
     rmp_server *s = rmp_server_new(o);
     if (rmp_server_topic(s, "echo", echo, NULL, 0, &err) != 0 || rmp_server_topic(s, "warn", warn, NULL, 0, &err) != 0 ||
         rmp_server_topic(s, "slow", slow, NULL, 1, &err) != 0 || rmp_server_topic(s, "fail", fail, NULL, 0, &err) != 0 ||
-        rmp_server_start(s, &err) != 0) {
+        (!secret && rmp_server_status(s, status, NULL, 0, &err) != 0) || rmp_server_start(s, &err) != 0) {
         rmp_server_free(s);
         fprintf(stderr, "%s: %s\n", err.code, err.message);
         exit(1);

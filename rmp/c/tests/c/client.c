@@ -64,6 +64,20 @@ int main(int argc, char **argv) {
           strcmp(is.code, "unknown_topic") == 0);
     rmp_reply_free(r);
 
+    /* The status helper. The summary is on one line; a "level" field is
+     * ignored. */
+    rmp_service_status *st = rmp_client_status(c, &err);
+    CHECK(st != NULL);
+    CHECK(st && rmp_service_status_level(st) == RMP_STATUS_WARN);
+    CHECK(st && strcmp(rmp_service_status_summary(st), "feed behind") == 0);
+    CHECK(st && strcmp(rmp_service_status_fields(st), "{\"lag_ms\":4120}") == 0);
+    rmp_service_status_free(st);
+    r = rmp_client_request(c, "status", NULL, NULL, 0, &err);
+    CHECK(r && rmp_reply_status(r) == RMP_STATUS_OK && strstr(rmp_reply_content(r), "\"level\":\"warn\"") != NULL);
+    rmp_reply_free(r);
+    rmp_service_status_free(NULL);
+    CHECK(rmp_client_status(NULL, &err) == NULL && strcmp(err.code, "invalid_argument") == 0);
+
     /* Not JSON: refused before sending. */
     r = rmp_client_request(c, "echo", "{oops", NULL, 0, &err);
     CHECK(r == NULL && strcmp(err.code, "invalid_content") == 0);
@@ -85,6 +99,9 @@ int main(int argc, char **argv) {
     r = c ? rmp_client_request(c, "ping", NULL, NULL, 0, &err) : NULL;
     CHECK(r && rmp_reply_status(r) == RMP_STATUS_OK);
     rmp_reply_free(r);
+    /* It offers no status. */
+    st = c ? rmp_client_status(c, &err) : NULL;
+    CHECK(st == NULL && strcmp(err.code, "unknown_topic") == 0);
     rmp_client_close(c);
 
     char other[64];

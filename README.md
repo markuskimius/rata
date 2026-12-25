@@ -970,6 +970,15 @@ health by answering it:
 {"level": "warn", "summary": "price feed 4s behind", "lag_ms": 4120}
 ```
 
+Every RMP library has a helper for it (a `ServiceStatus` type, a way to
+register the handler, and a client `status()`); see each library's README
+and [docs/rmp.md](docs/rmp.md#the-status-topic). In Rust:
+
+```rust
+use rata::rmp::status::ServiceStatus;
+topics.add_status(|| ServiceStatus::warn("price feed 4s behind").field("lag_ms", 4120))?;
+```
+
 ```toml
 # core/cfg/service.toml
 host = ["0.0.0.0", "::"]      # listen beyond this machine (default: localhost)
@@ -1055,16 +1064,25 @@ and 3 when the request couldn't be made. `--ignore CODE` resubmits past a
 warning.
 
 `rata status -v` shows where each local service serves RMP, and, without
-names, lists the remote services after the local ones:
+names, lists the remote services after the local ones. It also asks each
+running local service with a port, and each remote service, for its
+[`status`](#messaging-rmp) (all at once, waiting at most 3 seconds) and
+shows the level and summary it reports:
 
 ```text
 RATA_MONITOR  running  4120  rata Monitor
     rmp        port 7767 on localhost; TLS; no secret
+    status     WARN   /data disk 85% full (over 80%)
 
 REMOTE         ADDRESS                 DESCRIPTION
 PROD2_MONITOR  prod2.example.com:7767  The monitor on prod2
     rmp        TLS, trusting prod2.crt; secret monitoring.secret
+    status     OK     14 checks ok
 ```
+
+A service that can't be reached, or whose answer has no `level`, shows
+`ERROR` and why; one without a `status` topic shows `none`. The exit
+status still says only whether services are running.
 
 ## Directory layout
 

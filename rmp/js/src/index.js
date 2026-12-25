@@ -3,6 +3,6 @@
 
 export { Client } from './client.js';
 export { BUILTIN_TOPICS, Checks, Server, ServerReply } from './server.js';
-export { DEFAULT_PORT, IdGen, Reply, RmpError, SUBPROTOCOL, splitId } from './messages.js';
+export { DEFAULT_PORT, IdGen, Reply, RmpError, SUBPROTOCOL, ServiceStatus, splitId } from './messages.js';
 export { newSecret, proof } from './wire.js';
 export { clientOptionsForService, serverOptionsForService } from './config.js';

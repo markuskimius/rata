@@ -162,6 +162,15 @@ private:
     std::unique_ptr<rmp_client_options, detail::ClientOptionsFree> o_;
 };
 
+/// A service's status, by the `status` topic convention: its level (the
+/// same three words as a reply's Status), a one-line summary, and its own
+/// fields as a JSON object.
+struct ServiceStatus {
+    Status level;
+    std::string summary;
+    std::string fields_json;
+};
+
 /// A connection to an RMP service.
 class Client {
 public:
@@ -215,6 +224,23 @@ public:
         if (!r) throw Error(e);
         return Reply(r);
     }
+    /// Ask for the service's status (the `status` topic convention).
+    /// Throws unknown_topic if it offers none, invalid_status if its answer
+    /// has no valid level.
+    ServiceStatus status() {
+        auto r = try_status();
+        if (!r) throw *r.error;
+        return std::move(*r.value);
+    }
+    Result<ServiceStatus> try_status() noexcept {
+        auto e = detail::blank();
+        rmp_service_status* st = rmp_client_status(c_.get(), &e);
+        if (!st) return {std::nullopt, Error(e)};
+        ServiceStatus out{static_cast<Status>(rmp_service_status_level(st)), rmp_service_status_summary(st),
+                          rmp_service_status_fields(st)};
+        rmp_service_status_free(st);
+        return {std::move(out), std::nullopt};
+    }
     bool challenged() const noexcept { return rmp_client_challenged(c_.get()) != 0; }
 
 private:
@@ -259,6 +285,27 @@ public:
 
 private:
     rmp_response* r_;
+};
+
+/// What a status handler answers: it starts at Status::Ok with an empty
+/// summary.
+class StatusResponse {
+public:
+    explicit StatusResponse(rmp_service_status* st) : st_(st) {}
+    /// The level and the one-line summary.
+    StatusResponse& set(Status level, const std::string& summary) {
+        rmp_service_status_set(st_, static_cast<rmp_status>(level), summary.c_str());
+        return *this;
+    }
+    /// A field of the service's own, as JSON (`level` and `summary` are
+    /// ignored).
+    StatusResponse& field(const std::string& name, const std::string& value_json) {
+        rmp_service_status_field(st_, name.c_str(), value_json.c_str());
+        return *this;
+    }
+
+private:
+    rmp_service_status* st_;
 };
 
 /// How a server runs.
@@ -314,6 +361,8 @@ private:
 
 /// A topic handler.
 using Handler = std::function<void(const Request&, Response&)>;
+/// A `status` handler.
+using StatusHandler = std::function<void(StatusResponse&)>;
 
 /// An RMP server. It stops when destroyed.
 class Server {
@@ -329,6 +378,14 @@ public:
         auto e = detail::blank();
         detail::check(rmp_server_topic(s_.get(), name.c_str(), &trampoline, handlers_.back().get(), slow ? 1 : 0, &e),
                       e);
+        return *this;
+    }
+    /// Answer the `status` topic; with `slow`, on a worker thread.
+    Server& status(StatusHandler h, bool slow = false) {
+        status_handlers_.push_back(std::make_unique<StatusHandler>(std::move(h)));
+        auto e = detail::blank();
+        detail::check(
+            rmp_server_status(s_.get(), &status_trampoline, status_handlers_.back().get(), slow ? 1 : 0, &e), e);
         return *this;
     }
     void start() {
@@ -350,9 +407,20 @@ private:
             rmp_response_error(res, "handler_failed", "the handler threw an exception", nullptr);
         }
     }
+    static void status_trampoline(rmp_service_status* st, void* user) {
+        try {
+            StatusResponse rs(st);
+            (*static_cast<StatusHandler*>(user))(rs);
+        } catch (const std::exception& ex) {
+            rmp_service_status_fail(st, ex.what());
+        } catch (...) {
+            rmp_service_status_fail(st, "the status handler threw an exception");
+        }
+    }
     // Declared first so the server (destroyed first) stops before the
     // handlers it calls are destroyed.
     std::vector<std::unique_ptr<Handler>> handlers_;
+    std::vector<std::unique_ptr<StatusHandler>> status_handlers_;
     std::unique_ptr<rmp_server, detail::ServerFree> s_;
 };
 

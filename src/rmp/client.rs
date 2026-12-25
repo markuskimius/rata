@@ -621,6 +621,22 @@ impl Client {
         }
     }
 
+    /// Ask for the service's `status` ([`super::status`]). A reply that
+    /// isn't `ok` fails with its first issue's code (`unknown_topic` when
+    /// the service doesn't offer `status`); content without a valid
+    /// `level` fails with `invalid_status`.
+    pub fn status(&mut self) -> Result<super::status::ServiceStatus, Error> {
+        let reply = self.request::<()>(super::status::TOPIC, None)?;
+        if reply.status != Status::Ok {
+            return Err(match reply.error.first() {
+                Some(i) => Error::new(&i.code, i.message.clone()),
+                None => Error::new(code::HANDLER_FAILED, "the status request failed"),
+            });
+        }
+        super::status::ServiceStatus::parse(reply.content_raw().map(|r| r.get()))
+            .map_err(|e| Error::new(code::INVALID_STATUS, e))
+    }
+
     /// Close the connection politely.
     pub fn close(mut self) {
         let mask = (self.next_rand() as u32).to_ne_bytes();

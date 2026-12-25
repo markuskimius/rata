@@ -505,13 +505,23 @@ pub fn server_options(addr: SocketAddr, secret: bool) -> ServerOptions {
     }
 }
 
+/// The `status` the open conformance server answers, for testing clients'
+/// status helpers. It is not a conformance topic: servers under test need
+/// not offer it.
+pub fn client_test_status() -> super::status::ServiceStatus {
+    super::status::ServiceStatus::warn("conformance server status").field("answer", 42)
+}
+
 /// Start the conformance servers: one open on `open`, one requiring the
-/// conformance secret on `secret`.
+/// conformance secret on `secret`. The open one also answers `status`
+/// ([`client_test_status`]).
 pub fn serve(
     open: SocketAddr,
     secret: SocketAddr,
 ) -> std::io::Result<(ServerHandle, ServerHandle)> {
-    let a = server::start(server_options(open, false), topics())?;
+    let mut t = topics();
+    t.add_status(client_test_status).expect("valid topic");
+    let a = server::start(server_options(open, false), t)?;
     let b = server::start(server_options(secret, true), topics())?;
     Ok((a, b))
 }

@@ -20,8 +20,8 @@ import io.github.markuskimius.rata.rmp.*;
 
 // By name, from the rata install in $RATA (host, port, TLS, secret):
 try (Client c = Client.connectService("RATA_MONITOR")) {
-    Reply r = c.request("status");
-    if (r.isOk()) System.out.println(r.contentJson());
+    ServiceStatus st = c.status();              // see "Status" below
+    System.out.println(st.level() + " " + st.summary());
 }
 
 // Or directly:
@@ -66,6 +66,30 @@ s.start();
 `$RATA`. Handlers may run on several threads at once; an exception becomes
 a `handler_failed` reply. A server with TLS also accepts plain
 connections, but only from this machine.
+
+## Status
+
+By a rata convention (not a built-in topic), a service's `status` topic
+returns an object with `level` (`ok`, `warn`, or `error`: how the service
+judges its own health) and a one-line `summary`, next to fields of its own.
+rata-monitor asks every local service with a port for it, so answering it
+is how a service reports its health
+([docs/rmp.md](https://github.com/markuskimius/rata/blob/main/docs/rmp.md#the-status-topic)).
+
+```java
+server.status(() -> lagMs() > 3000                // or slowStatus, on a worker thread
+        ? ServiceStatus.warn("price feed " + lagMs() / 1000 + "s behind").with("lag_ms", lagMs())
+        : ServiceStatus.ok("price feed current"));
+
+ServiceStatus st = client.status();             // or statusAsync()
+```
+
+`ServiceStatus` is immutable: `with(name, value)` returns a copy with one
+more field (`level` and `summary` are ignored); line breaks in a summary
+become spaces. A status handler that throws or returns null gives a
+`handler_failed` reply. `client.status()` throws `RmpException`:
+`unknown_topic` when the service offers no `status`, `invalid_status` when
+its answer has no valid `level`.
 
 ## Tests
 

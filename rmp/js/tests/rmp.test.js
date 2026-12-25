@@ -9,7 +9,7 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { after, before, describe, test } from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { Client, RmpError, Server, ServerReply, newSecret, proof, splitId } from '../src/index.js';
+import { Client, RmpError, Server, ServerReply, ServiceStatus, newSecret, proof, splitId } from '../src/index.js';
 import { IdGen, defaultPrefix, parseSecrets, requestMessage, replyOk } from '../src/messages.js';
 import { OP, acceptKey, decode, encode } from '../src/wire.js';
 
@@ -219,9 +219,85 @@ describe('client', { skip: !binary('rmp') && 'needs the rmp binary' }, () => {
     await assert.rejects(none.request('ping'), { code: 'auth_required' });
   });
 
+  test('status', async () => {
+    const c = await Client.connect({ host: '127.0.0.1', port });
+    const st = await c.status();
+    assert.ok(st instanceof ServiceStatus);
+    assert.deepEqual([st.level, st.summary, st.fields], ['warn', 'conformance server status', { answer: 42 }]);
+    c.close();
+    const s = await Client.connect({ host: '127.0.0.1', port: secretPort, secret: SECRET });
+    await assert.rejects(s.status(), { code: 'unknown_topic' });
+    s.close();
+  });
+
   test('errors', async () => {
     await assert.rejects(Client.connect({ host: '127.0.0.1', port: 1 }), { code: 'connect_failed' });
     await assert.rejects(Client.connect({ host: '127.0.0.1', port, tls: 'default' }), (e) => e instanceof RmpError && e.code === 'tls_mismatch');
+  });
+});
+
+describe('status', () => {
+  test('values', () => {
+    const st = ServiceStatus.warn('feed\n  behind ', { lag_ms: 4120, level: 'ok', summary: 'x' });
+    assert.deepEqual(st.toJSON(), { lag_ms: 4120, level: 'warn', summary: 'feed behind' });
+    assert.deepEqual(JSON.parse(JSON.stringify(ServiceStatus.ok())), { level: 'ok', summary: '' });
+    assert.equal(ServiceStatus.error('down').level, 'error');
+    assert.throws(() => new ServiceStatus('bad'), { code: 'invalid_argument' });
+    const p = ServiceStatus.parse({ level: 'ok', summary: 3, n: 1 });
+    assert.deepEqual([p.level, p.summary, p.fields], ['ok', '', { n: 1 }]);
+    for (const bad of [null, undefined, [1], 'x', { summary: 'x' }, { level: 'fine' }]) {
+      assert.throws(() => ServiceStatus.parse(bad), { code: 'invalid_status' });
+    }
+  });
+
+  test('server', async () => {
+    let calls = 0;
+    const s = new Server({ service: 'JSSTATUS', listen: ['127.0.0.1:0'] });
+    s.status(() => ServiceStatus.error('db down', { tries: ++calls }));
+    assert.throws(() => s.status(() => ServiceStatus.ok()), { code: 'invalid_argument' });
+    const later = new Server({ service: 'JSLATER', listen: ['127.0.0.1:0'] });
+    later.status(async () => {
+      await new Promise((r) => setTimeout(r, 20));
+      return ServiceStatus.ok('later');
+    });
+    const bad = new Server({ service: 'JSBAD', listen: ['127.0.0.1:0'] });
+    bad.status(() => ({ level: 'ok' }));
+    const broken = new Server({ service: 'JSBROKEN', listen: ['127.0.0.1:0'] });
+    broken.topic('status', () => ({ summary: 'no level' }));
+    await Promise.all([s.start(), later.start(), bad.start(), broken.start()]);
+    try {
+      const c = await Client.connect({ host: '127.0.0.1', port: s.port() });
+      const st = await c.status();
+      assert.deepEqual([st.level, st.summary, st.fields], ['error', 'db down', { tries: 1 }]);
+      assert.deepEqual((await c.request('status')).content, { tries: 2, level: 'error', summary: 'db down' });
+      assert.ok((await c.request('info')).content.topics.includes('status'));
+      c.close();
+      const l = await Client.connect({ host: '127.0.0.1', port: later.port() });
+      assert.equal((await l.status()).summary, 'later');
+      l.close();
+      const b = await Client.connect({ host: '127.0.0.1', port: bad.port() });
+      await assert.rejects(b.status(), { code: 'handler_failed' });
+      b.close();
+      const k = await Client.connect({ host: '127.0.0.1', port: broken.port() });
+      await assert.rejects(k.status(), { code: 'invalid_status' });
+      k.close();
+      // The Rust client reads the JavaScript server's status.
+      if (binary('rmp')) {
+        // Asynchronously: this process's server must keep answering.
+        const out = await new Promise((resolve) => {
+          const p = spawn(binary('rmp'), ['test', `127.0.0.1:${s.port()}`, 'status', '--plain', '--json']);
+          let stdout = '';
+          let stderr = '';
+          p.stdout.on('data', (d) => (stdout += d));
+          p.stderr.on('data', (d) => (stderr += d));
+          p.on('close', (status) => resolve({ status, stdout, stderr }));
+        });
+        assert.equal(out.status, 0, out.stderr);
+        assert.equal(JSON.parse(out.stdout).level, 'error');
+      }
+    } finally {
+      await Promise.all([s.stop(), later.stop(), bad.stop(), broken.stop()]);
+    }
   });
 });
 
@@ -283,6 +359,9 @@ describe('browser client', { skip: (!binary('rmp') || typeof WebSocket === 'unde
       ]);
       assert.deepEqual(order, ['echo', 'slow']);
       assert.equal((await c.request('warn', undefined, { ignore: ['w1'] })).content, 'done');
+      const st = await c.status();
+      assert.ok(st instanceof browser.ServiceStatus);
+      assert.deepEqual([st.level, st.fields], ['warn', { answer: 42 }]);
       c.close();
       const s = await browser.Client.connect({ url: `ws://127.0.0.1:${secretPort}/`, secret: SECRET });
       assert.ok(s.challenged);
