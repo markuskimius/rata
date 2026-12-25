@@ -24,6 +24,7 @@ Contents:
 - [Issues](#issues)
 - [Error codes](#error-codes)
 - [Built-in topics](#built-in-topics)
+- [The `status` topic](#the-status-topic)
 - [Generated ids](#generated-ids)
 - [Limits](#limits)
 - [Reserved for later](#reserved-for-later)
@@ -318,11 +319,40 @@ version.
      "topics":["info","ping","status"]}}
 ```
 
-The monitor (`RATA_MONITOR`) adds `status`, which takes no content and
-returns the same document as `rata mon --json`, for all services. The
-monitor builds it after each sample and brings its time-dependent parts
-(`age_secs`, `fresh`, the status line) up to date once a second, so a reply
-costs no more than copying it.
+## The `status` topic
+
+`status` is not a built-in topic: it is a rata convention that any service
+may follow. A service that offers it takes no content and returns an
+object with at least these fields, next to any of its own:
+
+| Field | Value |
+|---|---|
+| `level` | `ok`, `warn`, or `error`: how the service judges its own health |
+| `summary` | One line for people: what is wrong, worst first, or a short "all is well" |
+
+```json
+→ {"type":"request","topic":"status","id":"MAST00000001A"}
+← {"type":"reply","topic":"status","id":"MAST00000001A","status":"ok",
+     "content":{"level":"warn","summary":"price feed 4s behind","lag_ms":4120}}
+```
+
+The reply's `status` is `ok` whatever the `level`: the request was carried
+out, and the service's health is in the content. rata-monitor asks every
+local service with a port for its `status` at each sample (the
+`service.status` check): a service that answers `unknown_topic` isn't
+judged; one that can't be reached, or whose content has no valid `level`,
+is an `error`.
+
+rata's own services offer it:
+
+- The monitor (`RATA_MONITOR`): the same document as `rata mon --json`,
+  for all services; `level` is the system status. The monitor builds it
+  after each sample and brings its time-dependent parts (`age_secs`,
+  `fresh`, `level`, `summary`) up to date once a second, so a reply costs
+  no more than copying it.
+- The scheduler (`RATA_CRON`): the same document as `rata job --json`, for
+  every job in the `cron.toml` it loaded; `level` is the worst job level.
+  It rebuilds it from the job state files once a second.
 
 ## Generated ids
 

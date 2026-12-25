@@ -21,7 +21,8 @@ It also checks the stats against the thresholds in
 $RATA/work/cfg/monitor.toml, records each check's level, and runs the
 [[notify]] and [heartbeat] commands there. View the status and stats with
 'rata mon'. With a port, it also serves the status over RMP, the rata
-messaging protocol, as the topic 'status' (try: rmp test RATA_MONITOR status).
+messaging protocol, as the topic 'status' (try: rmp test RATA_MONITOR status),
+and asks every other service with a port for its own status.
 
 Usage: rata-monitor
 

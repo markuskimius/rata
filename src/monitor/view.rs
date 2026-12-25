@@ -104,6 +104,22 @@ impl View {
             && !matches!(self.monitor, MonitorState::Stopped(_));
     }
 
+    /// The one-line summary: why the data can't be verified, or the items
+    /// that are not ok, worst first, or how many checks there are.
+    pub(crate) fn summary(&self) -> String {
+        if let Some(w) = self.warning() {
+            return w;
+        }
+        let problems: Vec<(Level, &str)> = self
+            .items
+            .iter()
+            .map(|i| (i.row.level, i.row.message.as_str()))
+            .collect();
+        let n = self.items.len();
+        let ok = format!("{n} check{} ok", if n == 1 { "" } else { "s" });
+        crate::monitor::format::summary(&problems, &ok)
+    }
+
     /// Why the data is missing or out of date, if it is.
     pub(crate) fn warning(&self) -> Option<String> {
         if self.fresh {
@@ -359,6 +375,8 @@ pub(crate) fn to_json(v: &View) -> Value {
     });
     json!({
         "version": 1,
+        "level": v.level(),
+        "summary": v.summary(),
         "status": status,
         "time": sample.map(|s| s.time),
         "age_secs": v.age.map(|a| a.as_secs()),
@@ -375,4 +393,71 @@ pub(crate) fn to_json(v: &View) -> Value {
             "state": st,
         })).collect::<Vec<_>>(),
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn view(items: &[(Level, &str)], fresh: bool) -> View {
+        let time = RataTime::now();
+        View {
+            sample: None,
+            interval: Duration::from_secs(30),
+            age: None,
+            fresh,
+            monitor: MonitorState::Running("RATA_MONITOR".into()),
+            host: false,
+            services: Vec::new(),
+            filtered: false,
+            total_services: 0,
+            items: items
+                .iter()
+                .map(|(level, message)| Item {
+                    row: CheckRow {
+                        time,
+                        check: "service.running".into(),
+                        metric: "service.running".into(),
+                        item: "X".into(),
+                        level: *level,
+                        value: None,
+                        threshold: None,
+                        message: message.to_string(),
+                    },
+                    since: None,
+                    shown: true,
+                })
+                .collect(),
+            jobs: Vec::new(),
+        }
+    }
+
+    #[test]
+    fn summary_and_level() {
+        let v = view(&[(Level::Ok, "WEB running")], true);
+        assert_eq!((v.level(), v.summary().as_str()), (Level::Ok, "1 check ok"));
+        let v = view(&[], true);
+        assert_eq!(v.summary(), "0 checks ok");
+        let v = view(
+            &[
+                (Level::Warn, "/data disk 85% full (over 80%)"),
+                (Level::Ok, "WEB running"),
+                (Level::Error, "API not running"),
+            ],
+            true,
+        );
+        assert_eq!(v.level(), Level::Error);
+        assert_eq!(
+            v.summary(),
+            "API not running, /data disk 85% full (over 80%)"
+        );
+        let doc = to_json(&v);
+        assert_eq!(doc["level"], "error");
+        assert_eq!(doc["summary"], v.summary());
+        // Data that can't be verified: the reason, at error.
+        let v = view(&[(Level::Ok, "WEB running")], false);
+        assert_eq!(v.level(), Level::Error);
+        assert_eq!(Some(v.summary()), v.warning());
+        assert!(v.summary().contains("no samples recorded yet"));
+    }
 }

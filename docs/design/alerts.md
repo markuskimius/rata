@@ -139,6 +139,28 @@ the place of the built-in one for the services it matches.
 An intentionally stopped service is reported as an `error`. There are no
 stop markers.
 
+### `service.status` (added after 0.9)
+
+A service that serves RMP (it has a `port`) judges its own health better
+than the monitor can from outside. By a rata convention, its `status` topic
+returns an object with `level` and `summary` (see `docs/rmp.md`). The
+monitor asks every local service with a port, other than itself, at each
+sample, on threads that run while the sample is taken (at most a third of
+the interval, and 5 s). The item's level is the `level` answered; its
+message is `NAME <level>: <summary>`.
+
+- `unknown_topic`: the service doesn't follow the convention; not judged.
+- No connection, a timeout, or no valid `level`: `error`.
+- Stopped, or running for less than 10 s: not judged (`service.running`
+  covers the first; the second lets a service start listening).
+- RATA_CRON's `level` is its jobs' worst level, which the job checks
+  already report, so the built-in check leaves it out; a `[[check]]` that
+  matches it puts it back.
+
+It is a flag metric like the job checks: `warn = true` reports an `error`
+as `warn`, and a `[[check]]` takes the built-in one's place for every
+service its `match` names.
+
 ### Starting
 
 The monitor starts clean every time. Every item starts as `unknown`, a

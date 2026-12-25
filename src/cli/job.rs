@@ -7,18 +7,17 @@ use std::path::PathBuf;
 use std::thread;
 use std::time::Duration;
 
-use serde_json::{Value, json};
-
 use crate::cron::control::{self, StopOutcome};
 use crate::cron::launch;
 use crate::cron::runner::{MANUAL, Ready};
+use crate::cron::view::{self, Row};
 use crate::cron::{CronConfig, Job};
 use crate::datetime::RataTime;
 use crate::env::Rata;
 use crate::error::Error;
 use crate::monitor::check::Level;
 use crate::monitor::format::duration;
-use crate::monitor::jobs::{self, Fact, JobItem, JobState, Phase, RunState};
+use crate::monitor::jobs::{self, Fact, Phase};
 
 use super::{EXIT_ERROR, EXIT_FAILED, EXIT_OK, EXIT_WARN};
 
@@ -294,35 +293,6 @@ fn log(rata: &Rata, job: &Job, follow: bool, path_only: bool, quiet: bool) -> Re
 
 // ---------------------------------------------------------------- status
 
-/// One job as `rata job status` shows it.
-struct Row<'a> {
-    job: &'a Job,
-    state: Option<JobState>,
-    item: Option<JobItem>,
-    running: Option<RunState>,
-    next: Option<jiff::ZonedDateTime>,
-}
-
-impl Row<'_> {
-    fn facts(&self) -> Vec<(&'static str, &Fact)> {
-        let Some(i) = &self.item else {
-            return Vec::new();
-        };
-        [
-            ("job.failed", &i.failed),
-            ("job.runtime", &i.runtime),
-            ("job.skipped", &i.skipped),
-        ]
-        .into_iter()
-        .filter_map(|(m, f)| f.as_ref().map(|f| (m, f)))
-        .collect()
-    }
-
-    fn level(&self) -> Option<Level> {
-        self.facts().iter().map(|(_, f)| f.level).max()
-    }
-}
-
 fn status(
     rata: &Rata,
     cfg: &CronConfig,
@@ -332,36 +302,12 @@ fn status(
 ) -> Result<u8, Error> {
     let selected = cfg.select(names)?;
     let now = jiff::ZonedDateTime::now();
-    let rows: Vec<Row> = selected
-        .iter()
-        .map(|job| {
-            let state = jobs::read(rata, &job.name);
-            let alive = state
-                .as_ref()
-                .and_then(|s| s.run.as_ref())
-                .is_some_and(|r| r.state == Phase::Running && r.alive());
-            let item = state
-                .as_ref()
-                .map(|s| jobs::item(s, now.timestamp(), alive));
-            let running = state.as_ref().and_then(|s| s.run.clone()).filter(|_| alive);
-            Row {
-                job,
-                state,
-                item,
-                running,
-                next: job.next_run(&now),
-            }
-        })
-        .collect();
-    let worst = rows
-        .iter()
-        .filter_map(Row::level)
-        .max()
-        .unwrap_or(Level::Ok);
+    let rows = view::rows(rata, &selected, &now);
+    let worst = view::worst(&rows);
     if quiet {
         // Exit status only.
     } else if as_json {
-        let doc = to_json(&rows, worst, now.timestamp());
+        let doc = view::to_json(&rows, now.timestamp());
         let _ = writeln!(
             io::stdout().lock(),
             "{}",
@@ -467,37 +413,4 @@ fn clock(t: RataTime) -> String {
     } else {
         dt.strftime("%Y-%m-%d %H:%M").to_string()
     }
-}
-
-fn to_json(rows: &[Row], worst: Level, now: jiff::Timestamp) -> Value {
-    let jobs: Vec<Value> = rows
-        .iter()
-        .map(|r| {
-            let checks: Vec<Value> = r
-                .facts()
-                .iter()
-                .map(|(m, f)| {
-                    json!({
-                        "metric": m, "level": f.level, "value": f.value,
-                        "threshold": f.threshold, "message": f.text,
-                    })
-                })
-                .collect();
-            json!({
-                "name": r.job.name,
-                "description": r.job.description,
-                "schedule": r.job.schedule.iter().map(|e| e.text()).collect::<Vec<_>>(),
-                "command": r.job.command,
-                "max_runtime_secs": r.job.max_runtime.map(|d| d.as_secs()),
-                "timeout_secs": r.job.timeout.map(|d| d.as_secs()),
-                "next": r.next.as_ref().map(|z| RataTime::from_timestamp(z.timestamp())),
-                "running": r.running.is_some(),
-                "running_secs": r.running.as_ref().map(|run| run.elapsed(now).floor()),
-                "level": r.level(),
-                "checks": checks,
-                "state": r.state,
-            })
-        })
-        .collect();
-    json!({ "version": 1, "level": worst, "jobs": jobs })
 }

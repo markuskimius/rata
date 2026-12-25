@@ -6,6 +6,30 @@ follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Added
+
+- RATA_CRON serves RMP: `rmp test RATA_CRON status` returns the same
+  document as `rata job --json`. `rata init` gives it `port = 7768`; for an
+  existing install, add `port = 7768` to RATA_CRON in
+  `core/cfg/service.toml`, run `rata install`, and restart it.
+- The `status` topic convention: a service's `status` returns an object
+  with `level` (`ok`, `warn`, or `error`) and a one-line `summary`, next to
+  its own fields (see `docs/rmp.md`). `rata mon --json` (and the monitor's
+  `status`) and `rata job --json` gain top-level `level` and `summary`.
+- Built-in monitor check `service.status`: at each sample the monitor asks
+  every local service with a port for its `status` and reports the `level`
+  it answers, with its `summary`. A service that can't be reached, or
+  whose answer has no `level`, is an error; one without a `status` topic
+  isn't checked, nor is one that started less than 10 seconds ago.
+  RATA_CRON is left out (the job checks already report its jobs) unless a
+  `[[check]]` for `service.status` matches it.
+
+### Changed
+
+- Library: `monitor::check::Evaluator::evaluate` takes the services'
+  `status` answers (`&[ServiceFact]`), and `Metric` has a new variant,
+  `ServiceStatus`.
+
 ### Fixed
 
 - RMP for Java: `Client.requestAsync` failed a timed-out request with

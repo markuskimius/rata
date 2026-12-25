@@ -190,6 +190,8 @@ mod tests {
             assert_eq!(c.services[0].name, "RATA_MONITOR");
             assert_eq!(c.services[1].name, "RATA_CRON");
             assert!(c.services.iter().all(|s| s.explicit_stop));
+            assert_eq!(c.services[0].port, Some(7767));
+            assert_eq!(c.services[1].port, Some(7768));
         }
         for name in ["monitor.toml", "archive.toml", "cron.toml"] {
             assert!(rata.core_cfg_dir().join(name).is_file(), "{name}");

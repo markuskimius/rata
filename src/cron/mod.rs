@@ -19,6 +19,10 @@ pub mod launch;
 pub mod runner;
 pub mod runs;
 pub mod schedule;
+#[cfg(feature = "rmp")]
+mod serve;
+#[cfg(any(feature = "cli", feature = "rmp"))]
+pub(crate) mod view;
 
 use std::fs;
 use std::io::Write;
@@ -70,6 +74,16 @@ pub fn run(rata: &Rata) -> Result<()> {
         rata.display_path(&cfg.path)
     ));
     tidy(rata, &cfg);
+    #[cfg(feature = "rmp")]
+    let mut rmp = serve::Status::start(rata, &cfg)?;
+    #[cfg(feature = "rmp")]
+    let mut tick = || {
+        if let Some(r) = rmp.as_mut() {
+            r.tick(rata, &cfg);
+        }
+    };
+    #[cfg(not(feature = "rmp"))]
+    let mut tick = || {};
 
     for job in &cfg.jobs {
         if let Some(e) = job.entry_for(Trigger::Reboot) {
@@ -77,9 +91,9 @@ pub fn run(rata: &Rata) -> Result<()> {
         }
     }
 
-    let tick = test_tick.unwrap_or(Duration::from_secs(60));
+    let every = test_tick.unwrap_or(Duration::from_secs(60));
     let mut last: Option<(jiff::Timestamp, jiff::civil::DateTime)> = None;
-    while wait_until(monitor::next_boundary(SystemTime::now(), tick)) {
+    while wait_until(monitor::next_boundary(SystemTime::now(), every), &mut tick) {
         let now = jiff::ZonedDateTime::now();
         let local = schedule::minute_of(now.datetime());
         let due = if test_tick.is_some() {
@@ -170,12 +184,14 @@ fn tidy(rata: &Rata, cfg: &CronConfig) {
     launch::remove_old_copies(rata);
 }
 
-/// Sleep until `t`. Returns false if a stop was requested first.
-fn wait_until(t: SystemTime) -> bool {
+/// Sleep until `t`, calling `tick` every 200 ms or so. Returns false if a
+/// stop was requested first.
+fn wait_until(t: SystemTime, tick: &mut dyn FnMut()) -> bool {
     loop {
         if signal::stop_requested() {
             return false;
         }
+        tick();
         match t.duration_since(SystemTime::now()) {
             Ok(left) if !left.is_zero() => thread::sleep(left.min(Duration::from_millis(200))),
             _ => return !signal::stop_requested(),
@@ -190,17 +206,7 @@ fn log(msg: &str) {
 /// Whether `svc` runs rata-cron: its start program's file name is
 /// `rata-cron` (ignoring case and `.exe` on Windows).
 pub fn is_cron(rata: &Rata, svc: &crate::config::Service) -> bool {
-    let cmd = svc.start_command(rata);
-    std::path::Path::new(cmd.program())
-        .file_stem()
-        .and_then(|s| s.to_str())
-        .is_some_and(|s| {
-            if cfg!(windows) {
-                s.eq_ignore_ascii_case(launch::PROGRAM)
-            } else {
-                s == launch::PROGRAM
-            }
-        })
+    monitor::runs_program(rata, svc, launch::PROGRAM)
 }
 
 #[cfg(test)]

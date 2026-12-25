@@ -2135,6 +2135,112 @@ fn monitor_serves_status_over_rmp() {
 }
 
 #[test]
+fn services_answer_status_and_the_monitor_asks() {
+    let env = Env::new("svcstatus");
+    env.monitored(false);
+    let bin = env.root().join("bin");
+    let cron = bin.join(format!("rata-cron{}", std::env::consts::EXE_SUFFIX));
+    std::fs::copy(rata_cron(), &cron).unwrap();
+    let (mon_port, cron_port, api_port) = (free_port(), free_port(), free_port());
+    let svc = std::fs::read_to_string(env.root().join("work/cfg/service.toml")).unwrap();
+    env.write_config(&format!(
+        "{}\n[[service]]\nname = \"RATA_CRON\"\nstart = ['{}']\nexplicit_stop = true\nport = {cron_port}\n\n\
+         [[service]]\nname = \"API\"\nstart = {}\nport = {api_port}\n",
+        svc.replacen(
+            "explicit_stop = true\n",
+            &format!("explicit_stop = true\nport = {mon_port}\n"),
+            1
+        ),
+        cron.display(),
+        env.svc("API", &["--rmp", "API"]),
+    ));
+    env.write_cron(&format!(
+        "[[job]]\nname = \"NIGHTLY\"\nschedule = \"0 3 * * *\"\ncommand = {}\n",
+        env.svc("NIGHTLY", &["--exit-now", "0"]),
+    ));
+    env.rata(&["cert", "new"]).assert().code(0);
+    env.rata(&["start", "--all"]).assert().code(0);
+    let rmp = |args: &[&str]| {
+        let out = Command::cargo_bin("rmp")
+            .unwrap()
+            .env("RATA", env.root())
+            .timeout(Duration::from_secs(60))
+            .args(args)
+            .output()
+            .unwrap();
+        assert_eq!(
+            out.status.code(),
+            Some(0),
+            "{}",
+            String::from_utf8_lossy(&out.stderr)
+        );
+        serde_json::from_slice::<Value>(&out.stdout).unwrap()
+    };
+
+    // RATA_CRON serves what rata job --json shows.
+    let mut served = rmp(&["test", "RATA_CRON", "status", "--json"]);
+    for _ in 0..50 {
+        if served != Value::Null {
+            break;
+        }
+        std::thread::sleep(Duration::from_millis(100));
+        served = rmp(&["test", "RATA_CRON", "status", "--json"]);
+    }
+    let local: Value =
+        serde_json::from_slice(&env.rata(&["job", "--json"]).output().unwrap().stdout).unwrap();
+    let keys = |v: &Value| v.as_object().unwrap().keys().cloned().collect::<Vec<_>>();
+    assert_eq!(keys(&served), keys(&local));
+    assert_eq!(served["level"], "ok");
+    assert_eq!(served["summary"], "1 job, none running");
+    assert_eq!(served["jobs"][0]["name"], "NIGHTLY");
+    assert_eq!(served["jobs"], local["jobs"]);
+
+    // The monitor's status has the same head.
+    wait_for_rows(&env, 1);
+    let mon = rmp(&["test", "RATA_MONITOR", "status", "--json"]);
+    assert!(mon["level"].is_string(), "{mon}");
+    assert!(mon["summary"].is_string(), "{mon}");
+
+    // A service whose status says error is reported, once it has run for
+    // a while; RATA_CRON is left to the job checks.
+    std::fs::write(env.root().join("work/API.status"), "error").unwrap();
+    env.wait_until("the monitor to report API's status", 60, |e| {
+        monitor_lines(e, "check")
+            .iter()
+            .any(|l| l.contains(",service.status,API,error,"))
+    });
+    env.rata(&["mon"])
+        .assert()
+        .code(2)
+        .stdout(predicate::str::contains("API error: testsvc says error"));
+    assert!(
+        !monitor_lines(&env, "check")
+            .iter()
+            .any(|l| l.contains(",service.status,RATA_CRON,"))
+    );
+    let mon = rmp(&["test", "RATA_MONITOR", "status", "--json"]);
+    assert_eq!(mon["level"], "error");
+    assert!(
+        mon["summary"]
+            .as_str()
+            .unwrap()
+            .contains("API error: testsvc says error"),
+        "{mon}"
+    );
+
+    // Back to ok.
+    std::fs::write(env.root().join("work/API.status"), "ok").unwrap();
+    env.wait_until("API's status to clear", 30, |e| {
+        monitor_lines(e, "check")
+            .iter()
+            .rev()
+            .find(|l| l.contains(",service.status,API,"))
+            .is_some_and(|l| l.contains(",service.status,API,ok,"))
+    });
+    env.rata(&["stop", "--all"]).assert().code(0);
+}
+
+#[test]
 fn rmp_conformance_over_the_network() {
     // Two free ports in a row for the conformance server. Another test can
     // take one before the server binds it, so a server that exits (it can't

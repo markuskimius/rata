@@ -14,8 +14,9 @@
 //! * `--sink <file>`    a notifier: append the `RATA_ALERT_*` and
 //!   `RATA_STATUS` variables and stdin to `file`, then exit
 //! * `--rmp <service>`  serve RMP as `service` in `$RATA/work/cfg/service.toml`,
-//!   with topics `echo` (returns its content) and `big` (warns unless
-//!   `big` is ignored), until stopped
+//!   with topics `echo` (returns its content), `big` (warns unless `big`
+//!   is ignored), and `status` (level `ok`, or the level written in
+//!   `$RATA/work/<service>.status`), until stopped
 
 use std::io::Write;
 use std::time::{Duration, Instant};
@@ -117,6 +118,17 @@ fn rmp(service: &str) -> ! {
                 return r;
             }
             Reply::json(&"done")
+        })
+        .unwrap();
+    let file = rata.root().join("work").join(format!("{service}.status"));
+    topics
+        .add("status", move |_req| {
+            let level = std::fs::read_to_string(&file).unwrap_or_else(|_| "ok".into());
+            let level = level.trim().to_string();
+            Reply::json(&serde_json::json!({
+                "level": level,
+                "summary": format!("testsvc says {level}"),
+            }))
         })
         .unwrap();
     let handle = server::start(opts, topics).expect("serve");

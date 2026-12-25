@@ -509,14 +509,25 @@ are dropped. A check whose data is not recorded here (host metrics with
 | `service.running` | services | `error = false` (or `warn = false`) | not running |
 | `service.restarts` | services | restarts (a new PID, or uptime going down) within `window` (default `"1h"`) | higher |
 | `service.cpu_pct`, `service.rss` | services | % of one core, or bytes, while running | higher |
+| `service.status` | services with a `port` | the `level` the service reports on its RMP `status` topic; `warn = true` reports an `error` as `warn` | not `ok` |
 | `job.failed`, `job.runtime`, `job.skipped` | jobs | see [Scheduled jobs](#scheduled-jobs) | |
 
-**The built-in check.** Every service is checked for running, with no
+**The built-in checks.** Every service is checked for running, with no
 configuration: a stopped service is an `error`. Services that set
 `explicit_start`, and the monitor itself, are left out. A `[[check]]` for
 `service.running` replaces the built-in one for the services it matches. A
 service stopped on purpose is reported too; `rata restart` also counts as a
 restart for `service.restarts`.
+
+Every service that serves RMP (it has a `port`) is also asked for its
+[`status`](#messaging-rmp) at each sample, and gets the `level` it
+reports, with its `summary` as the message. One that can't be reached or
+whose answer has no `level` is an `error`; one that doesn't offer `status`
+isn't checked, nor is one that started less than 10 seconds ago or is
+stopped. RATA_CRON is left out, since its status is its jobs' levels, which
+the job checks report; a `[[check]]` for `service.status` that matches it
+puts it back. A `[[check]]` for `service.status` replaces the built-in one
+for the services its `match` names (so `exclude` leaves them out).
 
 **Starting.** The monitor keeps no state between runs. Every item starts
 unknown, and its first sample sets its level; until then it is not shown.
@@ -937,11 +948,25 @@ WebSocket, with TLS by default. A service that sets a `port` serves RMP; a
 started by rata. The protocol is in [docs/rmp.md](docs/rmp.md); it is a draft
 and may change.
 
-The monitor serves its status this way: `rmp test RATA_MONITOR status`
-returns the same document as `rata mon --json`. `rata init` gives
-RATA_MONITOR `port = 7767`; for an existing install, add that line to
-RATA_MONITOR in `core/cfg/service.toml`, run `rata install`, and restart it.
-Two installs on one machine need different ports.
+rata's services serve their status this way: `rmp test RATA_MONITOR
+status` returns the same document as `rata mon --json`, and `rmp test
+RATA_CRON status` the same as `rata job --json`. `rata init` gives
+RATA_MONITOR `port = 7767` and RATA_CRON `port = 7768`; for an existing
+install, add those lines to `core/cfg/service.toml`, run `rata install`, and
+restart both. Two installs on one machine need different ports.
+
+**The `status` topic.** By convention, any RMP service can offer a
+`status` topic that takes no content and returns an object with at least
+`level` (`ok`, `warn`, or `error`: how the service judges its own health)
+and `summary` (one line for people), next to any fields of its own. The
+reply's own `status` stays `ok`: the request was carried out. The monitor
+asks every local service with a port for it (see `service.status` under
+[Health checks and alerts](#health-checks-and-alerts)), so your own services can report their
+health by answering it:
+
+```json
+{"level": "warn", "summary": "price feed 4s behind", "lag_ms": 4120}
+```
 
 ```toml
 # core/cfg/service.toml
@@ -951,7 +976,7 @@ secret = "*.secret"           # services accept these secrets (default: none)
 [[service]]
 name  = "PRICE_FEED"
 start = "${RATA}/bin/feed"
-port  = 7768                  # serves RMP here
+port  = 7770                  # serves RMP here
 
 [[service]]                   # no start: a remote service
 name   = "PROD2_MONITOR"

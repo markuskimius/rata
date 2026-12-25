@@ -137,7 +137,12 @@ sync with any behavior change.
   shared by `cli/mon.rs` and the monitor; built only with `cli` or `rmp`),
   `serve.rs` (feature `rmp`: the `status` topic, rebuilt after each sample
   and re-serialized once a second; the monitor marks itself running, since a
-  process scan doesn't list its own process; a taken port stops the monitor).
+  process scan doesn't list its own process; a taken port stops the monitor),
+  `poll.rs` (feature `rmp`: the `service.status` check; asks each local
+  service with a port for `status` on threads while the sample is taken;
+  caches client options, since building TLS loads the OS trust store
+  (~120 ms); RATA_CRON is not in the built-in check).
+  `format::summary` makes the `summary` line of every `status` document.
   Design notes: `docs/design/alerts.md`.
 - `src/bin/rata-monitor.rs`: the `RATA_MONITOR` service's binary.
 - `src/cron/` (feature `cron`): `schedule.rs` (five-field cron, `@` names,
@@ -147,7 +152,10 @@ sync with any behavior change.
   Windows versioned runner copies), `runner.rs` (hidden `__run`: per-job
   lock `work/run/cron/<JOB>.lock`, log, state, timeout, the `<JOB>.stop`
   request file, exit codes), `runs.rs` (`run_YYYYMMDD.csv`), `control.rs`
-  (`rata job stop`), `mod.rs` (the minute loop, `@reboot`, `@shutdown`).
+  (`rata job stop`), `mod.rs` (the minute loop, `@reboot`, `@shutdown`),
+  `view.rs` (`rata job --json`, shared with `serve.rs`; `cli` or `rmp`),
+  `serve.rs` (feature `rmp`: the `status` topic, rebuilt once a second from
+  the state files and the loaded `cron.toml`; a taken port stops it).
   Hidden `RATA_CRON_TEST_TICK=<secs>` makes every tick a "minute" for
   tests. Design notes: `docs/design/cron.md`.
 - `src/bin/rata-cron.rs`: the `RATA_CRON` service's binary (also `__run`,
@@ -227,6 +235,9 @@ sync with any behavior change.
   failure, config, environment, or usage error, archive lock held).
 - Levels are only `ok`, `warn`, `error`. Notifier and heartbeat commands
   run without a shell, never block sampling, and log to the monitor's log.
+- A service's RMP `status` topic (a rata convention, not a built-in
+  topic) returns an object with `level` and `summary`; rata's own services
+  serve the same document as their `--json` command.
 - Windows: services must not inherit rata's std handles
   (`disinherit_std_handles`), or anything reading rata's output hangs.
   `TerminateProcess` gives "access denied" on a process that is already

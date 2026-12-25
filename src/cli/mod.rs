@@ -73,13 +73,15 @@ Monitoring:
   and can run a command when a check changes level. 'rata mon' shows the
   system status and the latest sample. With a port (rata init sets 7767), the
   monitor also serves that status over RMP: rmp test RATA_MONITOR status.
+  It asks every service with a port for its own RMP status too.
 
 Jobs:
   The RATA_CRON service (rata-cron, set up by 'rata init') runs the jobs in
   $RATA/work/cfg/cron.toml on cron schedules, logs each run, and records
   its exit code and run time. rata-monitor reports runs that failed, ran
   past max_runtime, or were skipped. 'rata job' lists, starts, and stops
-  them.
+  them. With a port (rata init sets 7768), it serves the jobs' status over
+  RMP: rmp test RATA_CRON status.
 
 Archiving:
   'rata archive' compresses, moves, or deletes old files as
@@ -184,10 +186,12 @@ shows only those, without host stats.
 
 The system status is the worst level (OK, WARN, or ERROR) of the checks in
 $RATA/work/cfg/monitor.toml, plus a built-in check that every service is
-running (services that set explicit_start are left out unless named) and
-built-in checks of each job's last run (see 'rata help job'). Without
-names, the jobs are listed too. The
-items that are not ok are listed below it. The status is ERROR when the data
+running (services that set explicit_start are left out unless named),
+built-in checks of each job's last run (see 'rata help job'), and a
+built-in check of each service with a port, which the monitor asks for its
+RMP status (service.status: the level the service reports; RATA_CRON is
+left out). Without names, the jobs are listed too. The items that are not
+ok are listed below it. The status is ERROR when the data
 is out of date (older than two intervals) or the monitor is not running.
 
 The monitor runs each [[notify]] command when levels change, and the

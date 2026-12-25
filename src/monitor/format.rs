@@ -2,6 +2,8 @@
 
 use std::time::Duration;
 
+use super::check::Level;
+
 /// `0 B`, `340 KiB`, `1.2 MiB`, `9.0 GiB`: one decimal below 10.
 pub fn bytes(n: u64) -> String {
     const UNITS: [&str; 6] = ["KiB", "MiB", "GiB", "TiB", "PiB", "EiB"];
@@ -63,6 +65,37 @@ pub fn number(v: f64, decimals: usize) -> String {
     }
 }
 
+/// How long a `status` document's `summary` may be, in characters.
+pub const SUMMARY_WIDTH: usize = 100;
+
+/// The `summary` of a `status` document: the problems, worst first, as
+/// `msg, msg, +N more` within [`SUMMARY_WIDTH`] characters (the first is
+/// always given whole), or `ok` when there are none.
+pub fn summary(problems: &[(Level, &str)], ok: &str) -> String {
+    let mut sorted: Vec<&(Level, &str)> = problems.iter().filter(|p| p.0 != Level::Ok).collect();
+    sorted.sort_by_key(|p| std::cmp::Reverse(p.0));
+    let mut out = String::new();
+    for (i, (_, text)) in sorted.iter().enumerate() {
+        let more = sorted.len() - i - 1;
+        let tail = if more > 0 {
+            format!(", +{more} more").chars().count()
+        } else {
+            0
+        };
+        let next = if out.is_empty() {
+            text.to_string()
+        } else {
+            format!("{out}, {text}")
+        };
+        if i > 0 && next.chars().count() + tail > SUMMARY_WIDTH {
+            out.push_str(&format!(", +{} more", sorted.len() - i));
+            return out;
+        }
+        out = next;
+    }
+    if out.is_empty() { ok.to_string() } else { out }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -86,5 +119,27 @@ mod tests {
         assert_eq!(number(95.0, 1), "95");
         assert_eq!(number(95.54, 1), "95.5");
         assert_eq!(number(0.25, 2), "0.25");
+    }
+
+    #[test]
+    fn summaries() {
+        assert_eq!(summary(&[], "3 jobs"), "3 jobs");
+        assert_eq!(summary(&[(Level::Ok, "fine")], "3 jobs"), "3 jobs");
+        assert_eq!(
+            summary(&[(Level::Warn, "w"), (Level::Error, "e")], "ok"),
+            "e, w"
+        );
+        let long = "x".repeat(60);
+        assert_eq!(
+            summary(
+                &[
+                    (Level::Error, &long),
+                    (Level::Error, &long),
+                    (Level::Warn, "w")
+                ],
+                "ok"
+            ),
+            format!("{long}, +2 more")
+        );
     }
 }

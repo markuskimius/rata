@@ -19,9 +19,11 @@ Run it as a rata service rather than by hand:
   name          = \"RATA_CRON\"
   start         = \"rata-cron\"
   explicit_stop = true
+  port          = 7768
 
 Stopping it never stops a job that is running. List, start, and stop jobs
-with 'rata job'.
+with 'rata job'. With a port, it serves the jobs' status over RMP, the rata
+messaging protocol: rmp test RATA_CRON status.
 
 Usage: rata-cron
 

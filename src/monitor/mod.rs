@@ -32,6 +32,8 @@ pub mod format;
 pub mod jobs;
 pub mod netdrops;
 pub mod notify;
+#[cfg(feature = "rmp")]
+mod poll;
 pub mod sample;
 #[cfg(feature = "rmp")]
 mod serve;
@@ -65,15 +67,21 @@ pub fn live_files(rata: &Rata) -> Vec<std::path::PathBuf> {
 /// Whether `svc` runs rata-monitor: its start program's file name is
 /// `rata-monitor` (ignoring case and `.exe` on Windows).
 pub fn is_monitor(rata: &Rata, svc: &crate::config::Service) -> bool {
+    runs_program(rata, svc, PROGRAM)
+}
+
+/// Whether `svc`'s start program's file name is `program` (ignoring case
+/// and `.exe` on Windows).
+pub fn runs_program(rata: &Rata, svc: &crate::config::Service, program: &str) -> bool {
     let cmd = svc.start_command(rata);
     std::path::Path::new(cmd.program())
         .file_stem()
         .and_then(|s| s.to_str())
         .is_some_and(|s| {
             if cfg!(windows) {
-                s.eq_ignore_ascii_case(PROGRAM)
+                s.eq_ignore_ascii_case(program)
             } else {
-                s == PROGRAM
+                s == program
             }
         })
 }
@@ -143,6 +151,8 @@ pub fn run(rata: &Rata) -> Result<()> {
     #[cfg(feature = "rmp")]
     let rmp = std::cell::RefCell::new(serve::Status::start(rata, &cfg, services.config.as_ref())?);
     let mut collector = collect::Collector::new();
+    #[cfg(feature = "rmp")]
+    let mut poller = poll::Poller::default();
     // The first sample comes at the first boundary at least FIRST_SAMPLE_DELAY
     // after startup, so its CPU figures are measured over a few seconds.
     // Its interval amounts are left empty (see Collector::sample).
@@ -162,14 +172,29 @@ pub fn run(rata: &Rata) -> Result<()> {
     let mut tick = || {};
     while wait_until(next, &mut tick) {
         services.reload(rata);
+        #[cfg(feature = "rmp")]
+        let asked = services
+            .config
+            .as_ref()
+            .map(|c| poller.start(rata, c, cfg.interval / 3));
         let sample = collector.sample(rata, &cfg, &services.list);
+        #[cfg(feature = "rmp")]
+        let statuses = asked.map(poll::Poll::finish).unwrap_or_default();
+        #[cfg(not(feature = "rmp"))]
+        let statuses = Vec::new();
         let monitor = services
             .list
             .iter()
             .find(|s| is_monitor(rata, s))
             .map(|s| s.name.clone());
         let jobs = jobs::items(rata, sample.time.timestamp);
-        let eval = evaluator.evaluate(&sample, &services.list, monitor.as_deref(), &jobs);
+        let eval = evaluator.evaluate(
+            &sample,
+            &services.list,
+            monitor.as_deref(),
+            &jobs,
+            &statuses,
+        );
         let date = sample.time.datetime().date();
         let checks: Vec<sample::CheckRow> = eval
             .statuses

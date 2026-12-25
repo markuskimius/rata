@@ -39,14 +39,15 @@
 
 # Each [[check]] gives the items it matches a level: ok, warn, or error.
 # `rata mon` shows the worst one as the system status. Every service is also
-# checked for running (except explicit_start ones and the monitor itself).
+# checked for running (except explicit_start ones and the monitor itself),
+# and every service with a port is asked for its RMP status (service.status).
 # Uncomment and adjust the checks you want. Fields:
 #
 #   metric        cpu.pct, load.per_core, mem.avail_pct, mem.avail,
 #                 swap.used_pct, disk.used_pct, disk.avail, net.rx_rate,
 #                 net.tx_rate, net.drop_rate, net.error_rate,
 #                 service.running, service.restarts, service.cpu_pct,
-#                 service.rss
+#                 service.rss, service.status (warn = true or error = true)
 #   match         Items (mount points, interfaces, or services) as globs; an
 #                 exact name is an error when missing. Default: every item.
 #   exclude       Items to leave out, as globs.
