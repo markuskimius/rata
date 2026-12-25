@@ -15,6 +15,7 @@ import java.util.Map;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionException;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.LinkedBlockingQueue;
 import java.util.concurrent.TimeUnit;
@@ -47,6 +48,8 @@ public final class Client implements AutoCloseable {
     private final Object writeLock = new Object();
     private final CompletableFuture<Void> challengeSeen = new CompletableFuture<>();
     private volatile RmpException dead;
+    /** Counted down once the reader has recorded why the connection ended. */
+    private final CountDownLatch ended = new CountDownLatch(1);
     private volatile boolean challenged;
 
     private Client(Socket sock, InputStream in, OutputStream out, ClientOptions opts) {
@@ -239,6 +242,7 @@ public final class Client implements AutoCloseable {
 
     private void fail(RmpException e) {
         if (dead == null) dead = e;
+        ended.countDown();
         challengeSeen.complete(null);
         for (CompletableFuture<Reply> f : byId.values()) f.completeExceptionally(dead);
         byId.clear();
@@ -269,6 +273,15 @@ public final class Client implements AutoCloseable {
         try {
             send(Wire.text(msg, true));
         } catch (IOException e) {
+            // The server may have just ended the connection (an abort, such
+            // as auth_invalid, then a close), and the reader may still be
+            // reading why: report that reason, not the failed write.
+            try {
+                ended.await(1, TimeUnit.SECONDS);
+            } catch (InterruptedException ie) {
+                Thread.currentThread().interrupt();
+            }
+            if (dead != null) throw dead;
             throw new RmpException("connect_failed", "sending: " + e.getMessage(), e);
         }
     }
