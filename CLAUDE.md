@@ -246,6 +246,10 @@ sync with any behavior change.
   Windows code is checked only in CI (`.github/workflows/ci.yml`, 6
   runners). Verify the windows-sys symbols against the registry source
   before pushing.
+- CI: only `test (macos-arm64)` runs on Apple Silicon (`macos-latest`),
+  whose runners are scarce (long waits, "not acquired by Runner"); other
+  macOS jobs (clippy, Libraries) use `macos-15-intel`. Re-run a cancelled
+  job with `gh run rerun <id> --failed`.
 - Before committing, run: `cargo fmt`,
   `cargo clippy --all-targets --all-features -- -D warnings`, `cargo test`.
 
