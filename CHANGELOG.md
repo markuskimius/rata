@@ -69,6 +69,14 @@ follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
+- RMP: connecting by name to a service the install doesn't have now lists
+  the services a client can reach (local ones with a port, and remote
+  ones) instead of every local service, e.g. `unknown service "NOPE" (RMP
+  services: RATA_MONITOR, RATA_CRON, FEED)`; `rmp test` says the same.
+- RMP libraries (JavaScript): a failed connection to a name with several
+  addresses, such as `localhost`, gave `connect_failed` with an empty
+  reason; it now gives each address's reason.
+
 - RMP libraries (C, C++): on macOS, `librata_rmp.dylib`'s install name was
   a path on the build machine, so programs linked against it failed to
   load it. It is now `@rpath/librata_rmp.1.dylib`.
@@ -102,6 +110,14 @@ follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   glossary, and an index. The README now keeps only an overview, install,
   a quick start, and links to the book. `docs/rex.md` and `docs/rmp.md`
   point to their new places.
+- Part IV, Developing with Rata, starts with an overview of each
+  language's library and what it offers, then a group per language: a
+  Getting started chapter (installing, setting up a project and its build,
+  a first program that asks a service of the install for its status) and
+  then the library's features, RMP among them (and for Rust, the `rata`
+  crate and embedding REX). RMP in depth, explaining each RMP section once
+  for every language, comes last. The first program, `monitor_status`, is
+  an example in every language that CI runs.
 - The book is checked by tests:
   - **Navigation:** chapter numbers, the contents, each Part's list of
     chapters, and every page's navigation links are generated from one

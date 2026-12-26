@@ -189,6 +189,12 @@ describe('client', { skip: !binary('rmp') && 'needs the rmp binary' }, () => {
 
   test('errors', async () => {
     await assert.rejects(Client.connect({ host: '127.0.0.1', port: 1 }), { code: 'connect_failed' });
+    // localhost: Node tries every address and throws an AggregateError with
+    // an empty message; the error must still say why.
+    await assert.rejects(
+      Client.connect({ host: 'localhost', port: 1 }),
+      (e) => e.code === 'connect_failed' && /localhost:1: \S/.test(e.message) && /ECONNREFUSED|EADDRNOTAVAIL|ENETUNREACH/.test(e.message),
+    );
     await assert.rejects(Client.connect({ host: '127.0.0.1', port, tls: 'default' }), (e) => e instanceof RmpError && e.code === 'tls_mismatch');
   });
 });

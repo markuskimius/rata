@@ -28,7 +28,7 @@ classifiers = [
 
 [project.urls]
 Homepage = "https://github.com/markuskimius/rata"
-Documentation = "https://github.com/markuskimius/rata/blob/main/docs/develop/languages/python.md"
+Documentation = "https://github.com/markuskimius/rata/blob/main/docs/develop/python/getting-started.md"
 Source = "https://github.com/markuskimius/rata/tree/main/rmp/python"
 Changelog = "https://github.com/markuskimius/rata/blob/main/CHANGELOG.md"
 Issues = "https://github.com/markuskimius/rata/issues"

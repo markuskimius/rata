@@ -1,22 +1,23 @@
-# 31. The PRICES example
+# 46. The PRICES example
 
 <!-- nav -->
-[← Part IV. Developing with Rata](../README.md) · [Contents](../../README.md) · [32. Connecting →](connecting.md)
+[← 45. RMP in Java](../java/rmp.md) · [Contents](../../README.md) · [47. Connecting →](connecting.md)
 <!-- /nav -->
 
-The chapters of this group show how to write programs that use RMP: how
-to connect to a service, send requests, serve topics, report problems,
-do slow work, report status, test, and run a service under rata. They
-explain each idea once, for every language. What RMP is, its requests,
+The chapters of RMP in depth explain the ideas behind each language's RMP
+chapter, once for every language: how to connect to a service, send
+requests, serve topics, report problems, do slow work, report status,
+test, and run a service under rata. Read your language's RMP chapter for
+the code; come here for the reasons. What RMP is, its requests,
 replies, and issues, is in [What RMP is](../../rmp/what-is-rmp.md).
 
 ## How the chapters fit together
 
 Each chapter here explains one idea and ends with an **In code** line,
-which links to the same section of each language chapter: [Rust](../languages/rust.md),
-[C](../languages/c.md), [C++](../languages/cpp.md),
-[Python](../languages/python.md), [JavaScript](../languages/js.md), and
-[Java](../languages/java.md). The language chapters have the same
+which links to the same section of each language's RMP chapter: [Rust](../rust/rmp.md),
+[C](../c/rmp.md), [C++](../cpp/rmp.md),
+[Python](../python/rmp.md), [JavaScript](../js/rmp.md), and
+[Java](../java/rmp.md). Those six chapters have the same
 sections, in the same order, and build the same example, so you can read
 an idea here and the code there, or compare one language with another.
 Every code block in them is part of an example program that CI runs.
@@ -43,5 +44,5 @@ warnings and `ignore`, `report` work too slow for the network thread, and
 client, and tests.
 
 <!-- nav -->
-[← Part IV. Developing with Rata](../README.md) · [Contents](../../README.md) · [32. Connecting →](connecting.md)
+[← 45. RMP in Java](../java/rmp.md) · [Contents](../../README.md) · [47. Connecting →](connecting.md)
 <!-- /nav -->

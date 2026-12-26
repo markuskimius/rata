@@ -1,123 +1,25 @@
-# 43. RMP in C
+# 37. RMP in C
 
 <!-- nav -->
-[← 42. Embedding REX](../rust/embedding-rex.md) · [Contents](../../README.md) · [44. RMP in C++ →](cpp.md)
+[← 36. Getting started with C](getting-started.md) · [Contents](../../README.md) · [38. Getting started with C++ →](../cpp/getting-started.md)
 <!-- /nav -->
 
-`librata_rmp`: a blocking client and a server for C, with the same
-implementation, TLS, and secrets as rata itself (it wraps the Rust
-library). This chapter builds the PRICES example service and its client;
-the chapters of [Programming with RMP](../rmp/prices.md) explain the ideas
-behind each section, and each section here links to its chapter there. For
-C++, see [the C++ chapter](cpp.md).
+RMP is the first of `librata_rmp`'s features: a blocking client and a
+server for C, with the same implementation, TLS, and secrets as rata
+itself. [Getting started with C](getting-started.md) installs the
+library and builds a first program with it. This chapter builds the
+PRICES example service and its client; the chapters of [Programming with
+RMP](../rmp/prices.md) explain the ideas behind each section, and each
+section here links to its chapter there. For C++, see [the C++
+chapter](../cpp/rmp.md).
 
 The complete programs are in [rmp/examples/c](../../../rmp/examples/c):
 `quickstart.c`, `prices.c` (the service's topics), `prices_server.c`,
 `prices_client.c`, and `test_prices.c`. They use POSIX threads and
 clocks, so they build on Linux and macOS as they are; on Windows, put a
 `CRITICAL_SECTION` in place of the mutex and `Sleep` in place of
-`nanosleep`.
-
-## Install
-
-Each GitHub release tagged `rmp-vX.Y.Z` has an archive for each platform,
-`librata_rmp-X.Y.Z-TARGET.tar.gz` (`.zip` on Windows). It is an install
-prefix: unpack it anywhere, or copy its folders into one such as
-`/usr/local` or `/opt/rata_rmp`.
-
-```text
-librata_rmp-X.Y.Z-aarch64-apple-darwin/
-  include/rata_rmp.h, rata_rmp.hpp
-  lib/librata_rmp.a                          the static library
-  lib/librata_rmp.1.dylib                    the shared library (Linux: librata_rmp.so.1)
-  lib/librata_rmp.dylib -> librata_rmp.1.dylib   (Linux: librata_rmp.so -> librata_rmp.so.1)
-  lib/pkgconfig/rata_rmp.pc, rata_rmp_static.pc
-  lib/cmake/rata_rmp/rata_rmpConfig.cmake, rata_rmpConfigVersion.cmake
-  share/doc/rata_rmp/README.md, LICENSE-MIT, LICENSE-APACHE
-```
-
-The pkg-config and CMake files find the rest relative to themselves, so
-the folder works wherever it is. The macOS libraries support macOS 11 and
-later.
-
-### pkg-config
-
-Point `PKG_CONFIG_PATH` at the prefix's `lib/pkgconfig` (unless it is a
-prefix pkg-config already searches). `rata_rmp` links the shared
-library; `rata_rmp_static` links the static one, with the system
-libraries it needs:
-
-```sh
-export PKG_CONFIG_PATH=/opt/rata_rmp/lib/pkgconfig
-# Shared: the program must find the library when it runs (see below).
-cc app.c $(pkg-config --cflags --libs rata_rmp) -Wl,-rpath,/opt/rata_rmp/lib -o app
-# Static: nothing to install next to the program.
-cc app.c $(pkg-config --cflags --libs rata_rmp_static) -o app
-```
-
-`pkg-config --static --libs rata_rmp` lists the same system libraries
-(its `Libs.private`), for a prefix that holds only the static library:
-with both in one folder, the linker picks the shared one for
-`-lrata_rmp`, which is why `rata_rmp_static` names the archive itself.
-
-### CMake
-
-```cmake
-find_package(rata_rmp X.Y.Z REQUIRED)   # with -DCMAKE_PREFIX_PATH=/opt/rata_rmp
-target_link_libraries(app PRIVATE rata_rmp::rata_rmp)   # the shared library
-# or: target_link_libraries(app PRIVATE rata_rmp::static)  # the static one
-```
-
-`rata_rmp::static` brings the system libraries with it, and CMake sets
-the rpath of a program it builds to the shared library's folder. Before
-1.0, a version is compatible as Cargo's are: `find_package(rata_rmp
-0.0.7)` accepts only 0.0.7, and `0.2.1` accepts 0.2.1 and later 0.2
-releases; from 1.0, the same major version.
-
-### Finding the shared library
-
-The shared library is named by its interface version, `RMP_ABI_VERSION`:
-`librata_rmp.so.1` is its SONAME on Linux, and `@rpath/librata_rmp.1.dylib`
-its install name on macOS. A program records that name when it links, and
-looks for it when it starts; a program built against version 1 runs with
-any library that keeps the name.
-
-- **Give the program an rpath** (`-Wl,-rpath,DIR`, DIR being the
-  prefix's `lib`), or install the library where the system looks. On
-  macOS, the `@rpath` name needs an rpath.
-- **Link a service statically**, or with an rpath: rata starts a service
-  with its own environment, so a library found through `LD_LIBRARY_PATH`
-  or `DYLD_LIBRARY_PATH` in your shell isn't found under rata.
-
-### Windows
-
-The `.zip` holds `bin\rata_rmp.dll`; `lib\rata_rmp.lib`, its import
-library; and `lib\rata_rmp_static.lib`, the static library. Link
-`rata_rmp.lib` and put `rata_rmp.dll` next to the program (or on `PATH`),
-or link `rata_rmp_static.lib` and the system libraries that
-`rata_rmp_static.pc` lists. CMake's targets do either.
-
-### Versions
-
-`rata_rmp.h` defines `RATA_RMP_VERSION_MAJOR`, `_MINOR`, `_PATCH`, and
-`RATA_RMP_VERSION_STRING` (such as `"X.Y.Z"`), the version it comes from;
-`rmp_version()` returns the library's. `rmp_abi_version()` returns the
-interface version, to compare with `RMP_ABI_VERSION`.
-
-### From source
-
-With Rust 1.89 or later, a C compiler, and on some platforms CMake (for
-the TLS library), `package.sh` builds the library and makes the same
-prefix as a release archive:
-
-```sh
-rmp/c/package.sh /opt/rata_rmp        # a release build for this machine
-rmp/c/package.sh --target x86_64-unknown-linux-gnu /tmp/rata_rmp
-```
-
-Use the prefix rather than `rmp/c/target/release`: the libraries there
-have cargo's names, not the ones a program records. The examples here
-need `-pthread`. To build them:
+`nanosleep`. To build them, as [Getting started](getting-started.md#building)
+shows, with `-pthread`:
 
 ```sh
 cd rmp/examples/c
@@ -126,10 +28,7 @@ cc prices.c prices_server.c -pthread $(pkg-config --cflags --libs rata_rmp_stati
 cc prices_client.c $(pkg-config --cflags --libs rata_rmp_static) -o prices_client
 ```
 
-To connect to services by name, set `RATA` to the rata install (the
-folder `rata init` made).
-
-## Quick start
+## A first service
 
 A service with one topic, run by hand:
 
@@ -866,7 +765,7 @@ PRICES  running  20125
 - **stdout is a file** under rata (the service's log), so C buffers it:
   `fflush(stdout)` after a line you want to see now.
 - **The shared library** must be found without your shell's environment;
-  see [Install](#install).
+  see [Getting started with C](getting-started.md).
 
 ## API summary
 
@@ -894,5 +793,5 @@ PRICES  running  20125
 | `rmp_abi_version()`, `RMP_ABI_VERSION` | Check the library matches the header |
 
 <!-- nav -->
-[← 42. Embedding REX](../rust/embedding-rex.md) · [Contents](../../README.md) · [44. RMP in C++ →](cpp.md)
+[← 36. Getting started with C](getting-started.md) · [Contents](../../README.md) · [38. Getting started with C++ →](../cpp/getting-started.md)
 <!-- /nav -->

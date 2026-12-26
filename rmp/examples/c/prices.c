@@ -1,6 +1,6 @@
 /*
  * PRICES: an example RMP service that keeps a table of prices. Its
- * topics; prices_server.c runs them. docs/develop/languages/c.md walks through it.
+ * topics; prices_server.c runs them. docs/develop/c/rmp.md walks through it.
  */
 #include "prices.h"
 

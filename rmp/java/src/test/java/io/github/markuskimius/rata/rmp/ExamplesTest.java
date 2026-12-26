@@ -14,10 +14,11 @@ import java.util.regex.Pattern;
 import java.util.spi.ToolProvider;
 
 /**
- * The examples in rmp/examples/java, which docs/develop/languages/java.md shows: the quick
- * starts (the guide's and the README's), then the PRICES service run by rata
- * in a scratch install, with the client run against it as a program. (The
- * examples' own tests, PricesTest, run on their own: see test.sh.)
+ * The examples in rmp/examples/java, which docs/develop/java/getting-started.md
+ * and rmp.md show: the quick starts (the guide's and the README's), then the
+ * PRICES service run by rata in a scratch install, with the first program
+ * (MonitorStatus) and the client run against it as programs. (The examples'
+ * own tests, PricesTest, run on their own: see test.sh.)
  *
  * <p>{@code -Drmp.examples} names a folder with the library's classes and the
  * examples' (test.sh builds it).
@@ -104,7 +105,7 @@ public final class ExamplesTest {
                         "--main-class", "PricesServer", "-C", EXAMPLES.toString(), ".");
                 RmpTest.eq(0, code);
                 RmpTest.run(List.of(rata.toString(), "secret", root.resolve("core/private/prices.secret").toString()), env);
-                // The service.toml entry from docs/develop/languages/java.md, with this JVM and a free port.
+                // The service.toml entry from docs/develop/java/rmp.md, with this JVM and a free port.
                 String start = "[" + toml(JAVA.toString()) + (WINDOWS ? ", \"-Xrs\"" : "") + ", \"-jar\", \"${RATA}/bin/prices.jar\"]";
                 Path cfg = root.resolve("core/cfg/service.toml");
                 Files.writeString(cfg, Files.readString(cfg) + "\n[[service]]\nname   = \"PRICES\"\nstart  = " + start
@@ -121,6 +122,16 @@ public final class ExamplesTest {
                 }
             });
             if (!started[0]) return;
+
+            RmpTest.test("examples: the first program (MonitorStatus)", () -> {
+                // getting-started.md's program, asking PRICES instead of RATA_MONITOR.
+                String out = example(env, "MonitorStatus", "PRICES");
+                RmpTest.check(Pattern.compile("^PRICES: ok  3 prices, changed \\d+s ago\n$").matcher(out).find(), out);
+                // A name the install doesn't have: the message, and exit code 1.
+                Object[] r = exec(List.of(JAVA.toString(), "-cp", EXAMPLES.toString(), "MonitorStatus", "NOPE"), env);
+                RmpTest.eq(1, r[0]);
+                contains((String) r[1], "NOPE: no RMP service 'NOPE'");
+            });
 
             RmpTest.test("examples: the client", () -> {
                 // First: it changes nothing (the change isn't confirmed).

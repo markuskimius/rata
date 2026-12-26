@@ -60,7 +60,7 @@ A program that connects to a service and sends it requests.
 
 The files that let a CMake project use librata_rmp with
 `find_package(rata_rmp)` and the targets `rata_rmp::rata_rmp`,
-`rata_rmp::static`, and `rata_rmp::cpp`. See [C](develop/languages/c.md#cmake).
+`rata_rmp::static`, and `rata_rmp::cpp`. See [C](develop/c/getting-started.md#cmake).
 
 ### Code
 
@@ -139,7 +139,7 @@ those warnings. See [Warnings and errors](develop/rmp/warnings-and-errors.md).
 
 On Windows, the small `.lib` a program links against to use a DLL:
 `rata_rmp.lib` for `rata_rmp.dll` (the static library is
-`rata_rmp_static.lib`). See [C](develop/languages/c.md#windows).
+`rata_rmp_static.lib`). See [C](develop/c/getting-started.md#windows).
 
 ### Include
 
@@ -170,7 +170,7 @@ How serious something is: `ok`, `warn`, or `error`, the only levels rata uses. A
 ### librata_rmp
 
 The C library (and, with `rata_rmp.hpp`, the C++ one), built from the Rust
-library. See [C](develop/languages/c.md) and [C++](develop/languages/cpp.md).
+library. See [C](develop/c/rmp.md) and [C++](develop/cpp/rmp.md).
 
 ### Line marker
 
@@ -219,7 +219,7 @@ A folder directly under `$RATA` (`core`, or an add-on) with `cfg/`, `include/`, 
 
 The tool (also `pkgconf`) that gives a C or C++ build the compiler and
 linker flags for librata_rmp, from `rata_rmp.pc`. See
-[C](develop/languages/c.md#pkg-config).
+[C](develop/c/getting-started.md#pkg-config).
 
 ### Predefined names
 
@@ -290,7 +290,7 @@ holds no secret. See [Files and directories](reference/files.md#rmpjson).
 
 A path recorded in a program where the system looks for its shared
 libraries: librata_rmp is found through `@rpath` on macOS and the SONAME
-on Linux. See [C](develop/languages/c.md#finding-the-shared-library).
+on Linux. See [C](develop/c/getting-started.md#finding-the-shared-library).
 
 ### Runner
 
@@ -330,7 +330,7 @@ runs on a worker thread instead of holding up other requests. See
 
 The name a Linux shared library records for itself, `librata_rmp.so.1`,
 whose number is the library's ABI version; programs load the library by
-it. See [C](develop/languages/c.md#finding-the-shared-library).
+it. See [C](develop/c/getting-started.md#finding-the-shared-library).
 
 ### Spread
 

@@ -1,4 +1,4 @@
-//! The quick start in docs/develop/languages/rust.md: a service with one topic, and a
+//! The quick start in docs/develop/rust/rmp.md: a service with one topic, and a
 //! client asking it, in one program.
 //!
 //!     cargo run --example rmp-quickstart [PORT]

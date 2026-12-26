@@ -1,4 +1,5 @@
-"""The examples in rmp/examples/python, which docs/develop/languages/python.md shows:
+"""The examples in rmp/examples/python, which docs/develop/python/getting-started.md
+and docs/develop/python/rmp.md show:
 their own tests, then the PRICES service run by rata in a scratch install,
 with the clients run against it as programs."""
 
@@ -67,7 +68,7 @@ class UnderRataTests(unittest.TestCase):
         shutil.copy(EXAMPLES / "prices_server.py", Path(cls.root, "bin", "prices_server.py"))
         cls.rata("secret", os.path.join(cls.root, "core", "private", "prices.secret"))
         cfg = Path(cls.root, "core", "cfg", "service.toml")
-        # The service.toml entry from docs/develop/languages/python.md, with this Python and a free port.
+        # The service.toml entry from docs/develop/python/rmp.md, with this Python and a free port.
         start = f'[{json.dumps(sys.executable)}, "${{RATA}}/bin/prices_server.py"]'
         # A macOS framework build of Python runs as .../Python.app/Contents/MacOS/Python.
         psline = '\npsline = ["Python", "${RATA}/bin/prices_server.py"]' if sysconfig.get_config_var("PYTHONFRAMEWORK") else ""
@@ -135,6 +136,17 @@ class UnderRataTests(unittest.TestCase):
         self.assertIn("MSFT: 410.25", out)
         self.assertRegex(out, r"AAPL [0-9.]+, MSFT 410.25, NVDA 129.0")
         self.assertIn("status: ok 3 prices, changed", out)
+
+    def test_monitor_status(self):
+        # The first program in docs/develop/python/getting-started.md, asking PRICES
+        # (not RATA_MONITOR, which this install doesn't run).
+        out = self.run_example("monitor_status.py", "PRICES")
+        self.assertRegex(out, r"^PRICES: ok  3 prices, changed \d+s ago\n$")
+
+    def test_monitor_status_unknown_service(self):
+        r = subprocess.run([sys.executable, "monitor_status.py", "NO_SUCH"], cwd=EXAMPLES, env=self.env, capture_output=True, text=True, timeout=60)
+        self.assertEqual((r.returncode, r.stdout), (1, ""), r.stderr)
+        self.assertRegex(r.stderr, r"^NO_SUCH: no RMP service 'NO_SUCH' in .* \(invalid_argument\)\n$")
 
     def test_rmp_test_and_rata_status(self):
         r = subprocess.run([binary("rmp"), "test", "PRICES", "price", '"NVDA"'], env=self.env, capture_output=True, text=True)

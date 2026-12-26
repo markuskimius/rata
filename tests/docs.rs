@@ -129,8 +129,44 @@ const BOOK: &[(Kind, &str, Option<&str>, &[Group])] = &[
         "Developing with Rata",
         Some("develop/README.md"),
         &[
+            ("Overview", None, &["develop/overview.md"]),
             (
-                "Programming with RMP",
+                "Rust",
+                None,
+                &[
+                    "develop/rust/getting-started.md",
+                    "develop/rust/crate.md",
+                    "develop/rust/embedding-rex.md",
+                    "develop/rust/rmp.md",
+                ],
+            ),
+            (
+                "C",
+                None,
+                &["develop/c/getting-started.md", "develop/c/rmp.md"],
+            ),
+            (
+                "C++",
+                None,
+                &["develop/cpp/getting-started.md", "develop/cpp/rmp.md"],
+            ),
+            (
+                "Python",
+                None,
+                &["develop/python/getting-started.md", "develop/python/rmp.md"],
+            ),
+            (
+                "JavaScript",
+                None,
+                &["develop/js/getting-started.md", "develop/js/rmp.md"],
+            ),
+            (
+                "Java",
+                None,
+                &["develop/java/getting-started.md", "develop/java/rmp.md"],
+            ),
+            (
+                "RMP in depth (all languages)",
                 None,
                 &[
                     "develop/rmp/prices.md",
@@ -144,20 +180,6 @@ const BOOK: &[(Kind, &str, Option<&str>, &[Group])] = &[
                     "develop/rmp/running-under-rata.md",
                 ],
             ),
-            (
-                "Rust",
-                None,
-                &[
-                    "develop/languages/rust.md",
-                    "develop/rust/crate.md",
-                    "develop/rust/embedding-rex.md",
-                ],
-            ),
-            ("C", None, &["develop/languages/c.md"]),
-            ("C++", None, &["develop/languages/cpp.md"]),
-            ("Python", None, &["develop/languages/python.md"]),
-            ("JavaScript", None, &["develop/languages/js.md"]),
-            ("Java", None, &["develop/languages/java.md"]),
         ],
     ),
     (
@@ -221,21 +243,20 @@ const IN_CODE: &[(&str, &str)] = &[
 /// used to be, so old links still lead somewhere.
 const STUBS: &[&str] = &["rmp.md", "rex.md"];
 
-/// The language chapters (under docs/develop/languages): file, code fence
-/// language, example folder, and the name in "In code" lines.
+/// The RMP language chapters (`docs/develop/<folder>/rmp.md`): folder, code
+/// fence language, example folder, and the name in "In code" lines.
 const GUIDES: &[(&str, &str, &str, &str)] = &[
-    ("rust.md", "rust", "rust", "Rust"),
-    ("c.md", "c", "c", "C"),
-    ("cpp.md", "cpp", "cpp", "C++"),
-    ("python.md", "python", "python", "Python"),
-    ("js.md", "js", "js", "JavaScript"),
-    ("java.md", "java", "java", "Java"),
+    ("rust", "rust", "rust", "Rust"),
+    ("c", "c", "c", "C"),
+    ("cpp", "cpp", "cpp", "C++"),
+    ("python", "python", "python", "Python"),
+    ("js", "js", "js", "JavaScript"),
+    ("java", "java", "java", "Java"),
 ];
 
 /// The sections of every language chapter, in order.
 const SECTIONS: &[&str] = &[
-    "Install",
-    "Quick start",
+    "A first service",
     "Connecting",
     "Sending requests",
     "Serving topics",
@@ -266,17 +287,22 @@ fn docs() -> PathBuf {
     repo().join("docs")
 }
 
-fn existing_guides() -> Vec<(PathBuf, &'static str, PathBuf)> {
+/// Each language's pages with example blocks (its RMP chapter first, then
+/// its getting-started chapter), its code fence language, and its example
+/// folder.
+fn existing_guides() -> Vec<(Vec<PathBuf>, &'static str, PathBuf)> {
     GUIDES
         .iter()
         .map(|(f, lang, dir, _)| {
-            (
-                docs().join("develop/languages").join(f),
-                *lang,
-                repo().join("rmp/examples").join(dir),
-            )
+            let folder = docs().join("develop").join(f);
+            let pages = ["rmp.md", "getting-started.md"]
+                .iter()
+                .map(|p| folder.join(p))
+                .filter(|p| p.exists())
+                .collect::<Vec<_>>();
+            (pages, *lang, repo().join("rmp/examples").join(dir))
         })
-        .filter(|(p, _, _)| p.exists())
+        .filter(|(p, _, _)| !p.is_empty())
         .collect()
 }
 
@@ -426,34 +452,48 @@ fn example_blocks_match_the_examples() {
     let _pages = lock_pages();
     let write = std::env::var_os("RATA_WRITE_DOCS").is_some();
     let mut failures = Vec::new();
-    for (guide, lang, dir) in existing_guides() {
-        let name = guide.file_name().unwrap().to_string_lossy().to_string();
+    for (guides, lang, dir) in existing_guides() {
         let mut used: BTreeSet<(String, String)> = BTreeSet::new();
-        let blocks = blocks(&guide, lang);
-        assert!(!blocks.is_empty(), "{name} has no example blocks");
-        let mut replacements = Vec::new();
-        for b in &blocks {
-            let path = repo().join(&b.file);
+        let lang_name = rel(&guides[0]);
+        for guide in &guides {
+            let name = rel(guide);
+            let blocks = blocks(guide, lang);
             assert!(
-                path.starts_with(&dir),
-                "{name}:{}: {} is not under {}",
-                b.line,
-                b.file,
-                dir.display()
+                !blocks.is_empty() || guide != &guides[0],
+                "{name} has no example blocks"
             );
-            let all = regions(&path);
-            let want = all.get(&b.region).unwrap_or_else(|| {
-                panic!("{name}:{}: {} has no region {}", b.line, b.file, b.region)
-            });
-            used.insert((b.file.clone(), b.region.clone()));
-            if *want != b.text {
-                replacements.push((b.body, want.clone()));
-                failures.push(format!(
-                    "{name}:{}: differs from {}#{}",
-                    b.line + 1,
+            let mut replacements = Vec::new();
+            for b in &blocks {
+                let path = repo().join(&b.file);
+                assert!(
+                    path.starts_with(&dir),
+                    "{name}:{}: {} is not under {}",
+                    b.line,
                     b.file,
-                    b.region
-                ));
+                    dir.display()
+                );
+                let all = regions(&path);
+                let want = all.get(&b.region).unwrap_or_else(|| {
+                    panic!("{name}:{}: {} has no region {}", b.line, b.file, b.region)
+                });
+                used.insert((b.file.clone(), b.region.clone()));
+                if *want != b.text {
+                    replacements.push((b.body, want.clone()));
+                    failures.push(format!(
+                        "{name}:{}: differs from {}#{}",
+                        b.line + 1,
+                        b.file,
+                        b.region
+                    ));
+                }
+            }
+            if write && !replacements.is_empty() {
+                let text = fs::read_to_string(guide).unwrap();
+                let mut lines: Vec<String> = text.lines().map(String::from).collect();
+                for ((start, end), body) in replacements.into_iter().rev() {
+                    lines.splice(start..end, body.lines().map(String::from));
+                }
+                fs::write(guide, lines.join("\n") + "\n").unwrap();
             }
         }
         // Every region of every example in the folder (and below it) is
@@ -466,17 +506,11 @@ fn example_blocks_match_the_examples() {
                 .replace('\\', "/");
             for region in regions(&path).keys() {
                 if !used.contains(&(rel.clone(), region.clone())) {
-                    failures.push(format!("{rel}#{region} is not shown in {name}"));
+                    failures.push(format!(
+                        "{rel}#{region} is not shown in {lang_name} or its getting-started chapter"
+                    ));
                 }
             }
-        }
-        if write && !replacements.is_empty() {
-            let text = fs::read_to_string(&guide).unwrap();
-            let mut lines: Vec<String> = text.lines().map(String::from).collect();
-            for ((start, end), body) in replacements.into_iter().rev() {
-                lines.splice(start..end, body.lines().map(String::from));
-            }
-            fs::write(&guide, lines.join("\n") + "\n").unwrap();
         }
     }
     if write {
@@ -493,8 +527,9 @@ fn example_blocks_match_the_examples() {
 fn language_guides_have_the_same_sections() {
     let guides = existing_guides();
     assert!(!guides.is_empty());
-    for (guide, _, _) in guides {
-        let text = fs::read_to_string(&guide).unwrap();
+    for (pages, _, _) in guides {
+        let guide = &pages[0]; // the RMP chapter
+        let text = fs::read_to_string(guide).unwrap();
         let lines: Vec<&str> = text.lines().collect();
         let in_code: BTreeSet<usize> = fences(&lines)
             .iter()
@@ -909,7 +944,7 @@ fn generated() -> Vec<(String, String)> {
                 .map(|(f, _, _, name)| {
                     format!(
                         "[{name}]({})",
-                        link(p.file, &format!("develop/languages/{f}#{anchor}"))
+                        link(p.file, &format!("develop/{f}/rmp.md#{anchor}"))
                     )
                 })
                 .collect();

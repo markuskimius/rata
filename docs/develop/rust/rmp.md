@@ -1,14 +1,19 @@
-# 40. RMP in Rust
+# 35. RMP in Rust
 
 <!-- nav -->
-[← 39. Running your service under rata](../rmp/running-under-rata.md) · [Contents](../../README.md) · [41. The rata crate →](../rust/crate.md)
+[← 34. Embedding REX](embedding-rex.md) · [Contents](../../README.md) · [36. Getting started with C →](../c/getting-started.md)
 <!-- /nav -->
 
-The `rata` crate's `rmp` module (`rata::rmp`): a blocking client and a
-server whose network thread serves every connection. This chapter builds
-the PRICES example service and its client; the chapters of [Programming
-with RMP](../rmp/prices.md) explain the ideas behind each section, and each
-section here links to its chapter there.
+RMP is one feature of the `rata` crate. With the `rmp` feature, its
+`rmp` module (`rata::rmp`) has a blocking client and a server whose
+network thread serves every connection. [Getting started with
+Rust](getting-started.md) sets up a project with it, and its first
+program is a client; [The rata crate](crate.md) covers the rest of the
+library.
+
+This chapter builds the PRICES example service and its client; the
+chapters of [RMP in depth](../rmp/prices.md) explain the ideas
+behind each section, and each section here links to its chapter there.
 
 The complete programs are in
 [rmp/examples/rust](../../../rmp/examples/rust): `quickstart.rs`, `prices.rs`
@@ -17,20 +22,7 @@ The complete programs are in
 `rmp-quickstart`, `prices-server`, and `prices-client`
 (`cargo run --example prices-client`).
 
-## Install
-
-```sh
-cargo add rata --no-default-features --features rmp
-cargo add serde --features derive
-cargo add serde_json
-```
-
-The `rmp` feature brings in TLS through rustls on aws-lc-rs, whose build
-needs CMake and a C compiler. The library needs Rust 1.89 or later. To
-connect to services by name, set `RATA` to the rata install (the folder
-`rata init` made).
-
-## Quick start
+## A first service
 
 A service with one topic, run by hand:
 
@@ -690,5 +682,5 @@ changed them, so a new secret needs no restart.
 | `auth::new_secret()`, `auth::read_secret(&path)`, `auth::read_secrets(&path)`, `auth::parse_secrets(name, &text)` | Secrets |
 
 <!-- nav -->
-[← 39. Running your service under rata](../rmp/running-under-rata.md) · [Contents](../../README.md) · [41. The rata crate →](../rust/crate.md)
+[← 34. Embedding REX](embedding-rex.md) · [Contents](../../README.md) · [36. Getting started with C →](../c/getting-started.md)
 <!-- /nav -->

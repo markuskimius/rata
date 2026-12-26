@@ -1,6 +1,6 @@
 // Ask the example PRICES service for prices, change one, and read its status.
 //
-// docs/develop/languages/js.md walks through it. RATA must name the rata install that
+// docs/develop/js/rmp.md walks through it. RATA must name the rata install that
 // runs PRICES.
 //
 //     node prices_client.mjs                # connect by name, from $RATA

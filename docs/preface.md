@@ -27,7 +27,7 @@ The book has five parts and some appendices.
 | [I. Rata Basics](basics/README.md) | Installing rata and a tour; running services; the monitor, health checks, and alerts; scheduled jobs; archiving old files |
 | [II. The Rata Expression Language (REX)](rex/README.md) | REX, which makes config files templates |
 | [III. The Rata Messaging Protocol (RMP)](rmp/README.md) | What RMP is, the services that speak it in an install, the `status` topic, TLS and secrets, and `rmp test` |
-| [IV. Developing with Rata](develop/README.md) | Programming with RMP, then RMP in Rust, C, C++, Python, JavaScript, and Java; the `rata` crate and embedding REX in Rust |
+| [IV. Developing with Rata](develop/README.md) | A group per language (Rust, C, C++, Python, JavaScript, Java): getting started, then the library's features, RMP among them, and for Rust the `rata` crate and embedding REX; then RMP in depth |
 | [V. References](reference/README.md) | Every command, setting, file, variable, exit code, function, and error code, and the RMP protocol |
 
 Parts I to IV are **guides**: they explain and show, with examples, and
@@ -52,9 +52,9 @@ and [contributing](contributing.md). At the end are a
 - **Writing config templates?** Read [Part II](rex/README.md).
 - **Connecting services?** Read [Part III](rmp/README.md) for how RMP
   works in an install, and how to reach a service on another host.
-- **Writing programs?** Read [Part IV](develop/README.md): its
-  Programming with RMP chapters, then your language's chapter. Rust
-  programs can also use [the rata crate](develop/rust/crate.md) itself.
+- **Writing programs?** Read [Part IV](develop/README.md): its overview,
+  then your language's Getting started chapter and the chapters after it.
+  RMP in depth, at the end, explains each idea behind the RMP chapters.
 - **Looking something up?** Go to [Part V](reference/README.md), the
   [glossary](glossary.md), or the [index](term-index.md).
 

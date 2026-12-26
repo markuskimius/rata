@@ -1,34 +1,23 @@
-# 45. RMP in Python
+# 41. RMP in Python
 
 <!-- nav -->
-[← 44. RMP in C++](cpp.md) · [Contents](../../README.md) · [46. RMP in JavaScript →](js.md)
+[← 40. Getting started with Python](getting-started.md) · [Contents](../../README.md) · [42. Getting started with JavaScript →](../js/getting-started.md)
 <!-- /nav -->
 
-The `rata-rmp` package: a blocking client, an asyncio client, and a server,
-for Python 3.10 and later, using the standard library only. This chapter
-builds the PRICES example service and its clients; the chapters of
-[Programming with RMP](../rmp/prices.md) explain the ideas behind each
-section, and each section here links to its chapter there.
+RMP is one feature of rata's Python library, the `rata-rmp` package: a
+blocking client, an asyncio client, and a server. [Getting started with
+Python](getting-started.md) covers installing it, setting up a project,
+and a first program. This chapter builds the PRICES example service and
+its clients; the chapters of [RMP in depth](../rmp/prices.md)
+explain the ideas behind each section, and each section here links to
+its chapter there.
 
 The complete programs are in
 [rmp/examples/python](../../../rmp/examples/python):
 `prices_server.py`, `prices_client.py`, `prices_async.py`, and
 `test_prices.py`.
 
-## Install
-
-```sh
-pip install rata-rmp
-```
-
-The package is `rata_rmp`. To connect to services by name, set `RATA` to
-the rata install (the folder `rata init` made).
-
-The package is typed (it has a `py.typed` marker), and `mypy --strict`
-passes on it and on this chapter's examples, so a type checker checks
-your calls too.
-
-## Quick start
+## A first service
 
 A service with one topic, run by hand:
 
@@ -520,5 +509,5 @@ show its status.
 | `new_secret()` | A new secret's text |
 
 <!-- nav -->
-[← 44. RMP in C++](cpp.md) · [Contents](../../README.md) · [46. RMP in JavaScript →](js.md)
+[← 40. Getting started with Python](getting-started.md) · [Contents](../../README.md) · [42. Getting started with JavaScript →](../js/getting-started.md)
 <!-- /nav -->

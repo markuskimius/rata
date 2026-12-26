@@ -1,7 +1,7 @@
-# 38. Testing a service
+# 53. Testing a service
 
 <!-- nav -->
-[← 37. Reporting status](status.md) · [Contents](../../README.md) · [39. Running your service under rata →](running-under-rata.md)
+[← 52. Reporting status](status.md) · [Contents](../../README.md) · [54. Running your service under rata →](running-under-rata.md)
 <!-- /nav -->
 
 Test a service in two layers:
@@ -27,9 +27,9 @@ The Testing section of each language chapter shows in-process tests of
 PRICES.
 
 <!-- in-code -->
-**In code:** [Rust](../languages/rust.md#testing) · [C](../languages/c.md#testing) · [C++](../languages/cpp.md#testing) · [Python](../languages/python.md#testing) · [JavaScript](../languages/js.md#testing) · [Java](../languages/java.md#testing)
+**In code:** [Rust](../rust/rmp.md#testing) · [C](../c/rmp.md#testing) · [C++](../cpp/rmp.md#testing) · [Python](../python/rmp.md#testing) · [JavaScript](../js/rmp.md#testing) · [Java](../java/rmp.md#testing)
 <!-- /in-code -->
 
 <!-- nav -->
-[← 37. Reporting status](status.md) · [Contents](../../README.md) · [39. Running your service under rata →](running-under-rata.md)
+[← 52. Reporting status](status.md) · [Contents](../../README.md) · [54. Running your service under rata →](running-under-rata.md)
 <!-- /nav -->

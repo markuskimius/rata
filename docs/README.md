@@ -74,58 +74,68 @@ place to start.
 
 **[Part IV. Developing with Rata](develop/README.md)**
 
-*Programming with RMP*
+*Overview*
 
-- [31. The PRICES example](develop/rmp/prices.md)
-- [32. Connecting](develop/rmp/connecting.md)
-- [33. Sending requests](develop/rmp/sending-requests.md)
-- [34. Serving topics](develop/rmp/serving-topics.md)
-- [35. Warnings and errors](develop/rmp/warnings-and-errors.md)
-- [36. Slow work](develop/rmp/slow-work.md)
-- [37. Reporting status](develop/rmp/status.md)
-- [38. Testing a service](develop/rmp/testing.md)
-- [39. Running your service under rata](develop/rmp/running-under-rata.md)
+- [31. Developing with rata](develop/overview.md)
 
 *Rust*
 
-- [40. RMP in Rust](develop/languages/rust.md)
-- [41. The rata crate](develop/rust/crate.md)
-- [42. Embedding REX](develop/rust/embedding-rex.md)
+- [32. Getting started with Rust](develop/rust/getting-started.md)
+- [33. The rata crate](develop/rust/crate.md)
+- [34. Embedding REX](develop/rust/embedding-rex.md)
+- [35. RMP in Rust](develop/rust/rmp.md)
 
 *C*
 
-- [43. RMP in C](develop/languages/c.md)
+- [36. Getting started with C](develop/c/getting-started.md)
+- [37. RMP in C](develop/c/rmp.md)
 
 *C++*
 
-- [44. RMP in C++](develop/languages/cpp.md)
+- [38. Getting started with C++](develop/cpp/getting-started.md)
+- [39. RMP in C++](develop/cpp/rmp.md)
 
 *Python*
 
-- [45. RMP in Python](develop/languages/python.md)
+- [40. Getting started with Python](develop/python/getting-started.md)
+- [41. RMP in Python](develop/python/rmp.md)
 
 *JavaScript*
 
-- [46. RMP in JavaScript](develop/languages/js.md)
+- [42. Getting started with JavaScript](develop/js/getting-started.md)
+- [43. RMP in JavaScript](develop/js/rmp.md)
 
 *Java*
 
-- [47. RMP in Java](develop/languages/java.md)
+- [44. Getting started with Java](develop/java/getting-started.md)
+- [45. RMP in Java](develop/java/rmp.md)
+
+*RMP in depth (all languages)*
+
+- [46. The PRICES example](develop/rmp/prices.md)
+- [47. Connecting](develop/rmp/connecting.md)
+- [48. Sending requests](develop/rmp/sending-requests.md)
+- [49. Serving topics](develop/rmp/serving-topics.md)
+- [50. Warnings and errors](develop/rmp/warnings-and-errors.md)
+- [51. Slow work](develop/rmp/slow-work.md)
+- [52. Reporting status](develop/rmp/status.md)
+- [53. Testing a service](develop/rmp/testing.md)
+- [54. Running your service under rata](develop/rmp/running-under-rata.md)
 
 **[Part V. References](reference/README.md)**
 
-- [48. Commands](reference/commands.md)
-- [49. service.toml](reference/service-toml.md)
-- [50. monitor.toml](reference/monitor-toml.md)
-- [51. cron.toml](reference/cron-toml.md)
-- [52. archive.toml](reference/archive-toml.md)
-- [53. Files and directories](reference/files.md)
-- [54. Environment variables](reference/environment.md)
-- [55. Exit codes](reference/exit-codes.md)
-- [56. REX built-in functions](reference/rex-functions.md)
-- [57. REX error codes](reference/rex-errors.md)
-- [58. The RMP protocol](reference/rmp-protocol.md)
-- [59. RMP errors a client sees](reference/rmp-errors.md)
+- [55. Commands](reference/commands.md)
+- [56. service.toml](reference/service-toml.md)
+- [57. monitor.toml](reference/monitor-toml.md)
+- [58. cron.toml](reference/cron-toml.md)
+- [59. archive.toml](reference/archive-toml.md)
+- [60. Files and directories](reference/files.md)
+- [61. Environment variables](reference/environment.md)
+- [62. Exit codes](reference/exit-codes.md)
+- [63. REX built-in functions](reference/rex-functions.md)
+- [64. REX error codes](reference/rex-errors.md)
+- [65. The RMP protocol](reference/rmp-protocol.md)
+- [66. RMP errors a client sees](reference/rmp-errors.md)
 
 **Appendices**
 

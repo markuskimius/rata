@@ -1,5 +1,5 @@
 /*
- * The quick start in docs/develop/languages/c.md: a service with one topic, and a client
+ * The quick start in docs/develop/c/rmp.md: a service with one topic, and a client
  * asking it, in one program.
  *
  *     ./quickstart [PORT]

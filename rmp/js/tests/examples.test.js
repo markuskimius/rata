@@ -1,7 +1,8 @@
-// The examples in rmp/examples/js, which docs/develop/languages/js.md shows: their own
-// tests, the quick starts (the guide's and the README's), CommonJS, the browser
-// client, then the PRICES service run by rata in a scratch install, with
-// the clients run against it as programs. Some need the rata and rmp
+// The examples in rmp/examples/js, which docs/develop/js/getting-started.md
+// and rmp.md show: their own tests, the quick starts (the guide's and the
+// README's), CommonJS, the browser client, then the PRICES service run by
+// rata in a scratch install, with the clients and the first program
+// (monitor_status.mjs) run against it as programs. Some need the rata and rmp
 // binaries: set RATA_BIN and RMP_BIN, or build them (cargo build).
 
 import assert from 'node:assert/strict';
@@ -103,7 +104,7 @@ describe('under rata', { skip: !(binary('rata') && binary('rmp')) && 'needs the 
     copyFileSync(join(EXAMPLES, 'prices_server.mjs'), join(root, 'bin', 'prices_server.mjs'));
     linkLibrary(root); // stands for `npm install --prefix "$RATA" rata-rmp`
     rata('secret', join(root, 'core', 'private', 'prices.secret'));
-    // The service.toml entry from docs/develop/languages/js.md, with this Node and a free port.
+    // The service.toml entry from docs/develop/js/rmp.md, with this Node and a free port.
     const cfg = join(root, 'core', 'cfg', 'service.toml');
     const start = `[${JSON.stringify(process.execPath)}, "\${RATA}/bin/prices_server.mjs"]`;
     writeFileSync(cfg, `${readFileSync(cfg, 'utf8')}\n[[service]]\nname   = "PRICES"\nstart  = ${start}\nport   = ${port}\nsecret = "prices.secret"\n`);
@@ -160,6 +161,18 @@ describe('under rata', { skip: !(binary('rata') && binary('rmp')) && 'needs the 
     assert.match(out, /^AAPL: 250$/m); // set by the run before
     assert.match(out, /^AAPL: set to 250$/m); // no move, so no warning
     assert.doesNotMatch(out, /big_move/);
+  });
+
+  test('the first program: monitor_status.mjs', () => {
+    // Getting started's first program, asking PRICES (rather than the
+    // monitor, which this install doesn't run) for its status by name.
+    let r = node(['monitor_status.mjs', 'PRICES'], { cwd: EXAMPLES, env });
+    assert.equal(r.status, 0, r.stdout + r.stderr);
+    assert.match(r.stdout, /^PRICES: ok {2}3 prices, changed \d+s ago\n$/);
+    // A name the install doesn't have: exit 1, and why.
+    r = node(['monitor_status.mjs', 'NO_SUCH'], { cwd: EXAMPLES, env });
+    assert.equal(r.status, 1, r.stdout + r.stderr);
+    assert.match(r.stderr, /^NO_SUCH: no RMP service 'NO_SUCH' in .*\(invalid_argument\)\n$/);
   });
 
   test('rmp test and rata status', () => {

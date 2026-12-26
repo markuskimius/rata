@@ -6,8 +6,8 @@ C++17 wrapper. It
 wraps the Rust implementation in `rata::rmp`, so C and C++ programs get the
 same client and server, TLS, and secrets as rata itself.
 
-The [C](https://github.com/markuskimius/rata/blob/main/docs/develop/languages/c.md) and
-[C++](https://github.com/markuskimius/rata/blob/main/docs/develop/languages/cpp.md) chapters of
+The [C](https://github.com/markuskimius/rata/blob/main/docs/develop/c/getting-started.md) and
+[C++](https://github.com/markuskimius/rata/blob/main/docs/develop/cpp/getting-started.md) chapters of
 [the RMP book](https://github.com/markuskimius/rata/blob/main/docs/rmp/README.md) build an example service and its client
 step by step; the programs are in [rmp/examples/c](https://github.com/markuskimius/rata/tree/main/rmp/examples/c) and
 [rmp/examples/cpp](https://github.com/markuskimius/rata/tree/main/rmp/examples/cpp).
@@ -34,8 +34,8 @@ cc app.c $(pkg-config --cflags --libs rata_rmp_static) -o app                   
 
 With CMake, `find_package(rata_rmp X.Y.Z REQUIRED)` gives the targets
 `rata_rmp::rata_rmp` (shared), `rata_rmp::static`, and `rata_rmp::cpp`
-(the C++17 wrapper). The [C chapter's Install
-section](https://github.com/markuskimius/rata/blob/main/docs/develop/languages/c.md#install) has the details: the
+(the C++17 wrapper). [Getting started
+with C](https://github.com/markuskimius/rata/blob/main/docs/develop/c/getting-started.md) has the details: the
 shared library's names, rpaths, Windows, and versions. The macOS
 libraries support macOS 11 and later.
 

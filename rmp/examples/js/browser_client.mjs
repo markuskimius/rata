@@ -1,4 +1,4 @@
-// The browser client in docs/develop/languages/js.md: a page's module asking PRICES for
+// The browser client in docs/develop/js/rmp.md: a page's module asking PRICES for
 // a price. The tests run it under Node, which has WebSocket and WebCrypto
 // too, against a server without TLS.
 

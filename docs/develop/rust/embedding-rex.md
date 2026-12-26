@@ -1,7 +1,7 @@
-# 42. Embedding REX
+# 34. Embedding REX
 
 <!-- nav -->
-[← 41. The rata crate](crate.md) · [Contents](../../README.md) · [43. RMP in C →](../languages/c.md)
+[← 33. The rata crate](crate.md) · [Contents](../../README.md) · [35. RMP in Rust →](rmp.md)
 <!-- /nav -->
 
 With the `rex` feature, a Rust program can evaluate [REX](../../rex/README.md)
@@ -168,5 +168,5 @@ your own, such as `mypkg.arguments`, not a `rex.` one.
 codes](../../reference/rex-errors.md) lists every code.
 
 <!-- nav -->
-[← 41. The rata crate](crate.md) · [Contents](../../README.md) · [43. RMP in C →](../languages/c.md)
+[← 33. The rata crate](crate.md) · [Contents](../../README.md) · [35. RMP in Rust →](rmp.md)
 <!-- /nav -->

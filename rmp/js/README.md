@@ -3,7 +3,7 @@
 RMP, the rata messaging protocol, for JavaScript: a client and a server for
 Node 22 and later, and a client for browsers. No dependencies; TypeScript
 declarations included.
-[The JavaScript guide](https://github.com/markuskimius/rata/blob/main/docs/develop/languages/js.md)
+[Getting started with JavaScript](https://github.com/markuskimius/rata/blob/main/docs/develop/js/getting-started.md)
 walks through a complete example service and its clients; the protocol is
 described in [the RMP book](https://github.com/markuskimius/rata/blob/main/docs/rmp/README.md).
 
@@ -45,7 +45,7 @@ the browser or the operating system first.
 
 ## Documentation
 
-- [The JavaScript guide](https://github.com/markuskimius/rata/blob/main/docs/develop/languages/js.md): connecting, sending requests,
+- [Getting started with JavaScript](https://github.com/markuskimius/rata/blob/main/docs/develop/js/getting-started.md): installing, a project, a first program; then [RMP in JavaScript](https://github.com/markuskimius/rata/blob/main/docs/develop/js/rmp.md): connecting, sending requests,
   serving topics, warnings and `ignore`, slow handlers, the `status`
   topic, TLS and secrets, browsers, testing, running under rata, and an
   API summary, with a complete example service.

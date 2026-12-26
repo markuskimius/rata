@@ -1,7 +1,7 @@
-# 41. The rata crate
+# 33. The rata crate
 
 <!-- nav -->
-[← 40. RMP in Rust](../languages/rust.md) · [Contents](../../README.md) · [42. Embedding REX →](embedding-rex.md)
+[← 32. Getting started with Rust](getting-started.md) · [Contents](../../README.md) · [34. Embedding REX →](embedding-rex.md)
 <!-- /nav -->
 
 ## Adding it
@@ -120,9 +120,9 @@ REX](embedding-rex.md) shows how.
 With the `rmp` feature, `rata::rmp` has an RMP server and a blocking
 client. `Client::connect_service` and `ServerOptions::for_service` take
 their settings from `service.toml` by name, and `rmp::signal` catches
-what `rata stop` sends. [The Rust chapter](../languages/rust.md)
+what `rata stop` sends. [The Rust chapter](rmp.md)
 shows all of it, with examples that CI runs.
 
 <!-- nav -->
-[← 40. RMP in Rust](../languages/rust.md) · [Contents](../../README.md) · [42. Embedding REX →](embedding-rex.md)
+[← 32. Getting started with Rust](getting-started.md) · [Contents](../../README.md) · [34. Embedding REX →](embedding-rex.md)
 <!-- /nav -->

@@ -1,7 +1,7 @@
-# 32. Connecting
+# 47. Connecting
 
 <!-- nav -->
-[← 31. The PRICES example](prices.md) · [Contents](../../README.md) · [33. Sending requests →](sending-requests.md)
+[← 46. The PRICES example](prices.md) · [Contents](../../README.md) · [48. Sending requests →](sending-requests.md)
 <!-- /nav -->
 
 A client connects to a service in one of two ways:
@@ -34,9 +34,9 @@ task, in async code): to share one, take turns with a lock, or give each
 thread its own. The Java client can be shared between threads.
 
 <!-- in-code -->
-**In code:** [Rust](../languages/rust.md#connecting) · [C](../languages/c.md#connecting) · [C++](../languages/cpp.md#connecting) · [Python](../languages/python.md#connecting) · [JavaScript](../languages/js.md#connecting) · [Java](../languages/java.md#connecting)
+**In code:** [Rust](../rust/rmp.md#connecting) · [C](../c/rmp.md#connecting) · [C++](../cpp/rmp.md#connecting) · [Python](../python/rmp.md#connecting) · [JavaScript](../js/rmp.md#connecting) · [Java](../java/rmp.md#connecting)
 <!-- /in-code -->
 
 <!-- nav -->
-[← 31. The PRICES example](prices.md) · [Contents](../../README.md) · [33. Sending requests →](sending-requests.md)
+[← 46. The PRICES example](prices.md) · [Contents](../../README.md) · [48. Sending requests →](sending-requests.md)
 <!-- /nav -->

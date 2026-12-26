@@ -246,7 +246,7 @@ The commands work the same on Windows, with these differences:
   CTRL_BREAK, which a C program sees as `SIGBREAK`. A JVM answers
   CTRL_BREAK with a thread dump and goes on running, so run Java services
   with `-Xrs` on Windows (see [the Java
-  chapter](../develop/languages/java.md#running-under-rata)).
+  chapter](../develop/java/rmp.md#running-under-rata)).
 - A process started by hand in a shared console window is force-stopped
   directly, because a CTRL_BREAK would also reach the shell. `rata stop`
   reports it as `stopped (forced)`, with `no graceful stop possible`.

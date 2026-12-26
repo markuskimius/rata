@@ -109,12 +109,12 @@ service that serves RMP for it; see [The status topic](status.md).
 
 | Language | Chapter | Package |
 |---|---|---|
-| Rust | [RMP in Rust](../develop/languages/rust.md) | `rata` on crates.io (`rata::rmp`) |
-| C | [RMP in C](../develop/languages/c.md) | `librata_rmp` (GitHub releases, Homebrew) |
-| C++ | [RMP in C++](../develop/languages/cpp.md) | `librata_rmp` (`rata_rmp.hpp`) |
-| Python | [RMP in Python](../develop/languages/python.md) | `rata-rmp` on PyPI |
-| JavaScript | [RMP in JavaScript](../develop/languages/js.md) | `rata-rmp` on npm |
-| Java | [RMP in Java](../develop/languages/java.md) | `io.github.markuskimius:rata-rmp` on Maven Central |
+| Rust | [RMP in Rust](../develop/rust/rmp.md) | `rata` on crates.io (`rata::rmp`) |
+| C | [RMP in C](../develop/c/rmp.md) | `librata_rmp` (GitHub releases, Homebrew) |
+| C++ | [RMP in C++](../develop/cpp/rmp.md) | `librata_rmp` (`rata_rmp.hpp`) |
+| Python | [RMP in Python](../develop/python/rmp.md) | `rata-rmp` on PyPI |
+| JavaScript | [RMP in JavaScript](../develop/js/rmp.md) | `rata-rmp` on npm |
+| Java | [RMP in Java](../develop/java/rmp.md) | `io.github.markuskimius:rata-rmp` on Maven Central |
 
 All of them read a rata install's settings, so a program can reach a
 service by its name; [Installing rata](../intro/installing.md#rmp-libraries)

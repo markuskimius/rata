@@ -1,7 +1,7 @@
 //! Ask the example PRICES service for prices, change one, and read its
 //! status.
 //!
-//! docs/develop/languages/rust.md walks through it. RATA must name the rata install that
+//! docs/develop/rust/rmp.md walks through it. RATA must name the rata install that
 //! runs PRICES.
 //!
 //!     cargo run --example prices-client                    # connect by name, from $RATA

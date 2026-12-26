@@ -1,65 +1,23 @@
-# 46. RMP in JavaScript
+# 43. RMP in JavaScript
 
 <!-- nav -->
-[← 45. RMP in Python](python.md) · [Contents](../../README.md) · [47. RMP in Java →](java.md)
+[← 42. Getting started with JavaScript](getting-started.md) · [Contents](../../README.md) · [44. Getting started with Java →](../java/getting-started.md)
 <!-- /nav -->
 
-The `rata-rmp` package: a client and a server for Node 22 and later, and a
-client for browsers, with no dependencies and with TypeScript declarations.
-This chapter builds the PRICES example service and its clients; the
-chapters of [Programming with RMP](../rmp/prices.md) explain the ideas
-behind each section, and each section here links to its chapter there.
+RMP is one of the features of `rata-rmp`, rata's library for JavaScript:
+it has a client and a server for Node, and a client for browsers.
+[Getting started with JavaScript](getting-started.md) covers installing
+it, setting up a project, TypeScript, and bundlers. This chapter builds
+the PRICES example service and its clients; the chapters of [RMP in
+depth](../rmp/prices.md) explain the ideas behind each section, and each
+section here links to its chapter there.
 
 The complete programs are in [rmp/examples/js](../../../rmp/examples/js):
 `prices_server.mjs`, `prices_client.mjs`, `browser_client.mjs`, and
-`test_prices.mjs` (and `quickstart.mjs` and `commonjs.cjs`).
+`test_prices.mjs` (and `quickstart.mjs`, `commonjs.cjs`, and
+`monitor_status.mjs`).
 
-## Install
-
-```sh
-npm install rata-rmp
-```
-
-To connect to services by name, set `RATA` to the rata install (the
-folder `rata init` made).
-
-### CommonJS
-
-The package is ES modules only. CommonJS code loads it with a dynamic
-`import()`, which works on every Node version; or, on Node 22.12 and
-later, with `require('rata-rmp')`, which needs no flag there (22.12 prints
-an `ExperimentalWarning` the first time; 22.13 and later don't). Earlier,
-`require` fails with `ERR_REQUIRE_ESM`.
-
-<!-- example: rmp/examples/js/commonjs.cjs#commonjs -->
-```js
-/** Ask HELLO, on this machine at `port`, for "hello, world". */
-async function hello(port) {
-  const { Client } = await import('rata-rmp'); // a dynamic import() works on every Node
-  const client = await Client.connect({ host: '127.0.0.1', port });
-  try {
-    return (await client.request('hello', 'world')).content;
-  } finally {
-    client.close();
-  }
-}
-
-/** The package, by require() where Node can (22.12 and later), else null. */
-function load() {
-  try {
-    return require('rata-rmp');
-  } catch (e) {
-    if (e.code === 'ERR_REQUIRE_ESM') return null; // Node 22.11 or earlier
-    throw e;
-  }
-}
-```
-
-`commonjs.cjs` runs the quick start's service and asks it this way.
-TypeScript finds the declarations with any `moduleResolution`, including
-the old `node` (`node10`).
-
-## Quick start
+## A first service
 
 A service with one topic, run by hand:
 
@@ -597,5 +555,5 @@ show its status.
 | `newSecret()` | A new secret's text |
 
 <!-- nav -->
-[← 45. RMP in Python](python.md) · [Contents](../../README.md) · [47. RMP in Java →](java.md)
+[← 42. Getting started with JavaScript](getting-started.md) · [Contents](../../README.md) · [44. Getting started with Java →](../java/getting-started.md)
 <!-- /nav -->

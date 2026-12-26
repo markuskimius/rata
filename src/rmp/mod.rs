@@ -1,6 +1,6 @@
 //! RMP, the rata messaging protocol: JSON messages over WebSocket over TCP,
 //! with optional TLS. See `docs/reference/rmp-protocol.md` for the protocol and
-//! `docs/design/rmp.md` for the reasons behind it. `docs/develop/languages/rust.md` is the
+//! `docs/design/rmp.md` for the reasons behind it. `docs/develop/rust/rmp.md` is the
 //! programming guide, with tested examples.
 //!
 //! - [`server`]: a server that answers requests on topics.

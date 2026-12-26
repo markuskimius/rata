@@ -1,70 +1,24 @@
-# 44. RMP in C++
+# 39. RMP in C++
 
 <!-- nav -->
-[← 43. RMP in C](c.md) · [Contents](../../README.md) · [45. RMP in Python →](python.md)
+[← 38. Getting started with C++](getting-started.md) · [Contents](../../README.md) · [40. Getting started with Python →](../python/getting-started.md)
 <!-- /nav -->
 
-`rata_rmp.hpp`: a header-only C++17 wrapper over `librata_rmp`, the C
-library ([the C chapter](c.md)), with RAII objects, lambdas for handlers,
-and exceptions for errors. It has the same client and server, TLS, and
-secrets as rata itself. This chapter builds the PRICES example service and
-its client; the chapters of [Programming with RMP](../rmp/prices.md)
-explain the ideas behind each section, and each section here links to its
-chapter there.
+RMP is the first of `librata_rmp`'s features, and `rata_rmp.hpp` gives
+it to C++: a header-only C++17 wrapper over the C library ([the C
+chapter](../c/rmp.md)), with RAII objects, lambdas for handlers, and
+exceptions for errors. It has the same client and server, TLS, and
+secrets as rata itself. [Getting started with C++](getting-started.md)
+installs the library and builds a first program with it. This chapter
+builds the PRICES example service and its client; the chapters of
+[RMP in depth](../rmp/prices.md) explain the ideas behind each
+section, and each section here links to its chapter there.
 
 The complete programs are in [rmp/examples/cpp](../../../rmp/examples/cpp):
 `quickstart.cpp`, `prices.cpp` (the service's topics),
-`prices_server.cpp`, `prices_client.cpp`, and `test_prices.cpp`.
-
-## Install
-
-`rata_rmp.hpp` comes with the C library: each GitHub release tagged
-`rmp-vX.Y.Z` has an archive for each platform,
-`librata_rmp-X.Y.Z-TARGET.tar.gz` (`.zip` on Windows), which is an install
-prefix: `include/` (`rata_rmp.h` and `rata_rmp.hpp`), `lib/` (the static
-and shared library, `pkgconfig/`, and `cmake/rata_rmp/`), `bin/` on
-Windows (`rata_rmp.dll`), and `share/doc/rata_rmp/`. [The C
-chapter](c.md#install) lists it in full, and explains the shared
-library's names and how a program finds it.
-
-### pkg-config
-
-```sh
-export PKG_CONFIG_PATH=/opt/rata_rmp/lib/pkgconfig
-# Shared: the program must find the library when it runs.
-c++ -std=c++17 app.cpp $(pkg-config --cflags --libs rata_rmp) -Wl,-rpath,/opt/rata_rmp/lib -o app
-# Static: nothing to install next to the program.
-c++ -std=c++17 app.cpp $(pkg-config --cflags --libs rata_rmp_static) -o app
-```
-
-### CMake
-
-```cmake
-find_package(rata_rmp X.Y.Z REQUIRED)   # with -DCMAKE_PREFIX_PATH=/opt/rata_rmp
-target_link_libraries(app PRIVATE rata_rmp::cpp)
-```
-
-`rata_rmp::cpp` is the wrapper: it links the shared library
-(`rata_rmp::rata_rmp`) and asks for C++17. For a static build, link
-`rata_rmp::static` and set C++17 yourself (`target_compile_features(app
-PRIVATE cxx_std_17)`).
-
-- **Link a service statically**, or with an rpath: rata starts a service
-  with its own environment, so a shared library found through
-  `LD_LIBRARY_PATH` or `DYLD_LIBRARY_PATH` in your shell isn't found under
-  rata.
-- **Windows:** link `lib\rata_rmp.lib` (the import library) and put
-  `bin\rata_rmp.dll` next to the program, or link
-  `lib\rata_rmp_static.lib`; the CMake targets do either.
-- **Versions:** `rata::rmp::version()` is the library's version
-  (`rmp_version()`), and the header's macros (`RATA_RMP_VERSION_STRING`
-  and the rest) the one it comes from.
-
-### From source
-
-`rmp/c/package.sh /opt/rata_rmp` builds the library (Rust 1.89 or later, a
-C compiler, and on some platforms CMake) and makes the same prefix as a
-release archive. To build the examples against it:
+`prices_server.cpp`, `prices_client.cpp`, and `test_prices.cpp`. To
+build them, as [Getting started](getting-started.md#building) shows, with
+`-pthread`:
 
 ```sh
 cd rmp/examples/cpp
@@ -73,10 +27,7 @@ c++ -std=c++17 prices.cpp prices_server.cpp -pthread $(pkg-config --cflags --lib
 c++ -std=c++17 prices_client.cpp $(pkg-config --cflags --libs rata_rmp_static) -o prices_client
 ```
 
-To connect to services by name, set `RATA` to the rata install (the
-folder `rata init` made).
-
-## Quick start
+## A first service
 
 A service with one topic, run by hand:
 
@@ -637,7 +588,7 @@ PRICES  running  20125
 - **stdout is a file** under rata (the service's log), so it is buffered:
   end a line you want to see now with `std::endl`, or flush.
 - **The shared library** must be found without your shell's environment;
-  see [Install](#install).
+  see [Getting started with C++](getting-started.md).
 
 ## API summary
 
@@ -662,5 +613,5 @@ PRICES  running  20125
 | `version()`, `RATA_RMP_VERSION_STRING` | The library's version, and the header's |
 
 <!-- nav -->
-[← 43. RMP in C](c.md) · [Contents](../../README.md) · [45. RMP in Python →](python.md)
+[← 38. Getting started with C++](getting-started.md) · [Contents](../../README.md) · [40. Getting started with Python →](../python/getting-started.md)
 <!-- /nav -->

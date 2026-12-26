@@ -66,7 +66,15 @@ path = "examples/rmp-fuzz.rs"
 test = false
 required-features = ["rmp"]
 
-# The RMP programming guide's Rust examples (docs/develop/languages/rust.md);
+# The first program of docs/develop/rust/getting-started.md;
+# tests/rmp_examples.rs runs it.
+[[example]]
+name = "monitor-status"
+path = "rmp/examples/rust/monitor_status.rs"
+test = false
+required-features = ["rmp", "service"]
+
+# The RMP programming guide's Rust examples (docs/develop/rust/rmp.md);
 # tests/rmp_examples.rs runs them.
 [[example]]
 name = "rmp-quickstart"

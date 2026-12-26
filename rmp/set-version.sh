@@ -23,8 +23,12 @@ $v
 EOF
 sed_i "s/^#define RATA_RMP_VERSION_MAJOR .*/#define RATA_RMP_VERSION_MAJOR $major/; s/^#define RATA_RMP_VERSION_MINOR .*/#define RATA_RMP_VERSION_MINOR $minor/; s/^#define RATA_RMP_VERSION_PATCH .*/#define RATA_RMP_VERSION_PATCH $patch/; s/^#define RATA_RMP_VERSION_STRING .*/#define RATA_RMP_VERSION_STRING \"$v\"/" c/include/rata_rmp.h
 sed_i "s/<version>[0-9][^<]*<\/version>/<version>$v<\/version>/" java/README.md
-# The Java chapter's Maven, Gradle, and jar commands.
-sed_i "s/<version>[0-9][^<]*<\/version>/<version>$v<\/version>/; s/rata-rmp:[0-9][0-9.]*\"/rata-rmp:$v\"/; s/rata-rmp-[0-9][0-9.]*[0-9]\.jar/rata-rmp-$v.jar/g" ../docs/develop/languages/java.md
+# The Python chapter's pins and version check.
+sed_i "s/rata-rmp==[0-9][0-9.]*[0-9]/rata-rmp==$v/g; s/^[0-9][0-9]*\.[0-9][0-9]*\.[0-9][0-9]*\$/$v/" ../docs/develop/python/getting-started.md
+# The Java chapters' Maven, Gradle, and jar commands.
+for f in ../docs/develop/java/getting-started.md ../docs/develop/java/rmp.md; do
+  sed_i "s/<version>[0-9][^<]*<\/version>/<version>$v<\/version>/; s/rata-rmp:[0-9][0-9.]*\"/rata-rmp:$v\"/; s/rata-rmp:[0-9][0-9.]*'/rata-rmp:$v'/; s/rata-rmp-[0-9][0-9.]*[0-9]\.jar/rata-rmp-$v.jar/g" "$f"
+done
 (cd c && cargo update -p rata-rmp-c --offline >/dev/null 2>&1 || cargo update -p rata-rmp-c)
 grep -H '^version = \|^__version__\|"version"' python/pyproject.toml python/src/rata_rmp/__init__.py js/package.json c/Cargo.toml
 grep -m1 -H '^  <version>' java/pom.xml

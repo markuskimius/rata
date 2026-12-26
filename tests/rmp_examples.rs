@@ -1,6 +1,7 @@
-//! The Rust examples in rmp/examples/rust, which docs/develop/languages/rust.md shows:
-//! their own tests (in `prices.rs`), the quick start, and the PRICES service
-//! run by rata in a scratch install, with the client run against it.
+//! The Rust examples in rmp/examples/rust, which docs/develop/rust/rmp.md and
+//! getting-started.md show: their own tests (in `prices.rs`), the quick
+//! start, the PRICES service run by rata in a scratch install, with the
+//! client run against it, and the first program, `monitor-status`.
 
 #[path = "../rmp/examples/rust/prices.rs"]
 mod prices;
@@ -13,7 +14,12 @@ use std::time::{Duration, Instant};
 use rata::rmp::client::{Client, ClientOptions};
 use rata::rmp::setup::{self, Trust};
 
-const EXAMPLES: [&str; 3] = ["rmp-quickstart", "prices-server", "prices-client"];
+const EXAMPLES: [&str; 4] = [
+    "rmp-quickstart",
+    "prices-server",
+    "prices-client",
+    "monitor-status",
+];
 
 /// The built example `name`, building the examples if needed.
 fn example(name: &str) -> PathBuf {
@@ -110,8 +116,13 @@ impl Install {
             .unwrap()
     }
 
-    /// "Running under rata" from docs/develop/languages/rust.md, with a free port.
+    /// "Running under rata" from docs/develop/rust/rmp.md, with a free port.
     fn start() -> Install {
+        Install::start_with("")
+    }
+
+    /// [`Install::start`], with `extra` added to `service.toml`.
+    fn start_with(extra: &str) -> Install {
         let mut inst = Install {
             dir: tempfile::tempdir().unwrap(),
             port: free_port(),
@@ -129,7 +140,7 @@ impl Install {
         let mut toml = std::fs::read_to_string(&cfg).unwrap();
         toml.push_str(&format!(
             "\n[[service]]\nname   = \"PRICES\"\nstart  = \"${{RATA}}/bin/{file}\"\n\
-             port   = {}\nsecret = \"prices.secret\"\n",
+             port   = {}\nsecret = \"prices.secret\"\n{extra}",
             inst.port
         ));
         std::fs::write(&cfg, toml).unwrap();
@@ -274,4 +285,62 @@ fn prices_under_rata() {
         );
         std::thread::sleep(Duration::from_millis(100));
     }
+}
+
+/// The first program, docs/develop/rust/getting-started.md: PRICES's status
+/// by name, the install's services, and an unknown name.
+#[test]
+fn monitor_status() {
+    let inst = Install::start_with(
+        "\n[[service]]\nname = \"FEED\"\nhost = \"feed.example.com\"\nport = 7790\n",
+    );
+    let run = |args: &[&str]| {
+        inst.command(&example("monitor-status"))
+            .args(args)
+            .output()
+            .unwrap()
+    };
+
+    // By name, matched as rata commands match names.
+    for name in ["PRICES", "prices"] {
+        let out = run(&[name]);
+        assert!(out.status.success(), "{}", text(&out));
+        let stdout = String::from_utf8_lossy(&out.stdout);
+        assert!(
+            stdout.starts_with(&format!("{name}: ok  3 prices, changed "))
+                && stdout.ends_with(" ago\n"),
+            "{stdout}"
+        );
+    }
+
+    // The services, from the config. Whether RATA_MONITOR and RATA_CRON
+    // run isn't checked: their bare command lines match the machine's own.
+    let out = run(&["--services"]);
+    assert!(out.status.success(), "{}", text(&out));
+    let stdout = String::from_utf8_lossy(&out.stdout);
+    let lines: Vec<&str> = stdout.lines().collect();
+    assert_eq!(lines.len(), 4, "{stdout}");
+    assert!(
+        lines[0].starts_with("RATA_MONITOR: ") && lines[0].ends_with(", port 7767"),
+        "{stdout}"
+    );
+    assert!(
+        lines[1].starts_with("RATA_CRON: ") && lines[1].ends_with(", port 7768"),
+        "{stdout}"
+    );
+    assert_eq!(
+        lines[2],
+        format!("PRICES: running, port {}", inst.port),
+        "{stdout}"
+    );
+    assert_eq!(lines[3], "FEED: remote, feed.example.com:7790", "{stdout}");
+
+    // A name the install doesn't have.
+    let out = run(&["NOPE"]);
+    assert_eq!(out.status.code(), Some(1), "{}", text(&out));
+    let stderr = String::from_utf8_lossy(&out.stderr);
+    assert!(
+        stderr.starts_with("NOPE: unknown service \"NOPE\""),
+        "{stderr}"
+    );
 }

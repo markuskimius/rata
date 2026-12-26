@@ -1,5 +1,5 @@
 // Ask the example PRICES service for prices, change one, and read its
-// status. docs/develop/languages/cpp.md walks through it. RATA must name the rata
+// status. docs/develop/cpp/rmp.md walks through it. RATA must name the rata
 // install that runs PRICES.
 //
 //     ./prices_client                  connect by name, from $RATA

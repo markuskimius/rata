@@ -1,7 +1,7 @@
-# 36. Slow work
+# 51. Slow work
 
 <!-- nav -->
-[← 35. Warnings and errors](warnings-and-errors.md) · [Contents](../../README.md) · [37. Reporting status →](status.md)
+[← 50. Warnings and errors](warnings-and-errors.md) · [Contents](../../README.md) · [52. Reporting status →](status.md)
 <!-- /nav -->
 
 A handler that waits for anything (a database, a file, another service,
@@ -18,9 +18,9 @@ Each connection may have `max_inflight` requests (64 by default) waiting
 at once; more get the error `busy`.
 
 <!-- in-code -->
-**In code:** [Rust](../languages/rust.md#slow-work) · [C](../languages/c.md#slow-work) · [C++](../languages/cpp.md#slow-work) · [Python](../languages/python.md#slow-work) · [JavaScript](../languages/js.md#slow-work) · [Java](../languages/java.md#slow-work)
+**In code:** [Rust](../rust/rmp.md#slow-work) · [C](../c/rmp.md#slow-work) · [C++](../cpp/rmp.md#slow-work) · [Python](../python/rmp.md#slow-work) · [JavaScript](../js/rmp.md#slow-work) · [Java](../java/rmp.md#slow-work)
 <!-- /in-code -->
 
 <!-- nav -->
-[← 35. Warnings and errors](warnings-and-errors.md) · [Contents](../../README.md) · [37. Reporting status →](status.md)
+[← 50. Warnings and errors](warnings-and-errors.md) · [Contents](../../README.md) · [52. Reporting status →](status.md)
 <!-- /nav -->

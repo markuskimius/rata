@@ -1,5 +1,5 @@
 """Tests for the example PRICES service, run in-process with no rata install.
-docs/develop/languages/python.md shows them under "Testing".
+docs/develop/python/rmp.md shows them under "Testing".
 
     python -m unittest test_prices
 """

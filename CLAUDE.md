@@ -144,7 +144,7 @@ behavior change.
   `archive/`, each opened by its folder's `README.md`), II REX (`rex/`),
   III RMP concepts, no code (`rmp/`), IV Developing with Rata (`develop/`:
   the group Programming with RMP in `develop/rmp/`, then a group per
-  language: `develop/languages/<lang>.md` ("RMP in X", all with the same
+  language: `develop/<lang>/rmp.md` ("RMP in X", all with the same
   `##` sections, `SECTIONS`), and for Rust also `develop/rust/crate.md`
   and `embedding-rex.md`), V References (`reference/`: commands, every
   config file's settings, files, environment, exit codes, REX functions

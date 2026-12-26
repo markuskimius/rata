@@ -79,7 +79,7 @@ lists the ones that are:
 
 ```console
 $ rmp test NOPE status
-error: unknown service "NOPE" (configured: RATA_MONITOR, PRICES)
+error: unknown service "NOPE" (RMP services: RATA_MONITOR, PRICES)
 ```
 
 `SERVICE` can also be `HOST:PORT` (`[::1]:7767` for IPv6), for a service

@@ -1,5 +1,5 @@
 """The example PRICES client with asyncio. RATA must name the rata install
-that runs PRICES. docs/develop/languages/python.md walks through it."""
+that runs PRICES. docs/develop/python/rmp.md walks through it."""
 
 from __future__ import annotations
 

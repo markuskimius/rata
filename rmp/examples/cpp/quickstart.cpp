@@ -1,4 +1,4 @@
-// The quick start in docs/develop/languages/cpp.md: a service with one topic, and a
+// The quick start in docs/develop/cpp/rmp.md: a service with one topic, and a
 // client asking it, in one program.
 //
 //     ./quickstart [PORT]

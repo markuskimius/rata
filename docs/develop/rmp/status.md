@@ -1,7 +1,7 @@
-# 37. Reporting status
+# 52. Reporting status
 
 <!-- nav -->
-[← 36. Slow work](slow-work.md) · [Contents](../../README.md) · [38. Testing a service →](testing.md)
+[← 51. Slow work](slow-work.md) · [Contents](../../README.md) · [53. Testing a service →](testing.md)
 <!-- /nav -->
 
 A service can answer the topic `status` with how it judges its own
@@ -35,9 +35,9 @@ the other fields. It fails with `unknown_topic` when the service has no
 `level`.
 
 <!-- in-code -->
-**In code:** [Rust](../languages/rust.md#status) · [C](../languages/c.md#status) · [C++](../languages/cpp.md#status) · [Python](../languages/python.md#status) · [JavaScript](../languages/js.md#status) · [Java](../languages/java.md#status)
+**In code:** [Rust](../rust/rmp.md#status) · [C](../c/rmp.md#status) · [C++](../cpp/rmp.md#status) · [Python](../python/rmp.md#status) · [JavaScript](../js/rmp.md#status) · [Java](../java/rmp.md#status)
 <!-- /in-code -->
 
 <!-- nav -->
-[← 36. Slow work](slow-work.md) · [Contents](../../README.md) · [38. Testing a service →](testing.md)
+[← 51. Slow work](slow-work.md) · [Contents](../../README.md) · [53. Testing a service →](testing.md)
 <!-- /nav -->

@@ -1,7 +1,7 @@
-# 39. Running your service under rata
+# 54. Running your service under rata
 
 <!-- nav -->
-[← 38. Testing a service](testing.md) · [Contents](../../README.md) · [40. RMP in Rust →](../languages/rust.md)
+[← 53. Testing a service](testing.md) · [Contents](../../README.md) · [Part V. References →](../../reference/README.md)
 <!-- /nav -->
 
 A service becomes part of a rata install with an entry in
@@ -71,9 +71,9 @@ hosts](../../rmp/tls-and-secrets.md#connecting-two-hosts) gives the steps,
 including letting the service listen beyond its own machine.
 
 <!-- in-code -->
-**In code:** [Rust](../languages/rust.md#running-under-rata) · [C](../languages/c.md#running-under-rata) · [C++](../languages/cpp.md#running-under-rata) · [Python](../languages/python.md#running-under-rata) · [JavaScript](../languages/js.md#running-under-rata) · [Java](../languages/java.md#running-under-rata)
+**In code:** [Rust](../rust/rmp.md#running-under-rata) · [C](../c/rmp.md#running-under-rata) · [C++](../cpp/rmp.md#running-under-rata) · [Python](../python/rmp.md#running-under-rata) · [JavaScript](../js/rmp.md#running-under-rata) · [Java](../java/rmp.md#running-under-rata)
 <!-- /in-code -->
 
 <!-- nav -->
-[← 38. Testing a service](testing.md) · [Contents](../../README.md) · [40. RMP in Rust →](../languages/rust.md)
+[← 53. Testing a service](testing.md) · [Contents](../../README.md) · [Part V. References →](../../reference/README.md)
 <!-- /nav -->

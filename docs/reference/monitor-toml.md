@@ -1,7 +1,7 @@
-# 50. monitor.toml
+# 57. monitor.toml
 
 <!-- nav -->
-[← 49. service.toml](service-toml.md) · [Contents](../README.md) · [51. cron.toml →](cron-toml.md)
+[← 56. service.toml](service-toml.md) · [Contents](../README.md) · [58. cron.toml →](cron-toml.md)
 <!-- /nav -->
 
 `$RATA/work/cfg/monitor.toml` configures `rata-monitor`, the
@@ -293,5 +293,5 @@ no program, an `on` entry that isn't a level or a change, an unknown
 `input`, or an unknown placeholder in `subject`.
 
 <!-- nav -->
-[← 49. service.toml](service-toml.md) · [Contents](../README.md) · [51. cron.toml →](cron-toml.md)
+[← 56. service.toml](service-toml.md) · [Contents](../README.md) · [58. cron.toml →](cron-toml.md)
 <!-- /nav -->

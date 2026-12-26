@@ -1,14 +1,21 @@
-//! The examples in rmp/examples/c and rmp/examples/cpp, which
-//! docs/develop/languages/c.md and docs/develop/languages/cpp.md show: each quick start, each set of
+//! The examples in rmp/examples/c and rmp/examples/cpp, which the C and
+//! C++ chapters of docs/develop show: each quick start, each set of
 //! in-process tests, and the PRICES service run by rata in a scratch
-//! install, with its client run against it.
+//! install, with its client run against it, and monitor_status (the
+//! getting-started chapters' first program) asking it for its status.
+//! monitor_status is built as the chapters build it, against the prefix
+//! package.sh makes: with its Makefile (pkg-config) and its CMakeLists.txt.
 //!
-//! The last needs the rata and rmp binaries: `RATA_BIN` and `RMP_BIN`, or
-//! else this builds them at the repository root (`cargo build --bin rata
-//! --bin rmp`).
+//! The PRICES tests need the rata and rmp binaries: `RATA_BIN` and
+//! `RMP_BIN`, or else this builds them at the repository root (`cargo build
+//! --bin rata --bin rmp`). A build of monitor_status whose tool (make,
+//! pkg-config, cmake) isn't installed is skipped, unless RMP_REQUIRE_TOOLS
+//! is set.
 #![cfg(unix)]
 
 mod common;
+#[path = "common/packaged.rs"]
+mod packaged;
 
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -201,11 +208,155 @@ fn make_writable(path: &Path) {
     }
 }
 
+/// A command that finds librata_rmp only by what the program recorded
+/// when it was linked (its rpath), not by a library path in the
+/// environment (cargo sets some for tests).
+fn no_library_path(prog: &Path) -> Command {
+    let mut c = Command::new(prog);
+    c.env_remove("LD_LIBRARY_PATH")
+        .env_remove("DYLD_LIBRARY_PATH")
+        .env_remove("DYLD_FALLBACK_LIBRARY_PATH");
+    c
+}
+
+/// Compiler and linker flags from the environment, which would change
+/// the builds: the tests set their own.
+const BUILD_ENV: &[&str] = &[
+    "CFLAGS",
+    "CXXFLAGS",
+    "CPPFLAGS",
+    "LDFLAGS",
+    "LDLIBS",
+    "MAKEFLAGS",
+];
+
+/// monitor_status, built as the getting-started chapter builds it,
+/// against the packaged prefix: with the folder's Makefile in a project
+/// folder of its own (the shared library, then the static one), and with
+/// its CMakeLists.txt. Only the builds whose tools are installed.
+fn build_monitor_status(lang: &Lang) -> Vec<PathBuf> {
+    let src = Path::new(env!("CARGO_MANIFEST_DIR")).join(lang.dir);
+    let source = format!("monitor_status.{}", lang.ext);
+    let base = packaged::scratch().join(format!("monitor_status-{}", lang.ext));
+    let _ = fs::remove_dir_all(&base);
+    let warnings = "-Wall -Wextra -Werror";
+    let mut progs = Vec::new();
+
+    if packaged::tool("pkg-config", &["--version"], |_| {}).is_none() {
+        packaged::skip("monitor_status with make", "pkg-config");
+    } else {
+        let pc = packaged::prefix().join("lib/pkgconfig");
+        for package in ["rata_rmp", "rata_rmp_static"] {
+            let dir = base.join(format!("make-{package}"));
+            fs::create_dir_all(&dir).unwrap();
+            for f in [source.as_str(), "Makefile"] {
+                fs::copy(src.join(f), dir.join(f)).unwrap();
+            }
+            let arg = format!("RATA_RMP={package}");
+            let Some(out) = packaged::tool("make", &[&arg], |c| {
+                for v in BUILD_ENV {
+                    c.env_remove(v);
+                }
+                c.current_dir(&dir)
+                    .env("PKG_CONFIG_PATH", &pc)
+                    .env(if lang.cpp { "CXXFLAGS" } else { "CFLAGS" }, warnings);
+            }) else {
+                packaged::skip("monitor_status with make", "make");
+                break;
+            };
+            assert!(out.status.success(), "make {arg}: {}", text(&out));
+            progs.push(dir.join("monitor_status"));
+        }
+    }
+
+    let build = base.join("cmake");
+    let flags = format!(
+        "-DCMAKE_{}_FLAGS={warnings}",
+        if lang.cpp { "CXX" } else { "C" }
+    );
+    let configure = packaged::tool("cmake", &[&flags], |c| {
+        for v in BUILD_ENV {
+            c.env_remove(v);
+        }
+        c.arg("-S").arg(&src).arg("-B").arg(&build).arg(format!(
+            "-DCMAKE_PREFIX_PATH={}",
+            packaged::prefix().display()
+        ));
+    });
+    match configure {
+        None => packaged::skip("monitor_status with CMake", "cmake"),
+        Some(out) => {
+            assert!(out.status.success(), "cmake configure: {}", text(&out));
+            let out = packaged::tool("cmake", &["--build"], |c| {
+                c.arg(&build);
+            })
+            .unwrap();
+            assert!(out.status.success(), "cmake --build: {}", text(&out));
+            // For clangd and other editors.
+            assert!(build.join("compile_commands.json").is_file());
+            progs.push(build.join("monitor_status"));
+        }
+    }
+    progs
+}
+
+/// monitor_status, each build, asking PRICES for its status.
+fn check_monitor_status(rata: &Install, progs: &[PathBuf]) {
+    let version = env!("CARGO_PKG_VERSION");
+    for prog in progs {
+        let run = |args: &[&str]| {
+            no_library_path(prog)
+                .args(args)
+                .env("RATA", &rata.root)
+                .output()
+                .unwrap()
+        };
+        let out = run(&["--version"]);
+        assert!(out.status.success(), "{}: {}", prog.display(), text(&out));
+        assert_eq!(
+            String::from_utf8_lossy(&out.stdout),
+            format!("built with {version}, running {version}\n")
+        );
+
+        let out = run(&["PRICES"]);
+        assert_eq!(
+            out.status.code(),
+            Some(0),
+            "{}: {}",
+            prog.display(),
+            text(&out)
+        );
+        let stdout = String::from_utf8_lossy(&out.stdout);
+        assert!(
+            stdout.starts_with("PRICES: ok  3 prices, changed ") && stdout.ends_with("s ago\n"),
+            "{}: {stdout}",
+            prog.display()
+        );
+
+        let out = run(&["NO_SUCH_SERVICE"]);
+        assert_eq!(
+            out.status.code(),
+            Some(1),
+            "{}: {}",
+            prog.display(),
+            text(&out)
+        );
+        let stderr = String::from_utf8_lossy(&out.stderr);
+        assert!(
+            stderr.starts_with("NO_SUCH_SERVICE: unknown service")
+                && stderr.contains("(invalid_argument)"),
+            "{}: {stderr}",
+            prog.display()
+        );
+    }
+}
+
 /// PRICES as a rata service, as "Running under rata" in the guides
-/// describes, with the client run against it.
+/// describes, with the client and monitor_status run against it.
 fn under_rata(lang: &Lang) {
     let server = lang.build(&["prices", "prices_server"], "prices_server");
     let client = lang.build(&["prices_client"], "prices_client");
+    let monitor_status = build_monitor_status(lang);
     let tmp =
         std::env::temp_dir().join(format!("rmp-examples-{}-{}", lang.ext, std::process::id()));
     let _ = fs::remove_dir_all(&tmp);
@@ -246,6 +397,7 @@ fn under_rata(lang: &Lang) {
         );
         std::thread::sleep(Duration::from_millis(200));
     }
+    check_monitor_status(&rata, &monitor_status);
 
     let run = |args: &[&str]| {
         let out = rata.cmd(&client, args);

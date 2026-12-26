@@ -12,17 +12,17 @@ defined there too.
 - **Abort**: [Serving topics](develop/rmp/serving-topics.md), [protocol](reference/rmp-protocol.md#abort), [glossary](glossary.md#abort)
 - **`--adopt`**: [A rata install](intro/install-layout.md#rata-install), [Packages](services/packages.md#files-rata-install-didnt-write)
 - **Age**: [glossary](glossary.md#age)
-- **API summary**: [Rust](develop/languages/rust.md#api-summary), [C](develop/languages/c.md#api-summary), [C++](develop/languages/cpp.md#api-summary), [Python](develop/languages/python.md#api-summary), [JavaScript](develop/languages/js.md#api-summary), [Java](develop/languages/java.md#api-summary)
+- **API summary**: [Rust](develop/rust/rmp.md#api-summary), [C](develop/c/rmp.md#api-summary), [C++](develop/cpp/rmp.md#api-summary), [Python](develop/python/rmp.md#api-summary), [JavaScript](develop/js/rmp.md#api-summary), [Java](develop/java/rmp.md#api-summary)
 - **Archive rule**: [glossary](glossary.md#archive-rule)
 - **`archive.lock`**: [Running rata archive](archive/running.md#the-lock)
 - **`archive.toml`**: [Archive rules](archive/rules.md)
-- **asyncio**: [Python](develop/languages/python.md#asyncio)
+- **asyncio**: [Python](develop/python/rmp.md#asyncio)
 - **`auth_invalid`, `auth_required`**: [TLS and secrets](rmp/tls-and-secrets.md), [Errors a client sees](reference/rmp-errors.md), [protocol](reference/rmp-protocol.md#error-codes)
 
 ## B
 
 - **Block (REX)**: [glossary](glossary.md#block-rex)
-- **Browsers**: [JavaScript](develop/languages/js.md#browsers)
+- **Browsers**: [JavaScript](develop/js/rmp.md#browsers)
 - **Built-in check**: [glossary](glossary.md#built-in-check)
 - **Built-in topic**: [What RMP is](rmp/what-is-rmp.md#topics), [protocol](reference/rmp-protocol.md#built-in-topics), [glossary](glossary.md#built-in-topic)
 - **`busy`**: [Slow work](develop/rmp/slow-work.md), [Errors a client sees](reference/rmp-errors.md)
@@ -37,12 +37,12 @@ defined there too.
 - **Client**: [Connecting](develop/rmp/connecting.md), [Sending requests](develop/rmp/sending-requests.md), [glossary](glossary.md#client)
 - **Close codes**: [protocol](reference/rmp-protocol.md#close-codes)
 - **`closed`**: [Errors a client sees](reference/rmp-errors.md)
-- **CMake package**: [C](develop/languages/c.md#cmake), [C++](develop/languages/cpp.md#cmake), [glossary](glossary.md#cmake-package)
+- **CMake package**: [C](develop/c/getting-started.md#cmake), [C++](develop/cpp/getting-started.md#cmake), [glossary](glossary.md#cmake-package)
 - **Code**: [Errors a client sees](reference/rmp-errors.md), [protocol](reference/rmp-protocol.md#error-codes), [glossary](glossary.md#code)
 - **Config source**: [glossary](glossary.md#config-source)
 - **Conformance suite**: [protocol](reference/rmp-protocol.md#conformance), [glossary](glossary.md#conformance-suite)
 - **`connect_failed`**: [Errors a client sees](reference/rmp-errors.md)
-- **Connecting**: [Connecting](develop/rmp/connecting.md), [Rust](develop/languages/rust.md#connecting), [C](develop/languages/c.md#connecting), [C++](develop/languages/cpp.md#connecting), [Python](develop/languages/python.md#connecting), [JavaScript](develop/languages/js.md#connecting), [Java](develop/languages/java.md#connecting)
+- **Connecting**: [Connecting](develop/rmp/connecting.md), [Rust](develop/rust/rmp.md#connecting), [C](develop/c/rmp.md#connecting), [C++](develop/cpp/rmp.md#connecting), [Python](develop/python/rmp.md#connecting), [JavaScript](develop/js/rmp.md#connecting), [Java](develop/java/rmp.md#connecting)
 - **Connecting by name**: [RMP services in a rata install](rmp/services.md#settings-in-one-place), [Connecting](develop/rmp/connecting.md), [glossary](glossary.md#connecting-by-name)
 - **`const`, `fn`**: [Operators and scope](rex/operators-and-scope.md), [Functions](rex/functions.md)
 - **Content**: [What RMP is](rmp/what-is-rmp.md#requests-and-replies), [protocol](reference/rmp-protocol.md#request), [glossary](glossary.md#content)
@@ -93,10 +93,10 @@ defined there too.
 - **Id**: [Sending requests](develop/rmp/sending-requests.md), [protocol](reference/rmp-protocol.md#matching-replies-to-requests), [glossary](glossary.md#id)
 - **`if`, `for` (templates)**: [Templates](rex/templates.md)
 - **`ignore`**: [What RMP is](rmp/what-is-rmp.md#requests-and-replies), [Warnings and errors](develop/rmp/warnings-and-errors.md), [rmp test](rmp/rmp-test.md#warnings-and-errors), [protocol](reference/rmp-protocol.md#warnings-and-ignore), [glossary](glossary.md#ignore)
-- **Import library**: [C](develop/languages/c.md#windows), [glossary](glossary.md#import-library)
+- **Import library**: [C](develop/c/getting-started.md#windows), [glossary](glossary.md#import-library)
 - **Include**: [glossary](glossary.md#include)
 - **`info`**: [What RMP is](rmp/what-is-rmp.md#topics), [rmp test](rmp/rmp-test.md#asking-a-service), [protocol](reference/rmp-protocol.md#built-in-topics)
-- **Install**: [Rust](develop/languages/rust.md#install), [C](develop/languages/c.md#install), [C++](develop/languages/cpp.md#install), [Python](develop/languages/python.md#install), [JavaScript](develop/languages/js.md#install), [Java](develop/languages/java.md#install)
+- **Install**: [Rust](develop/rust/getting-started.md), [C](develop/c/getting-started.md), [C++](develop/cpp/getting-started.md), [Python](develop/python/getting-started.md), [JavaScript](develop/js/getting-started.md), [Java](develop/java/getting-started.md)
 - **Installing**: [Installing](intro/installing.md)
 - **`interval`**: [Configuring the monitor](monitoring/configuring.md#sampling)
 - **`invalid_argument`**: [Errors a client sees](reference/rmp-errors.md)
@@ -113,7 +113,7 @@ defined there too.
 ## L
 
 - **Level**: [The status topic](rmp/status.md#the-status-document), [Conventions](intro/conventions.md#levels), [glossary](glossary.md#level)
-- **librata_rmp**: [C](develop/languages/c.md), [C++](develop/languages/cpp.md), [glossary](glossary.md#librata_rmp)
+- **librata_rmp**: [C](develop/c/rmp.md), [C++](develop/cpp/rmp.md), [glossary](glossary.md#librata_rmp)
 - **Limits**: [protocol](reference/rmp-protocol.md#limits)
 - **Limits (REX)**: [REX errors](rex/errors.md#limits)
 - **Line marker**: [glossary](glossary.md#line-marker)
@@ -152,16 +152,16 @@ defined there too.
 
 - **Package**: [glossary](glossary.md#package)
 - **`ping`**: [What RMP is](rmp/what-is-rmp.md#topics), [rmp test](rmp/rmp-test.md#asking-a-service), [protocol](reference/rmp-protocol.md#built-in-topics)
-- **pkg-config**: [C](develop/languages/c.md#pkg-config), [C++](develop/languages/cpp.md#pkg-config), [glossary](glossary.md#pkg-config)
+- **pkg-config**: [C](develop/c/getting-started.md#pkg-config), [C++](develop/cpp/getting-started.md#pkg-config), [glossary](glossary.md#pkg-config)
 - **Ports**: [RMP services in a rata install](rmp/services.md#ports-and-addresses), [Running your service under rata](develop/rmp/running-under-rata.md#what-the-program-must-do)
 - **Predefined names**: [glossary](glossary.md#predefined-names)
 - **PRICES**: [The PRICES example](develop/rmp/prices.md#prices), [glossary](glossary.md#prices)
 - **Program copy**: [glossary](glossary.md#program-copy)
-- **`psline`**: [Running your service under rata](develop/rmp/running-under-rata.md#what-the-program-must-do), [Python](develop/languages/python.md#running-under-rata), [glossary](glossary.md#psline)
+- **`psline`**: [Running your service under rata](develop/rmp/running-under-rata.md#what-the-program-must-do), [Python](develop/python/rmp.md#running-under-rata), [glossary](glossary.md#psline)
 
 ## Q
 
-- **Quick start**: [Rust](develop/languages/rust.md#quick-start), [C](develop/languages/c.md#quick-start), [C++](develop/languages/cpp.md#quick-start), [Python](develop/languages/python.md#quick-start), [JavaScript](develop/languages/js.md#quick-start), [Java](develop/languages/java.md#quick-start)
+- **Quick start**: [Rust](develop/rust/rmp.md#a-first-service), [C](develop/c/rmp.md#a-first-service), [C++](develop/cpp/rmp.md#a-first-service), [Python](develop/python/rmp.md#a-first-service), [JavaScript](develop/js/rmp.md#a-first-service), [Java](develop/java/rmp.md#a-first-service)
 
 ## R
 
@@ -196,32 +196,32 @@ defined there too.
 - **`rmp test`**: [Trying services with rmp test](rmp/rmp-test.md), [Testing a service](develop/rmp/testing.md), [Commands](reference/commands.md#rmp-test), [glossary](glossary.md#rmp-test)
 - **`rmp.json`**: [RMP services in a rata install](rmp/services.md#settings-in-one-place), [Files and directories](reference/files.md#rmpjson), [glossary](glossary.md#rmpjson)
 - **`rmp_status`**: [The status topic](rmp/status.md#how-rata-status-uses-it), [Starting and stopping](services/starting-and-stopping.md#rmp-status)
-- **rpath**: [C](develop/languages/c.md#finding-the-shared-library), [glossary](glossary.md#rpath)
+- **rpath**: [C](develop/c/getting-started.md#finding-the-shared-library), [glossary](glossary.md#rpath)
 - **Run CSV**: [How jobs run](jobs/how-jobs-run.md#the-run-csv)
 - **Runner**: [glossary](glossary.md#runner)
-- **Running under rata**: [Running your service under rata](develop/rmp/running-under-rata.md), [Rust](develop/languages/rust.md#running-under-rata), [C](develop/languages/c.md#running-under-rata), [C++](develop/languages/cpp.md#running-under-rata), [Python](develop/languages/python.md#running-under-rata), [JavaScript](develop/languages/js.md#running-under-rata), [Java](develop/languages/java.md#running-under-rata)
+- **Running under rata**: [Running your service under rata](develop/rmp/running-under-rata.md), [Rust](develop/rust/rmp.md#running-under-rata), [C](develop/c/rmp.md#running-under-rata), [C++](develop/cpp/rmp.md#running-under-rata), [Python](develop/python/rmp.md#running-under-rata), [JavaScript](develop/js/rmp.md#running-under-rata), [Java](develop/java/rmp.md#running-under-rata)
 
 ## S
 
 - **Sample**: [glossary](glossary.md#sample)
 - **Secret**: [TLS and secrets](rmp/tls-and-secrets.md), [protocol](reference/rmp-protocol.md#secrets), [glossary](glossary.md#secret)
-- **Sending requests**: [Sending requests](develop/rmp/sending-requests.md), [Rust](develop/languages/rust.md#sending-requests), [C](develop/languages/c.md#sending-requests), [C++](develop/languages/cpp.md#sending-requests), [Python](develop/languages/python.md#sending-requests), [JavaScript](develop/languages/js.md#sending-requests), [Java](develop/languages/java.md#sending-requests)
+- **Sending requests**: [Sending requests](develop/rmp/sending-requests.md), [Rust](develop/rust/rmp.md#sending-requests), [C](develop/c/rmp.md#sending-requests), [C++](develop/cpp/rmp.md#sending-requests), [Python](develop/python/rmp.md#sending-requests), [JavaScript](develop/js/rmp.md#sending-requests), [Java](develop/java/rmp.md#sending-requests)
 - **Service**: [Serving topics](develop/rmp/serving-topics.md), [glossary](glossary.md#service)
 - **`service.restarts`**: [Health checks](monitoring/health-checks.md#services)
 - **`service.running`**: [Health checks](monitoring/health-checks.md#services)
 - **`service.status`**: [The status topic](rmp/status.md#how-the-monitor-uses-it), [Health checks](monitoring/health-checks.md#the-servicestatus-check)
 - **`service.toml`**: [RMP services in a rata install](rmp/services.md), [Running your service under rata](develop/rmp/running-under-rata.md)
 - **ServiceStatus**: [Reporting status](develop/rmp/status.md#answering), [glossary](glossary.md#servicestatus)
-- **Serving topics**: [Serving topics](develop/rmp/serving-topics.md), [Rust](develop/languages/rust.md#serving-topics), [C](develop/languages/c.md#serving-topics), [C++](develop/languages/cpp.md#serving-topics), [Python](develop/languages/python.md#serving-topics), [JavaScript](develop/languages/js.md#serving-topics), [Java](develop/languages/java.md#serving-topics)
+- **Serving topics**: [Serving topics](develop/rmp/serving-topics.md), [Rust](develop/rust/rmp.md#serving-topics), [C](develop/c/rmp.md#serving-topics), [C++](develop/cpp/rmp.md#serving-topics), [Python](develop/python/rmp.md#serving-topics), [JavaScript](develop/js/rmp.md#serving-topics), [Java](develop/java/rmp.md#serving-topics)
 - **`shutdown`**: [Serving topics](develop/rmp/serving-topics.md), [Errors a client sees](reference/rmp-errors.md)
 - **Skipped run**: [glossary](glossary.md#skipped-run)
-- **Slow handler**: [Slow work](develop/rmp/slow-work.md), [Rust](develop/languages/rust.md#slow-work), [C](develop/languages/c.md#slow-work), [C++](develop/languages/cpp.md#slow-work), [Python](develop/languages/python.md#slow-work), [JavaScript](develop/languages/js.md#slow-work), [Java](develop/languages/java.md#slow-work), [glossary](glossary.md#slow-handler)
-- **SONAME**: [C](develop/languages/c.md#finding-the-shared-library), [glossary](glossary.md#soname)
+- **Slow handler**: [Slow work](develop/rmp/slow-work.md), [Rust](develop/rust/rmp.md#slow-work), [C](develop/c/rmp.md#slow-work), [C++](develop/cpp/rmp.md#slow-work), [Python](develop/python/rmp.md#slow-work), [JavaScript](develop/js/rmp.md#slow-work), [Java](develop/java/rmp.md#slow-work), [glossary](glossary.md#slow-handler)
+- **SONAME**: [C](develop/c/getting-started.md#finding-the-shared-library), [glossary](glossary.md#soname)
 - **Spread**: [glossary](glossary.md#spread)
 - **Spreadsheets**: [CSV files](monitoring/csv-files.md#opening-them-in-a-spreadsheet)
 - **`startup_grace`**: [glossary](glossary.md#startup_grace)
-- **Status**: [The status topic](rmp/status.md), [Reporting status](develop/rmp/status.md), [Rust](develop/languages/rust.md#status), [C](develop/languages/c.md#status), [C++](develop/languages/cpp.md#status), [Python](develop/languages/python.md#status), [JavaScript](develop/languages/js.md#status), [Java](develop/languages/java.md#status), [protocol](reference/rmp-protocol.md#the-status-topic), [glossary](glossary.md#status)
-- **Stop signal**: [Running your service under rata](develop/rmp/running-under-rata.md#what-the-program-must-do), [Rust](develop/languages/rust.md#running-under-rata), [Java](develop/languages/java.md#running-under-rata), [glossary](glossary.md#stop-signal)
+- **Status**: [The status topic](rmp/status.md), [Reporting status](develop/rmp/status.md), [Rust](develop/rust/rmp.md#status), [C](develop/c/rmp.md#status), [C++](develop/cpp/rmp.md#status), [Python](develop/python/rmp.md#status), [JavaScript](develop/js/rmp.md#status), [Java](develop/java/rmp.md#status), [protocol](reference/rmp-protocol.md#the-status-topic), [glossary](glossary.md#status)
+- **Stop signal**: [Running your service under rata](develop/rmp/running-under-rata.md#what-the-program-must-do), [Rust](develop/rust/rmp.md#running-under-rata), [Java](develop/java/rmp.md#running-under-rata), [glossary](glossary.md#stop-signal)
 - **`stop_timeout`**: [glossary](glossary.md#stop_timeout)
 - **Stopping a service**: [Serving topics](develop/rmp/serving-topics.md), [Running your service under rata](develop/rmp/running-under-rata.md#what-the-program-must-do)
 - **Substitution**: [glossary](glossary.md#substitution)
@@ -233,11 +233,11 @@ defined there too.
 - **Template**: [glossary](glossary.md#template)
 - **Template syntax (`{{ }}`, `{% %}`)**: [Templates](rex/templates.md), [REX tutorial](rex/tutorial.md)
 - **`--test-notify`**: [rata mon](monitoring/rata-mon.md#--test-notify), [Notifications](monitoring/notifications.md#testing)
-- **Testing**: [Testing a service](develop/rmp/testing.md), [Rust](develop/languages/rust.md#testing), [C](develop/languages/c.md#testing), [C++](develop/languages/cpp.md#testing), [Python](develop/languages/python.md#testing), [JavaScript](develop/languages/js.md#testing), [Java](develop/languages/java.md#testing)
+- **Testing**: [Testing a service](develop/rmp/testing.md), [Rust](develop/rust/rmp.md#testing), [C](develop/c/rmp.md#testing), [C++](develop/cpp/rmp.md#testing), [Python](develop/python/rmp.md#testing), [JavaScript](develop/js/rmp.md#testing), [Java](develop/java/rmp.md#testing)
 - **Threads**: [Connecting](develop/rmp/connecting.md), [Serving topics](develop/rmp/serving-topics.md), [Slow work](develop/rmp/slow-work.md)
 - **Thresholds**: [Health checks](monitoring/health-checks.md#thresholds)
 - **`timeout`**: [Errors a client sees](reference/rmp-errors.md)
-- **TLS**: [TLS and secrets](rmp/tls-and-secrets.md), [Rust](develop/languages/rust.md#tls-and-secrets), [C](develop/languages/c.md#tls-and-secrets), [C++](develop/languages/cpp.md#tls-and-secrets), [Python](develop/languages/python.md#tls-and-secrets), [JavaScript](develop/languages/js.md#tls-and-secrets), [Java](develop/languages/java.md#tls-and-secrets), [glossary](glossary.md#tls)
+- **TLS**: [TLS and secrets](rmp/tls-and-secrets.md), [Rust](develop/rust/rmp.md#tls-and-secrets), [C](develop/c/rmp.md#tls-and-secrets), [C++](develop/cpp/rmp.md#tls-and-secrets), [Python](develop/python/rmp.md#tls-and-secrets), [JavaScript](develop/js/rmp.md#tls-and-secrets), [Java](develop/java/rmp.md#tls-and-secrets), [glossary](glossary.md#tls)
 - **`tls_mismatch`**: [Errors a client sees](reference/rmp-errors.md)
 - **Topic**: [Serving topics](develop/rmp/serving-topics.md), [protocol](reference/rmp-protocol.md#topic-names), [glossary](glossary.md#topic)
 - **Trigger**: [glossary](glossary.md#trigger)
@@ -250,11 +250,11 @@ defined there too.
 
 ## V
 
-- **Versions**: [C](develop/languages/c.md#versions)
+- **Versions**: [C](develop/c/getting-started.md#versions)
 
 ## W
 
-- **Warning**: [Warnings and errors](develop/rmp/warnings-and-errors.md), [Rust](develop/languages/rust.md#warnings-and-errors), [C](develop/languages/c.md#warnings-and-errors), [C++](develop/languages/cpp.md#warnings-and-errors), [Python](develop/languages/python.md#warnings-and-errors), [JavaScript](develop/languages/js.md#warnings-and-errors), [Java](develop/languages/java.md#warnings-and-errors), [glossary](glossary.md#warning)
+- **Warning**: [Warnings and errors](develop/rmp/warnings-and-errors.md), [Rust](develop/rust/rmp.md#warnings-and-errors), [C](develop/c/rmp.md#warnings-and-errors), [C++](develop/cpp/rmp.md#warnings-and-errors), [Python](develop/python/rmp.md#warnings-and-errors), [JavaScript](develop/js/rmp.md#warnings-and-errors), [Java](develop/java/rmp.md#warnings-and-errors), [glossary](glossary.md#warning)
 - **WebSocket**: [protocol](reference/rmp-protocol.md#connections)
 - **Worker pool**: [Slow work](develop/rmp/slow-work.md), [glossary](glossary.md#worker-pool)
 

@@ -1,4 +1,4 @@
-// The quick start in docs/develop/languages/js.md: a service with one topic, and a
+// The quick start in docs/develop/js/rmp.md: a service with one topic, and a
 // client asking it, in one program.
 //
 //     node quickstart.mjs [PORT]

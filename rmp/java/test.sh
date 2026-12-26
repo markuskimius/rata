@@ -27,6 +27,6 @@ echo "== the library as a module (src/test/module)"
 java --module-path build/modules -m rmp.consumer/rmp.consumer.Main || status=1
 echo "== the examples' own tests (rmp/examples/java/PricesTest.java)"
 java -cp build/examples PricesTest || status=1
-echo "== the examples: quick starts, and PRICES under rata"
+echo "== the examples: quick starts, and PRICES under rata (with MonitorStatus)"
 java -cp build/test-classes -Drmp.repo=../.. -Drmp.examples=build/examples io.github.markuskimius.rata.rmp.ExamplesTest || status=1
 exit $status

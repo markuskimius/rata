@@ -18,7 +18,18 @@ function connectError(e, opts) {
   if (UNTRUSTED.has(e.code)) return new RmpError('untrusted_cert', `the server's certificate isn't trusted: ${e.message}`);
   if (/SSL|TLS|EPROTO|wrong version/i.test(`${e.code} ${e.message}`)) return new RmpError('tls_mismatch', `TLS failed (${e.message}); the server may not use TLS`);
   if (e.code === 'ECONNRESET' && opts.tls !== 'plain') return new RmpError('tls_mismatch', 'the server closed the connection during TLS; it may not use TLS');
-  return new RmpError('connect_failed', `${opts.host}:${opts.port}: ${e.message}`);
+  return new RmpError('connect_failed', `${opts.host}:${opts.port}: ${reason(e)}`);
+}
+
+/** Why a connection failed. Node tries every address of a name like
+ * `localhost`, and when all fail it throws an AggregateError whose own
+ * message is empty: give the reasons of the attempts instead. */
+function reason(e) {
+  if (e instanceof AggregateError && e.errors?.length) {
+    const why = [...new Set(e.errors.map((x) => x.message || x.code || String(x)))];
+    return why.join('; ');
+  }
+  return e.message || e.code || String(e);
 }
 
 /** A connection to an RMP service. Requests run concurrently: each
@@ -108,7 +119,7 @@ export class Client {
     this.#buf = this.#buf.subarray(head);
     this.#sock.on('data', (d) => this.#data(d));
     this.#sock.on('close', () => this.#fail(new RmpError('closed', 'the server closed the connection')));
-    this.#sock.on('error', (e) => this.#fail(new RmpError('connect_failed', e.message)));
+    this.#sock.on('error', (e) => this.#fail(new RmpError('connect_failed', reason(e))));
     if (!o.secret) this.#data(Buffer.alloc(0));
     if (o.secret) {
       // A service that accepts secrets sends its challenge with the upgrade

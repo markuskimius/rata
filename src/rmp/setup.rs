@@ -331,7 +331,26 @@ pub fn client_options(rata: &Rata, cfg: &Config, name: &str) -> Result<ClientOpt
     let (host, port, eff) = if let Some(r) = cfg.remote(name) {
         (r.host.clone(), r.port, cfg.rmp_for(&r.rmp))
     } else {
-        let svc = cfg.lookup(name).map_err(|e| e.to_string())?;
+        let svc = cfg.lookup(name).map_err(|e| match e {
+            // Say which services a client can reach: local ones with a
+            // port, and remote ones.
+            crate::Error::UnknownService { name, .. } => {
+                let mut rmp: Vec<&str> = cfg
+                    .services
+                    .iter()
+                    .filter(|s| s.port.is_some())
+                    .map(|s| s.name.as_str())
+                    .collect();
+                rmp.extend(cfg.remotes.iter().map(|r| r.name.as_str()));
+                let list = if rmp.is_empty() {
+                    "none".to_string()
+                } else {
+                    rmp.join(", ")
+                };
+                format!("unknown service \"{name}\" (RMP services: {list})")
+            }
+            e => e.to_string(),
+        })?;
         let port = svc.port.ok_or_else(|| {
             format!(
                 "service \"{}\" doesn't serve RMP (it has no port)",
@@ -513,6 +532,34 @@ mod tests {
         let a = listen_addrs(&["10.0.0.5".into()], 1).unwrap();
         assert_eq!(a.len(), 3);
         assert!(a.contains(&"127.0.0.1:1".parse().unwrap()));
+    }
+
+    #[test]
+    fn an_unknown_name_lists_the_rmp_services() {
+        let tmp = tempfile::tempdir().unwrap();
+        let rata = Rata::from_path(tmp.path().canonicalize().unwrap()).unwrap();
+        let cfg = Config::parse(
+            "[[service]]\nname = \"API\"\nstart = \"api\"\nport = 7770\n\n\
+             [[service]]\nname = \"WORKER\"\nstart = \"worker\"\n\n\
+             [[service]]\nname = \"FEED\"\nhost = \"feed.example.com\"\nport = 7790\n",
+            Path::new("service.toml"),
+        )
+        .unwrap();
+        // Local services with a port, then remote ones; not WORKER (no port).
+        assert_eq!(
+            client_options(&rata, &cfg, "NOPE").unwrap_err(),
+            "unknown service \"NOPE\" (RMP services: API, FEED)"
+        );
+        assert!(
+            client_options(&rata, &cfg, "WORKER")
+                .unwrap_err()
+                .contains("doesn't serve RMP")
+        );
+        let empty = Config::parse("", Path::new("service.toml")).unwrap();
+        assert_eq!(
+            client_options(&rata, &empty, "NOPE").unwrap_err(),
+            "unknown service \"NOPE\" (RMP services: none)"
+        );
     }
 
     #[test]

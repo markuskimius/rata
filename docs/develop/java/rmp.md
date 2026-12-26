@@ -1,60 +1,24 @@
-# 47. RMP in Java
+# 45. RMP in Java
 
 <!-- nav -->
-[← 46. RMP in JavaScript](js.md) · [Contents](../../README.md) · [Part V. References →](../../reference/README.md)
+[← 44. Getting started with Java](getting-started.md) · [Contents](../../README.md) · [46. The PRICES example →](../rmp/prices.md)
 <!-- /nav -->
 
-The `rata-rmp` library: a client and a server, for Java 17 and later, with
-no dependencies (its own small JSON reader and writer, and the JDK's TLS).
+RMP is one feature of rata's Java library, `rata-rmp`, for Java 17 and
+later: an RMP client and server, with no dependencies (its own small JSON
+reader and writer, and the JDK's TLS). [Getting started with
+Java](getting-started.md) covers adding the library to a project, and a
+first program.
+
 This chapter builds the PRICES example service and its client; the chapters
-of [Programming with RMP](../rmp/prices.md) explain the ideas behind each
+of [RMP in depth](../rmp/prices.md) explain the ideas behind each
 section, and each section here links to its chapter there.
 
 The complete programs are in [rmp/examples/java](../../../rmp/examples/java):
 `PricesServer.java`, `PricesClient.java`, `PricesTest.java`, and
 `Quickstart.java`.
 
-## Install
-
-Maven:
-
-```xml
-<dependency>
-  <groupId>io.github.markuskimius</groupId>
-  <artifactId>rata-rmp</artifactId>
-  <version>0.0.6</version>
-</dependency>
-```
-
-Gradle:
-
-```kotlin
-implementation("io.github.markuskimius:rata-rmp:0.0.6")
-```
-
-The package is `io.github.markuskimius.rata.rmp`. To connect to services
-by name, set `RATA` to the rata install (the folder `rata init` made).
-
-### Modules
-
-The jar is a module, `io.github.markuskimius.rata.rmp`, which needs only
-`java.base`. A program that is a module requires it:
-
-<!-- example: rmp/examples/java/module/module-info.java#module -->
-```java
-module com.example.prices {
-    requires io.github.markuskimius.rata.rmp;
-}
-```
-
-On the class path, it works as any jar does. A runtime made with `jlink`
-for Java 17 to 21 also needs `--add-modules jdk.crypto.ec` for TLS with a
-rata install's certificates (from Java 22, that is part of `java.base`).
-
-`Rmp.VERSION` is the version of the library a program runs with; the
-jar's manifest has it as `Implementation-Version`.
-
-## Quick start
+## A first service
 
 A service with one topic, run by hand:
 
@@ -623,5 +587,5 @@ show its status.
 | `Rmp.VERSION` | This library's version |
 
 <!-- nav -->
-[← 46. RMP in JavaScript](js.md) · [Contents](../../README.md) · [Part V. References →](../../reference/README.md)
+[← 44. Getting started with Java](getting-started.md) · [Contents](../../README.md) · [46. The PRICES example →](../rmp/prices.md)
 <!-- /nav -->

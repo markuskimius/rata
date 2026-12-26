@@ -1,7 +1,7 @@
-# 35. Warnings and errors
+# 50. Warnings and errors
 
 <!-- nav -->
-[← 34. Serving topics](serving-topics.md) · [Contents](../../README.md) · [36. Slow work →](slow-work.md)
+[← 49. Serving topics](serving-topics.md) · [Contents](../../README.md) · [51. Slow work →](slow-work.md)
 <!-- /nav -->
 
 Use an **error** for a request that can't be carried out: bad content, an
@@ -31,9 +31,9 @@ Codes are your own, except for the [standard ones](../../reference/rmp-protocol.
 use `invalid_content` for content that doesn't fit the topic.
 
 <!-- in-code -->
-**In code:** [Rust](../languages/rust.md#warnings-and-errors) · [C](../languages/c.md#warnings-and-errors) · [C++](../languages/cpp.md#warnings-and-errors) · [Python](../languages/python.md#warnings-and-errors) · [JavaScript](../languages/js.md#warnings-and-errors) · [Java](../languages/java.md#warnings-and-errors)
+**In code:** [Rust](../rust/rmp.md#warnings-and-errors) · [C](../c/rmp.md#warnings-and-errors) · [C++](../cpp/rmp.md#warnings-and-errors) · [Python](../python/rmp.md#warnings-and-errors) · [JavaScript](../js/rmp.md#warnings-and-errors) · [Java](../java/rmp.md#warnings-and-errors)
 <!-- /in-code -->
 
 <!-- nav -->
-[← 34. Serving topics](serving-topics.md) · [Contents](../../README.md) · [36. Slow work →](slow-work.md)
+[← 49. Serving topics](serving-topics.md) · [Contents](../../README.md) · [51. Slow work →](slow-work.md)
 <!-- /nav -->

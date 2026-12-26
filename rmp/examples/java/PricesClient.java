@@ -1,6 +1,6 @@
 // Ask the example PRICES service for prices, change one, and read its status.
 //
-// docs/develop/languages/java.md walks through it. RATA must name the rata install that
+// docs/develop/java/rmp.md walks through it. RATA must name the rata install that
 // runs PRICES.
 //
 //     java -cp rata-rmp.jar:. PricesClient                 # connect by name, from $RATA
