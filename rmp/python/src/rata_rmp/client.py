@@ -41,6 +41,24 @@ def _ssl_error(e: ssl.SSLError) -> RmpError:
     return RmpError("tls_mismatch", f"TLS failed ({e.reason or e}); the server may not use TLS")
 
 
+def _issues(raw: Any) -> list[Issue]:
+    """A reply's error list, checked: invalid_message unless every issue
+    has a valid level and string code and message."""
+    if not isinstance(raw, list):
+        raise RmpError("invalid_message", "a reply whose error isn't a list")
+    out = []
+    for i in raw:
+        if not (
+            isinstance(i, dict)
+            and i.get("level") in ("warn", "error")
+            and isinstance(i.get("code"), str)
+            and isinstance(i.get("message"), str)
+        ):
+            raise RmpError("invalid_message", "a reply with an issue without a valid level, code, and message")
+        out.append(Issue(i["level"], i["code"], i["message"], i.get("detail")))
+    return out
+
+
 class _Parser:
     """Turns received bytes into replies and challenges."""
 
@@ -75,6 +93,8 @@ class _Parser:
             m = json.loads(payload)
         except ValueError as e:
             raise RmpError("invalid_message", f"not JSON from the server: {e}") from None
+        if not isinstance(m, dict):
+            raise RmpError("invalid_message", "the server sent JSON that isn't an object")
         kind = m.get("type")
         if kind == "reply":
             if m.get("status") not in ("ok", "warn", "error"):
@@ -85,13 +105,18 @@ class _Parser:
                 topic=m.get("topic"),
                 id=m.get("id"),
                 content_json=None if content is _MISSING else json.dumps(content, ensure_ascii=False),
-                error=[Issue(i["level"], i["code"], i["message"], i.get("detail")) for i in m.get("error", [])],
+                error=_issues(m.get("error", [])),
             )
         if kind == "challenge":
             return "challenge", m.get("nonce", "")
         if kind == "abort":
-            first = (m.get("abort") or [{}])[0]
-            raise RmpError(first.get("code", CLOSED), first.get("message", "the server aborted the connection"))
+            items = m.get("abort")
+            first = items[0] if isinstance(items, list) and items and isinstance(items[0], dict) else {}
+            code, message = first.get("code"), first.get("message")
+            raise RmpError(
+                code if isinstance(code, str) else CLOSED,
+                message if isinstance(message, str) else "the server aborted the connection",
+            )
         raise RmpError("invalid_message", f"the server sent a {kind!r} message")
 
 

@@ -251,8 +251,10 @@ fn under_rata(lang: &Lang) {
         let out = rata.cmd(&client, args);
         assert!(
             out.status.success(),
-            "prices_client {args:?}: {}",
-            text(&out)
+            "prices_client {args:?}: {}\nrata status -v PRICES:\n{}\nlog:\n{}",
+            text(&out),
+            text(&rata.cmd(binary("rata"), &["status", "-v", "PRICES"])),
+            rata.log()
         );
         String::from_utf8_lossy(&out.stdout).into_owned()
     };

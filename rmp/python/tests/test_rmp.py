@@ -128,6 +128,34 @@ class WireTests(unittest.TestCase):
         )
         self.assertEqual(_wire.reply_ok("ping", None, None), '{"type":"reply","topic":"ping","status":"ok"}')
 
+    def test_malformed_replies_are_invalid_message(self):
+        # Found by examples/rmp-fuzz.rs: an issue without a level raised KeyError.
+        from rata_rmp.client import _Parser
+
+        p = _Parser(1 << 20)
+        good = p._message(b'{"type":"reply","status":"warn","error":[{"level":"warn","code":"w","message":"m","detail":1}]}')
+        self.assertEqual(good[1].error[0].detail, 1)
+        for bad in [
+            b"[1]",
+            b'"reply"',
+            b'{"type":"reply","status":"warn","error":[{"code":"w","message":"m"}]}',
+            b'{"type":"reply","status":"warn","error":[{"level":"info","code":"w","message":"m"}]}',
+            b'{"type":"reply","status":"warn","error":[{"level":"warn","code":1,"message":"m"}]}',
+            b'{"type":"reply","status":"warn","error":[{"level":"warn","code":"w"}]}',
+            b'{"type":"reply","status":"warn","error":["x"]}',
+            b'{"type":"reply","status":"warn","error":{"level":"warn"}}',
+        ]:
+            with self.assertRaises(RmpError, msg=bad) as e:
+                p._message(bad)
+            self.assertEqual(e.exception.code, "invalid_message", bad)
+        for abort in [b'{"type":"abort"}', b'{"type":"abort","abort":"x"}', b'{"type":"abort","abort":[1]}', b'{"type":"abort","abort":[{"code":2}]}']:
+            with self.assertRaises(RmpError) as e:
+                p._message(abort)
+            self.assertEqual(e.exception.code, "closed", abort)
+        with self.assertRaises(RmpError) as e:
+            p._message(b'{"type":"abort","abort":[{"code":"shutdown","message":"bye"}]}')
+        self.assertEqual((e.exception.code, e.exception.message), ("shutdown", "bye"))
+
 
 @unittest.skipUnless(binary("rmp"), "needs the rmp binary")
 class ConformanceTests(unittest.TestCase):

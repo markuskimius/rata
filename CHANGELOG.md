@@ -6,6 +6,14 @@ follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Fixed
+
+- The Python RMP client raises `RmpError` `invalid_message`, not
+  `KeyError` or `AttributeError`, for a reply whose `error` list holds an
+  issue without a valid `level`, `code`, or `message`, or for a message
+  that isn't a JSON object, and no longer fails on a malformed `abort`.
+  Found by the fuzzer.
+
 ### Documentation
 
 - A guide to programming with RMP: `docs/rmp/guide.md` explains the ideas
