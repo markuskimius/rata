@@ -1,7 +1,7 @@
 //! `rata install`: render the config sources in `$RATA/*/cfg/*.toml` into
 //! a read-only `$RATA/work/cfg`.
 //!
-//! Each source is a rex TOML template (see `docs/rex.md`). Templates may
+//! Each source is a rex TOML template (see `docs/rex/templates.md`). Templates may
 //! `include` other files; relative paths start from `$RATA`. Every file is
 //! rendered and validated before anything changes; then the new directory
 //! replaces the old one with two renames. The design is in

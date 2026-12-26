@@ -1,7 +1,8 @@
 //! rex errors.
 //!
 //! Every error has a code of the form `rex.<category>.<kind>`; see
-//! `docs/rex.md`. Codes never change; messages may be reworded.
+//! `docs/reference/rex-errors.md`. Codes never change; messages may be
+//! reworded.
 
 use std::borrow::Cow;
 use std::fmt;

@@ -1,7 +1,7 @@
-# 2. Connecting
+# 27. Connecting
 
 <!-- nav -->
-[← 1. Introduction](introduction.md) · [Contents](../README.md) · [3. Sending requests →](sending-requests.md)
+[← 26. What RMP is](introduction.md) · [Contents](../../README.md) · [28. Sending requests →](sending-requests.md)
 <!-- /nav -->
 
 A client connects to a service in one of two ways:
@@ -26,9 +26,9 @@ task, in async code): to share one, take turns with a lock, or give each
 thread its own. The Java client can be shared between threads.
 
 <!-- in-code -->
-**In code:** [Rust](../languages/rust.md#connecting) · [C](../languages/c.md#connecting) · [C++](../languages/cpp.md#connecting) · [Python](../languages/python.md#connecting) · [JavaScript](../languages/js.md#connecting) · [Java](../languages/java.md#connecting)
+**In code:** [Rust](../../rmp/languages/rust.md#connecting) · [C](../../rmp/languages/c.md#connecting) · [C++](../../rmp/languages/cpp.md#connecting) · [Python](../../rmp/languages/python.md#connecting) · [JavaScript](../../rmp/languages/js.md#connecting) · [Java](../../rmp/languages/java.md#connecting)
 <!-- /in-code -->
 
 <!-- nav -->
-[← 1. Introduction](introduction.md) · [Contents](../README.md) · [3. Sending requests →](sending-requests.md)
+[← 26. What RMP is](introduction.md) · [Contents](../../README.md) · [28. Sending requests →](sending-requests.md)
 <!-- /nav -->

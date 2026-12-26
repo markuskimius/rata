@@ -1,6 +1,7 @@
 //! rex: the rata expression language.
 //!
-//! The language is described in `docs/rex.md`, and the design in
+//! The language is described in Part VI of the book, `docs/rex/`, with
+//! the built-ins in `docs/reference/rex-functions.md`; the design is in
 //! `docs/design/rex.md`.
 //!
 //! ```

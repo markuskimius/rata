@@ -154,7 +154,7 @@ pub enum SecretSetting {
 }
 
 /// RMP settings of a service or, at the top of the file, the defaults for
-/// every service. `None` means not set here. See `docs/rmp/reference/protocol.md`.
+/// every service. `None` means not set here. See `docs/reference/rmp-protocol.md`.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct RmpSettings {
     /// Which authority to trust for the service, or no TLS.

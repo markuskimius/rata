@@ -1,5 +1,5 @@
 //! RMP, the rata messaging protocol: JSON messages over WebSocket over TCP,
-//! with optional TLS. See `docs/rmp/reference/protocol.md` for the protocol and
+//! with optional TLS. See `docs/reference/rmp-protocol.md` for the protocol and
 //! `docs/design/rmp.md` for the reasons behind it. `docs/rmp/languages/rust.md` is the
 //! programming guide, with tested examples.
 //!

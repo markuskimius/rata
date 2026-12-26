@@ -16,7 +16,7 @@ use std::net::{SocketAddr, TcpStream};
 use std::time::{Duration, Instant};
 
 /// The secret the conformance server accepts (the test vector in
-/// `docs/rmp/reference/protocol.md`).
+/// `docs/reference/rmp-protocol.md`).
 pub const SECRET: &str = "rmp1_AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8";
 
 /// The conformance server's `max_message`.

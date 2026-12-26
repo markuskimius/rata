@@ -2,8 +2,8 @@
 #
 # Each [[service]] table defines one service. Services start in the order
 # they appear here and stop in reverse order. Run `rata check` to validate
-# this file. See docs/service.example.toml in the rata repository, or the
-# README, for every option.
+# this file. Every option is in the rata book, in the repository's
+# docs/reference/service-toml.md.
 version = 1
 
 # RMP, the rata messaging protocol, listens on this machine only by default.

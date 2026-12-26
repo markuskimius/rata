@@ -100,7 +100,7 @@ Config:
   Edit the config sources in $RATA/core/cfg (and other $RATA/*/cfg
   directories), then run 'rata install' to render them into the read-only
   $RATA/work/cfg. The sources are TOML templates that can use rex
-  expressions ({{ ... }}); see docs/rex.md.
+  expressions ({{ ... }}); see docs/rex/README.md.
 
 Environment:
   RATA  Required. Absolute path to the root directory of this rata install.
@@ -248,8 +248,9 @@ directory and file name patterns, and can compress files with gzip after
 one age, then either delete them or move them to a permanent archive after
 another. Ages count from each file's last-modified time. Every action
 applies only to files in the rule's directory; rata never changes or
-deletes anything it moved. The current log of a running service and today's
-monitor files are never touched.
+deletes anything it moved. Files that may still be written are never
+touched: the current log of each running service and job, and today's
+monitor and job-run files.
 
 archive never asks questions, so it can run from cron, for example:
 
@@ -272,12 +273,12 @@ rata init never changes an existing install.";
 const INSTALL_AFTER_HELP: &str = "\
 Renders every $RATA/<package>/cfg/*.toml (core/cfg comes from rata init)
 into $RATA/work/cfg/*.toml, evaluating the rex expressions in them
-({{ ... }}, {% ... %}; see docs/rex.md). Every file is rendered and
-checked first, with the same checks as rata check; if any fails, nothing
-changes. Otherwise the new files replace the old ones, a file whose source
-is gone is removed, and work/cfg is made read-only: edit the sources, not
-the output. Each output file ends with a '#@ generated from' line, and
-'#@' lines in it name the source line of what follows.
+({{ ... }}, {% ... %}; see docs/rex/README.md). Every file is rendered
+and checked first, with the same checks as rata check; if any fails,
+nothing changes. Otherwise the new files replace the old ones, a file
+whose source is gone is removed, and work/cfg is made read-only: edit the
+sources, not the output. Each output file ends with a '#@ generated from'
+line, and '#@' lines in it name the source line of what follows.
 
 Sources may include other files ({% include path %}, relative to $RATA).
 The cron.toml and service.toml that rata init writes include every
@@ -314,7 +315,7 @@ struct Cli {
     #[command(subcommand)]
     command: Option<Command>,
 
-    /// Only print errors
+    /// Only print errors (mon: print nothing, only the exit status)
     #[arg(short, long, global = true)]
     quiet: bool,
 

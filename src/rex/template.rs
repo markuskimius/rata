@@ -1,6 +1,6 @@
 //! TOML templates: `{{ }}` substitutions and `{% %}` blocks, which hold
 //! rex and the statements `if`, `for`, and `include`, with `#@` line
-//! markers. See "TOML templates" in `docs/rex.md`.
+//! markers. See `docs/rex/templates.md`.
 //!
 //! Every output line keeps its source line's number until the first `for`
 //! pass or `include` adds lines: block lines and skipped lines become

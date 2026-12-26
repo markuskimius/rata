@@ -1,6 +1,6 @@
 //! RMP messages: parsing the envelope and writing each message type.
 //!
-//! See `docs/rmp/reference/protocol.md`. Parsing reads the envelope fields and keeps `content`
+//! See `docs/reference/rmp-protocol.md`. Parsing reads the envelope fields and keeps `content`
 //! (and the issue lists) as raw JSON, parsed only when asked for. Writing
 //! goes straight into a byte buffer, fields in the documented order.
 
@@ -31,7 +31,7 @@ pub mod kind {
     pub const ABORT: &str = "abort";
 }
 
-/// The built-in error codes (`docs/rmp/reference/protocol.md`, "Error codes").
+/// The built-in error codes (`docs/reference/rmp-protocol.md`, "Error codes").
 pub mod code {
     /// A required field is missing or has the wrong type.
     pub const INVALID_MESSAGE: &str = "invalid_message";

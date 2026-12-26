@@ -25,7 +25,7 @@ use std::net::{TcpStream, ToSocketAddrs};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
-/// A client library error: a code from `docs/rmp/reference/protocol.md` and a message. When
+/// A client library error: a code from `docs/reference/rmp-protocol.md` and a message. When
 /// the server aborts, the code is the abort's.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Error {

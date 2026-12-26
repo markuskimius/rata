@@ -45,7 +45,7 @@ package is typed (PEP 561) and passes `mypy --strict`.
   topic, TLS and secrets, testing, running under rata, and an API summary,
   with a complete example service.
 - [The RMP book](https://github.com/markuskimius/rata/blob/main/docs/rmp/README.md): the ideas, for every language, with a glossary and an index.
-- [The protocol](https://github.com/markuskimius/rata/blob/main/docs/rmp/reference/protocol.md): the wire format.
+- [The protocol](https://github.com/markuskimius/rata/blob/main/docs/reference/rmp-protocol.md): the wire format.
 
 ## Tests
 

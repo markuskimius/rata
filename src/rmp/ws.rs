@@ -28,7 +28,7 @@ pub mod op {
     pub const PONG: u8 = 0xA;
 }
 
-/// WebSocket close codes RMP uses (`docs/rmp/reference/protocol.md`, "Close codes").
+/// WebSocket close codes RMP uses (`docs/reference/rmp-protocol.md`, "Close codes").
 pub mod close {
     /// Normal close.
     pub const NORMAL: u16 = 1000;

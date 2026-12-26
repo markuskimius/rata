@@ -1,12 +1,12 @@
-# 14. Python
+# 39. Python
 
 <!-- nav -->
-[← 13. C++](cpp.md) · [Contents](../README.md) · [15. JavaScript →](js.md)
+[← 38. C++](cpp.md) · [Contents](../../README.md) · [40. JavaScript →](js.md)
 <!-- /nav -->
 
 The `rata-rmp` package: a blocking client, an asyncio client, and a server,
 for Python 3.10 and later, using the standard library only. This chapter
-builds the PRICES example service and its clients; [Part I](../README.md#part-i-concepts)
+builds the PRICES example service and its clients; [Part I](../README.md)
 explains the ideas behind each section, and each section here links to
 its chapter there.
 
@@ -152,7 +152,7 @@ def show_prices(client: Client, symbols: list[str]) -> None:
 
 Anything that keeps a request from getting a reply (no connection, a
 wrong secret, a timeout, the service stopping) raises `RmpError`, whose
-`code` is one of those in [Errors a client sees](../reference/client-errors.md).
+`code` is one of those in [Errors a client sees](../../reference/rmp-errors.md).
 Replies with status `warn` or `error` are not exceptions: they are
 answers. The client's `main`:
 
@@ -520,5 +520,5 @@ show its status.
 | `new_secret()` | A new secret's text |
 
 <!-- nav -->
-[← 13. C++](cpp.md) · [Contents](../README.md) · [15. JavaScript →](js.md)
+[← 38. C++](cpp.md) · [Contents](../../README.md) · [40. JavaScript →](js.md)
 <!-- /nav -->

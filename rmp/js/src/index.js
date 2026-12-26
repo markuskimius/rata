@@ -1,5 +1,5 @@
 // RMP, the rata messaging protocol, for Node: a client and a server.
-// The protocol is described in docs/rmp/reference/protocol.md in the rata repository.
+// The protocol is described in docs/reference/rmp-protocol.md in the rata repository.
 
 export { Client } from './client.js';
 export { BUILTIN_TOPICS, Checks, Server, ServerReply } from './server.js';

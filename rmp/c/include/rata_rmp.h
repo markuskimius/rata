@@ -1,7 +1,7 @@
 /*
  * rata_rmp.h: the C interface to RMP, the rata messaging protocol.
  * Generated from rmp/c/src/lib.rs by cbindgen; don't edit by hand.
- * The protocol is described in docs/rmp/reference/protocol.md.
+ * The protocol is described in docs/reference/rmp-protocol.md.
  */
 
 #ifndef RATA_RMP_H
@@ -62,7 +62,7 @@ typedef struct rmp_server rmp_server;
 // How a server runs.
 typedef struct rmp_server_options rmp_server_options;
 
-// A service's status, by the `status` topic convention (docs/rmp/reference/protocol.md): a
+// A service's status, by the `status` topic convention (docs/reference/rmp-protocol.md): a
 // level, a one-line summary, and fields of the service's own. A handler
 // fills one in; rmp_client_status returns one.
 typedef struct rmp_service_status rmp_service_status;
@@ -79,7 +79,7 @@ typedef struct {
   const char *detail_json;
 } rmp_issue;
 
-// An error: a code from docs/rmp/reference/protocol.md (such as `connect_failed` or
+// An error: a code from docs/reference/rmp-protocol.md (such as `connect_failed` or
 // `auth_invalid`) and a message for people, both NUL-terminated and cut to
 // fit.
 typedef struct {

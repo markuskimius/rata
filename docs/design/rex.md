@@ -1,4 +1,8 @@
-# Design: rex and `rata install`
+# Appendix D. Design: rex and `rata install`
+
+<!-- nav -->
+[← Appendix C. Design: scheduled jobs (RATA_CRON)](cron.md) · [Contents](../README.md) · [Appendix E. Design: RMP, the rata messaging protocol →](rmp.md)
+<!-- /nav -->
 
 Status: built in rata 0.7.0 (2026-12-03). Steps 1 to 5 of the build order
 are done; the bindings for other languages (step 6) are not. Template
@@ -370,3 +374,7 @@ Statements nest across blocks, so text between blocks can be a body.
 - Changeable variables (`var`), loops in rex itself, named arguments.
 - Trigonometry, date and time, bitwise operations, hashing and base64.
 - A `rata eval` command for trying expressions.
+
+<!-- nav -->
+[← Appendix C. Design: scheduled jobs (RATA_CRON)](cron.md) · [Contents](../README.md) · [Appendix E. Design: RMP, the rata messaging protocol →](rmp.md)
+<!-- /nav -->

@@ -1,4 +1,4 @@
-"""The `status` topic: a rata convention, not a built-in topic (docs/rmp/reference/protocol.md,
+"""The `status` topic: a rata convention, not a built-in topic (docs/reference/rmp-protocol.md,
 "The `status` topic"). A service that offers it returns an object with
 `level` ("ok", "warn", or "error": how it judges its own health) and
 `summary` (one line for people), next to fields of its own.

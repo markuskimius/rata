@@ -73,7 +73,7 @@ pub extern "C" fn rmp_level_name(level: c_int) -> *const c_char {
     }
 }
 
-/// An error: a code from docs/rmp/reference/protocol.md (such as `connect_failed` or
+/// An error: a code from docs/reference/rmp-protocol.md (such as `connect_failed` or
 /// `auth_invalid`) and a message for people, both NUL-terminated and cut to
 /// fit.
 #[repr(C)]
@@ -1084,7 +1084,7 @@ pub unsafe extern "C" fn rmp_server_free(s: *mut rmp_server) {
 
 // ---------------------------------------------------------------- status
 
-/// A service's status, by the `status` topic convention (docs/rmp/reference/protocol.md): a
+/// A service's status, by the `status` topic convention (docs/reference/rmp-protocol.md): a
 /// level, a one-line summary, and fields of the service's own. A handler
 /// fills one in; rmp_client_status returns one.
 pub struct rmp_service_status {

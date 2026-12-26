@@ -1,13 +1,13 @@
-# 15. JavaScript
+# 40. JavaScript
 
 <!-- nav -->
-[← 14. Python](python.md) · [Contents](../README.md) · [16. Java →](java.md)
+[← 39. Python](python.md) · [Contents](../../README.md) · [41. Java →](java.md)
 <!-- /nav -->
 
 The `rata-rmp` package: a client and a server for Node 22 and later, and a
 client for browsers, with no dependencies and with TypeScript declarations.
 This chapter builds the PRICES example service and its clients; [Part
-I](../README.md#part-i-concepts) explains the ideas behind each section, and each section
+I](../README.md) explains the ideas behind each section, and each section
 here links to its chapter there.
 
 The complete programs are in [rmp/examples/js](../../../rmp/examples/js):
@@ -233,7 +233,7 @@ async function showPricesById(client, symbols) {
 
 Anything that keeps a request from getting a reply (no connection, a
 wrong secret, a timeout, the service stopping) rejects with `RmpError`,
-whose `code` is one of those in [Errors a client sees](../reference/client-errors.md).
+whose `code` is one of those in [Errors a client sees](../../reference/rmp-errors.md).
 Replies with status `warn` or `error` are not rejections: they are
 answers. The client's `main`:
 
@@ -597,5 +597,5 @@ show its status.
 | `newSecret()` | A new secret's text |
 
 <!-- nav -->
-[← 14. Python](python.md) · [Contents](../README.md) · [16. Java →](java.md)
+[← 39. Python](python.md) · [Contents](../../README.md) · [41. Java →](java.md)
 <!-- /nav -->

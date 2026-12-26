@@ -1,7 +1,7 @@
-# 7. Status
+# 32. Status
 
 <!-- nav -->
-[← 6. Slow work](slow-work.md) · [Contents](../README.md) · [8. TLS and secrets →](tls-and-secrets.md)
+[← 31. Slow work](slow-work.md) · [Contents](../../README.md) · [33. TLS and secrets →](tls-and-secrets.md)
 <!-- /nav -->
 
 By a rata convention, a service can answer the topic `status` with how it
@@ -35,9 +35,9 @@ Keep the numbers it needs up to date as the service works, and have the
 handler only read them.
 
 <!-- in-code -->
-**In code:** [Rust](../languages/rust.md#status) · [C](../languages/c.md#status) · [C++](../languages/cpp.md#status) · [Python](../languages/python.md#status) · [JavaScript](../languages/js.md#status) · [Java](../languages/java.md#status)
+**In code:** [Rust](../../rmp/languages/rust.md#status) · [C](../../rmp/languages/c.md#status) · [C++](../../rmp/languages/cpp.md#status) · [Python](../../rmp/languages/python.md#status) · [JavaScript](../../rmp/languages/js.md#status) · [Java](../../rmp/languages/java.md#status)
 <!-- /in-code -->
 
 <!-- nav -->
-[← 6. Slow work](slow-work.md) · [Contents](../README.md) · [8. TLS and secrets →](tls-and-secrets.md)
+[← 31. Slow work](slow-work.md) · [Contents](../../README.md) · [33. TLS and secrets →](tls-and-secrets.md)
 <!-- /nav -->

@@ -1,14 +1,14 @@
-# 13. C++
+# 38. C++
 
 <!-- nav -->
-[← 12. C](c.md) · [Contents](../README.md) · [14. Python →](python.md)
+[← 37. C](c.md) · [Contents](../../README.md) · [39. Python →](python.md)
 <!-- /nav -->
 
 `rata_rmp.hpp`: a header-only C++17 wrapper over `librata_rmp`, the C
 library ([the C chapter](c.md)), with RAII objects, lambdas for handlers, and
 exceptions for errors. It has the same client and server, TLS, and
 secrets as rata itself. This chapter builds the PRICES example service and
-its client; [Part I](../README.md#part-i-concepts) explains the ideas behind each
+its client; [Part I](../README.md) explains the ideas behind each
 section, and each section here links to its chapter there.
 
 The complete programs are in [rmp/examples/cpp](../../../rmp/examples/cpp):
@@ -119,7 +119,7 @@ they need nothing else; it is not part of the library.
 
 Everything is in `namespace rata::rmp`. A call that fails throws
 `rata::rmp::Error`, with `code()` (one of the codes in [the
-guide](../reference/client-errors.md), or `invalid_argument`) and
+guide](../../reference/rmp-errors.md), or `invalid_argument`) and
 `message()`. `try_connect`, `try_request`, and `try_status` return a
 `Result` instead (`value` or `error`, and `true` if it has a value), for
 code that avoids exceptions.
@@ -234,7 +234,7 @@ void show_prices(Client& client, const std::vector<std::string>& symbols) {
 
 Anything that keeps a request from getting a reply (no connection, a
 wrong secret, a timeout, the service stopping) throws `Error`, whose
-`code()` is one of those in [Errors a client sees](../reference/client-errors.md).
+`code()` is one of those in [Errors a client sees](../../reference/rmp-errors.md).
 Replies with status `warn` or `error` are not exceptions: they are
 answers. The client's `main`:
 
@@ -661,5 +661,5 @@ PRICES  running  20125
 | `version()`, `RATA_RMP_VERSION_STRING` | The library's version, and the header's |
 
 <!-- nav -->
-[← 12. C](c.md) · [Contents](../README.md) · [14. Python →](python.md)
+[← 37. C](c.md) · [Contents](../../README.md) · [39. Python →](python.md)
 <!-- /nav -->

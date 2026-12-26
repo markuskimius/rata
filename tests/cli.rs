@@ -799,7 +799,7 @@ fn help_describes_install() {
     c.assert().code(0).stdout(
         predicate::str::contains("--check")
             .and(predicate::str::contains("--adopt"))
-            .and(predicate::str::contains("docs/rex.md"))
+            .and(predicate::str::contains("docs/rex/README.md"))
             .and(predicate::str::contains("<package>/include/cron.toml")),
     );
     let mut c = Command::cargo_bin("rata").unwrap();

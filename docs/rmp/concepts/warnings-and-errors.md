@@ -1,7 +1,7 @@
-# 5. Warnings and errors
+# 30. Warnings and errors
 
 <!-- nav -->
-[← 4. Serving topics](serving-topics.md) · [Contents](../README.md) · [6. Slow work →](slow-work.md)
+[← 29. Serving topics](serving-topics.md) · [Contents](../../README.md) · [31. Slow work →](slow-work.md)
 <!-- /nav -->
 
 Use an **error** for a request that can't be carried out: bad content, an
@@ -27,13 +27,13 @@ reply to send: every error and every warning not in `ignore`, errors
 first, whatever order they were found in. So a client sees all the
 problems at once, not one per attempt.
 
-Codes are your own, except for the [standard ones](../reference/protocol.md#error-codes):
+Codes are your own, except for the [standard ones](../../reference/rmp-protocol.md#error-codes):
 use `invalid_content` for content that doesn't fit the topic.
 
 <!-- in-code -->
-**In code:** [Rust](../languages/rust.md#warnings-and-errors) · [C](../languages/c.md#warnings-and-errors) · [C++](../languages/cpp.md#warnings-and-errors) · [Python](../languages/python.md#warnings-and-errors) · [JavaScript](../languages/js.md#warnings-and-errors) · [Java](../languages/java.md#warnings-and-errors)
+**In code:** [Rust](../../rmp/languages/rust.md#warnings-and-errors) · [C](../../rmp/languages/c.md#warnings-and-errors) · [C++](../../rmp/languages/cpp.md#warnings-and-errors) · [Python](../../rmp/languages/python.md#warnings-and-errors) · [JavaScript](../../rmp/languages/js.md#warnings-and-errors) · [Java](../../rmp/languages/java.md#warnings-and-errors)
 <!-- /in-code -->
 
 <!-- nav -->
-[← 4. Serving topics](serving-topics.md) · [Contents](../README.md) · [6. Slow work →](slow-work.md)
+[← 29. Serving topics](serving-topics.md) · [Contents](../../README.md) · [31. Slow work →](slow-work.md)
 <!-- /nav -->

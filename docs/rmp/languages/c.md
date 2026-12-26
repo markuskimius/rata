@@ -1,13 +1,13 @@
-# 12. C
+# 37. C
 
 <!-- nav -->
-[← 11. Rust](rust.md) · [Contents](../README.md) · [13. C++ →](cpp.md)
+[← 36. Rust](rust.md) · [Contents](../../README.md) · [38. C++ →](cpp.md)
 <!-- /nav -->
 
 `librata_rmp`: a blocking client and a server for C, with the same
 implementation, TLS, and secrets as rata itself (it wraps the Rust
 library). This chapter builds the PRICES example service and its client;
-[Part I](../README.md#part-i-concepts) explains the ideas behind each section, and
+[Part I](../README.md) explains the ideas behind each section, and
 each section here links to its chapter there. For C++, see
 [the C++ chapter](cpp.md).
 
@@ -199,7 +199,7 @@ The conventions, for every call:
   function; NULL is fine to release.
 - **Errors:** a call that can fail returns -1 or NULL and fills in an
   `rmp_error` (`code`, one of the codes in [the
-  guide](../reference/client-errors.md) or `invalid_argument`, and
+  guide](../../reference/rmp-errors.md) or `invalid_argument`, and
   `message`). The `rmp_error *` may be NULL.
 - **Strings** are UTF-8 and NUL-terminated. Those an object returns stay
   valid until it is freed; the library copies the ones you pass it.
@@ -366,7 +366,7 @@ static int show_prices(rmp_client *client, const char *const *symbols, size_t n,
 
 Anything that keeps a request from getting a reply (no connection, a
 wrong secret, a timeout, the service stopping) returns NULL (or -1) with
-the error's code in `err`; see [Errors a client sees](../reference/client-errors.md).
+the error's code in `err`; see [Errors a client sees](../../reference/rmp-errors.md).
 Replies with status `warn` or `error` are not failures: they are answers.
 The client's `main`:
 
@@ -894,5 +894,5 @@ PRICES  running  20125
 | `rmp_abi_version()`, `RMP_ABI_VERSION` | Check the library matches the header |
 
 <!-- nav -->
-[← 11. Rust](rust.md) · [Contents](../README.md) · [13. C++ →](cpp.md)
+[← 36. Rust](rust.md) · [Contents](../../README.md) · [38. C++ →](cpp.md)
 <!-- /nav -->

@@ -1,7 +1,7 @@
-# 17. The protocol
+# 53. The RMP protocol
 
 <!-- nav -->
-[← 16. Java](../languages/java.md) · [Contents](../README.md) · [18. Errors a client sees →](client-errors.md)
+[← 52. REX error codes](rex-errors.md) · [Contents](../README.md) · [54. RMP errors a client sees →](rmp-errors.md)
 <!-- /nav -->
 
 **Status: draft.** This describes protocol version 1, which rata and the
@@ -9,7 +9,7 @@ RMP libraries implement. Details may still change before rata 1.0.
 
 This is the wire format, for people writing or debugging an RMP library.
 To write programs that use RMP, start with
-[Part I](../README.md#part-i-concepts).
+[Part I](../rmp/README.md).
 
 RMP is a client-server protocol: JSON messages over WebSocket over TCP.
 On top of one connection it can carry several application protocols.
@@ -20,7 +20,8 @@ back in any order.
 
 Libraries for RMP exist for C, C++, Rust, Python, Java, and JavaScript. rata's own services, starting with the monitor, are RMP
 servers, and the `rmp` command is a client. How a rata install configures
-RMP (ports, certificates, secrets) is in the README, under "Messaging".
+RMP (ports, certificates, secrets) is in
+[`service.toml`](service-toml.md#rmp-settings).
 
 Contents:
 
@@ -412,5 +413,5 @@ Services configure these in `service.toml`.
 `rmp conformance` plays them against any server; see its README.
 
 <!-- nav -->
-[← 16. Java](../languages/java.md) · [Contents](../README.md) · [18. Errors a client sees →](client-errors.md)
+[← 52. REX error codes](rex-errors.md) · [Contents](../README.md) · [54. RMP errors a client sees →](rmp-errors.md)
 <!-- /nav -->

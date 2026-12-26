@@ -1,5 +1,8 @@
 //! Tests for the language and the built-ins. Most cases come from the
-//! examples in `docs/rex.md`.
+//! examples in the book: Part VI (`docs/rex/`) and the Reference's
+//! `docs/reference/rex-functions.md` and `rex-errors.md`. The book's
+//! `rex` code blocks are run as they are (`book_rex_blocks`); its templates
+//! and error messages are copied into the `book_` tests at the end.
 
 use super::*;
 
@@ -938,4 +941,575 @@ fn template_statements_and_includes() {
     .unwrap_err();
     assert_eq!(e.code, "rex.syntax.token");
     assert!(e.message.contains("missing `;` before `if`"));
+}
+
+// The book. Every REX example in Part VI (docs/rex/) and in the
+// Reference's REX chapters is tested here: the `rex` code blocks by
+// `book_rex_blocks`, which reads the pages themselves, and the templates
+// and error messages by the tests after it, which copy them.
+
+/// The pages with ```rex blocks.
+const BOOK_PAGES: &[(&str, &str)] = &[
+    (
+        "docs/rex/values-and-syntax.md",
+        include_str!("../../docs/rex/values-and-syntax.md"),
+    ),
+    (
+        "docs/rex/operators-and-scope.md",
+        include_str!("../../docs/rex/operators-and-scope.md"),
+    ),
+    (
+        "docs/rex/functions.md",
+        include_str!("../../docs/rex/functions.md"),
+    ),
+    (
+        "docs/rex/errors.md",
+        include_str!("../../docs/rex/errors.md"),
+    ),
+    (
+        "docs/reference/rex-functions.md",
+        include_str!("../../docs/reference/rex-functions.md"),
+    ),
+];
+
+/// The examples in a page's ```rex blocks: (line, program, what `→`
+/// says). An example is the lines up to one with `→`; the program is
+/// everything before the `→`, and what follows it is the value, written
+/// as rex writes it, or an error code.
+fn rex_examples(page: &str, text: &str) -> Vec<(usize, String, String)> {
+    let mut out = Vec::new();
+    let mut in_block = false;
+    let mut code = String::new();
+    let mut start = 0;
+    for (n, line) in text.lines().enumerate() {
+        let t = line.trim();
+        if !in_block {
+            in_block = t == "```rex";
+            continue;
+        }
+        if t == "```" {
+            assert!(
+                code.trim().is_empty(),
+                "{page}:{}: an example without `→`",
+                start + 1
+            );
+            in_block = false;
+            code.clear();
+            continue;
+        }
+        if code.trim().is_empty() {
+            start = n;
+        }
+        match line.split_once('→') {
+            Some((before, after)) => {
+                code.push_str(before);
+                out.push((start + 1, code.trim().to_string(), after.trim().to_string()));
+                code.clear();
+            }
+            None => {
+                code.push_str(line);
+                code.push('\n');
+            }
+        }
+    }
+    out
+}
+
+#[test]
+fn book_rex_blocks() {
+    let mut failures = Vec::new();
+    let mut count = 0;
+    for (page, text) in BOOK_PAGES {
+        let examples = rex_examples(page, &text.replace("\r\n", "\n"));
+        assert!(!examples.is_empty(), "{page} has no ```rex examples");
+        for (line, src, want) in examples {
+            count += 1;
+            let got = match Env::new().eval(&src, "book") {
+                Ok(v) => v.to_string(),
+                Err(e) => e.code.to_string(),
+            };
+            if got != want {
+                failures.push(format!("{page}:{line}: {src}\n  want {want}\n  got  {got}"));
+            }
+        }
+    }
+    assert!(failures.is_empty(), "\n{}", failures.join("\n"));
+    assert!(count > 200, "only {count} examples");
+}
+
+#[test]
+fn rex_examples_are_read_from_blocks() {
+    let text = "```rex\n1 + 1  → 2\nconst a = 1;\na  → 1\n```\n```\n3 → 4\n```\n";
+    assert_eq!(
+        rex_examples("t", text),
+        [
+            (2, "1 + 1".to_string(), "2".to_string()),
+            (3, "const a = 1;\na".to_string(), "1".to_string()),
+        ]
+    );
+}
+
+/// Each line, with the padding before a `#@` marker's `[file:line]`
+/// collapsed to one space.
+fn marker_lines(text: &str) -> Vec<String> {
+    text.lines()
+        .map(|l| match l.rfind(" [") {
+            Some(i) if l.starts_with("#@") => format!("{} {}", l[..i].trim_end(), &l[i + 1..]),
+            _ => l.trim_end().to_string(),
+        })
+        .collect()
+}
+
+/// Whether `got` is what the book shows: the same lines, where a line of
+/// `want` ending in `...` stands for any line that starts with the rest.
+fn as_shown(got: &str, want: &str) -> bool {
+    let (got, want) = (marker_lines(got), marker_lines(want));
+    got.len() == want.len()
+        && got
+            .iter()
+            .zip(&want)
+            .all(|(g, w)| match w.strip_suffix("...") {
+                Some(prefix) => g.starts_with(prefix),
+                None => g == w,
+            })
+}
+
+/// A scratch `$RATA` with these files.
+fn scratch(files: &[(&str, &str)]) -> (tempfile::TempDir, crate::env::Rata) {
+    let dir = tempfile::tempdir().unwrap();
+    for (p, t) in files {
+        let path = dir.path().join(p);
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        std::fs::write(path, t).unwrap();
+    }
+    std::fs::create_dir_all(dir.path().join("core/cfg")).unwrap();
+    let rata = crate::env::Rata::from_path(dir.path()).unwrap();
+    (dir, rata)
+}
+
+/// Render `$RATA/<rel>` as `rata install` does: the text, or the error
+/// as printed.
+fn install_render(rata: &crate::env::Rata, rel: &str) -> std::result::Result<String, String> {
+    let srcs = crate::install::sources(rata).unwrap();
+    let src = srcs.iter().find(|s| s.rel == rel).unwrap();
+    crate::install::render(rata, src, "now")
+}
+
+/// docs/rex/tutorial.md: the workers, the condition, and the package
+/// added to the service.toml that `rata init` writes.
+const TUTORIAL_WORKERS: &str = r#"{%
+  const workers = ["W1", "W2", "W3"];
+  const base    = 9100;
+%}
+{% for [i, name] in enumerate(workers) %}
+[[service]]
+name  = "{{ name }}"
+start = "${RATA}/bin/worker --id {{ lower(name) }} --port {{ base + i }}"
+{% end %}
+"#;
+
+const TUTORIAL_REPORTS: &str = r#"{% if env("WITH_REPORTS", "no") == "yes" %}
+[[service]]
+name  = "REPORTS"
+start = "${RATA}/bin/reports"
+{% end %}
+"#;
+
+const TUTORIAL_SHOP: &str = r#"[[service]]
+name  = "{{ upper(rata.package) }}_WEB"
+start = "${RATA}/shop/bin/web"
+"#;
+
+fn tutorial_service_toml() -> String {
+    let init = include_str!("../../docs/init.service.toml").replace("\r\n", "\n");
+    let at = init
+        .find("# Services provided by other packages")
+        .expect("the include comment");
+    format!(
+        "{}{TUTORIAL_WORKERS}\n{TUTORIAL_REPORTS}\n{}",
+        &init[..at],
+        &init[at..]
+    )
+}
+
+#[test]
+fn book_tutorial() {
+    let service = tutorial_service_toml();
+    let (_dir, rata) = scratch(&[
+        ("core/cfg/service.toml", &service),
+        ("shop/include/service.toml", TUTORIAL_SHOP),
+    ]);
+    let out = install_render(&rata, "core/cfg/service.toml").unwrap();
+    let lines = marker_lines(&out);
+
+    // Three workers.
+    let workers = r#"#@ for [i, name] in enumerate(workers): pass 1 of 3, i = 0, name = "W1" [core/cfg/service.toml:50]
+[[service]]
+name  = "W1"
+start = "${RATA}/bin/worker --id w1 --port 9100"
+#@ for [i, name] in enumerate(workers): pass 2 of 3, i = 1, name = "W2" [core/cfg/service.toml:50]
+[[service]]
+name  = "W2"
+start = "${RATA}/bin/worker --id w2 --port 9101"
+#@ for [i, name] in enumerate(workers): pass 3 of 3, i = 2, name = "W3" [core/cfg/service.toml:50]
+[[service]]
+name  = "W3"
+start = "${RATA}/bin/worker --id w3 --port 9102"
+#@ end for                                           [core/cfg/service.toml:54]"#;
+    let at = lines.iter().position(|l| l.starts_with("#@ for")).unwrap();
+    assert_eq!(lines[at - 4..at], ["", "", "", ""], "{out}");
+    let want = marker_lines(workers);
+    assert_eq!(lines[at..at + want.len()], want[..], "{out}");
+
+    // A condition, false.
+    let reports = r#"#@ if env("WITH_REPORTS", "no") == "yes" → false     [core/cfg/service.toml:56]
+
+
+
+#@ end if                                            [core/cfg/service.toml:60]"#;
+    let want = marker_lines(reports);
+    let at = lines.iter().position(|l| l.starts_with("#@ if")).unwrap();
+    assert_eq!(lines[at..at + want.len()], want[..], "{out}");
+
+    // A package.
+    let shop = r#"#@ include glob("*/include/service.toml")            [core/cfg/service.toml:65]
+#@ begin shop/include/service.toml, included from core/cfg/service.toml:64 [shop/include/service.toml:1]
+[[service]]
+name  = "SHOP_WEB"
+start = "${RATA}/shop/bin/web"
+#@ end shop/include/service.toml                     [core/cfg/service.toml:65]"#;
+    let want = marker_lines(shop);
+    let at = lines
+        .iter()
+        .position(|l| l.starts_with("#@ include"))
+        .unwrap();
+    assert_eq!(lines[at..at + want.len()], want[..], "{out}");
+    assert!(
+        lines[at + want.len()]
+            .starts_with("#@ generated from core/cfg/service.toml by rata install "),
+        "{out}"
+    );
+
+    // A condition, true: `env` stands in for WITH_REPORTS=yes.
+    let srcs = crate::install::sources(&rata).unwrap();
+    let src = srcs
+        .iter()
+        .find(|s| s.rel == "core/cfg/service.toml")
+        .unwrap();
+    let mut env = crate::install::template_env(&rata, src);
+    env.register("env", |_| Ok(Value::from("yes")));
+    let out = template::render_toml(&env, &Source::new("core/cfg/service.toml", service.clone()))
+        .unwrap();
+    let lines = marker_lines(&out);
+    let reports = r#"#@ if env("WITH_REPORTS", "no") == "yes" → true      [core/cfg/service.toml:56]
+[[service]]
+name  = "REPORTS"
+start = "${RATA}/bin/reports"
+#@ end if                                            [core/cfg/service.toml:60]"#;
+    let want = marker_lines(reports);
+    let at = lines.iter().position(|l| l.starts_with("#@ if")).unwrap();
+    assert_eq!(lines[at..at + want.len()], want[..], "{out}");
+
+    // An error.
+    std::fs::write(
+        rata.core_cfg_dir().join("service.toml"),
+        service.replace("lower(name)", "lower(nme)"),
+    )
+    .unwrap();
+    let e = install_render(&rata, "core/cfg/service.toml").unwrap_err();
+    let want = r#"error[rex.name.unknown]: `nme` is not defined
+  --> core/cfg/service.toml:52:43
+   |
+52 | start = "${RATA}/bin/worker --id {{ lower(nme) }} --port {{ base + i }}"
+   |                                           ^^^
+   = hint: did you mean `name`?
+   = in for pass 1 of 3 (i = 0, name = "W1"), core/cfg/service.toml:49"#;
+    assert!(as_shown(&e, want), "{e}");
+}
+
+/// docs/rex/errors.md: "Reading an error" and "Errors in included files".
+#[test]
+fn book_errors() {
+    let source = r#"version = 1
+
+{%
+  const workers = ["W1", "W2", "W3"];
+  const worker_name = fn(n) {
+    "api-" + n
+  };
+%}
+{% for [i, name] in enumerate(workers) %}
+[[service]]
+name  = "{{ worker_name(i + 1) }}"
+start = "${RATA}/bin/worker --id {{ lower(name) }}"
+{% end %}
+"#;
+    let (_dir, rata) = scratch(&[("core/cfg/service.toml", source)]);
+    let e = install_render(&rata, "core/cfg/service.toml").unwrap_err();
+    let want = r#"error[rex.type.operand]: cannot add string and int
+ --> core/cfg/service.toml:6:5
+  |
+6 |     "api-" + n
+  |     ^^^^^^^^^^
+   = hint: convert with str()
+   = in fn worker_name, defined at core/cfg/service.toml:5:23
+   = called from core/cfg/service.toml:11:24
+   = in for pass 1 of 3 (i = 0, name = "W1"), core/cfg/service.toml:9"#;
+    assert!(as_shown(&e, want), "{e}");
+
+    // In an included file, as the tutorial leaves it.
+    let service = tutorial_service_toml();
+    let (_dir, rata) = scratch(&[
+        ("core/cfg/service.toml", &service),
+        (
+            "shop/include/service.toml",
+            &TUTORIAL_SHOP.replace("rata.package", "rata.pkg"),
+        ),
+    ]);
+    let e = install_render(&rata, "core/cfg/service.toml").unwrap_err();
+    let want = r#"error[rex.value.key]: no key "pkg"
+ --> shop/include/service.toml:2:23
+  |
+2 | name  = "{{ upper(rata.pkg) }}_WEB"
+  |                       ^^^^
+   = hint: use ["pkg", default] or ?. if it may be missing
+   = included from core/cfg/service.toml:64"#;
+    assert!(as_shown(&e, want), "{e}");
+
+    std::fs::write(
+        rata.root().join("shop/include/service.toml"),
+        TUTORIAL_SHOP.replace("start", "strat"),
+    )
+    .unwrap();
+    let e = install_render(&rata, "core/cfg/service.toml").unwrap_err();
+    let want = r#"error: work/cfg/service.toml: TOML parse error at line 76, column 1
+   |
+76 | strat = "${RATA}/shop/bin/web"
+   | ^^^^^
+unknown field `strat`, expected one of `name`, `description`, `start`, ...
+  = source: shop/include/service.toml:3
+  = included from core/cfg/service.toml:64"#;
+    assert!(as_shown(&e, want), "{e}");
+}
+
+/// docs/rex/errors.md: two levels of includes in cron.toml.
+#[cfg(feature = "cron")]
+#[test]
+fn book_errors_through_two_includes() {
+    let (_dir, rata) = scratch(&[
+        (
+            "core/cfg/cron.toml",
+            "version = 1\n\n[[job]]\nname = \"ARCHIVE\"\nschedule = \"@daily\"\ncommand = \"rata archive\"\n{% include glob(\"*/include/cron.toml\") %}\n",
+        ),
+        (
+            "foo/include/cron.toml",
+            "[[job]]\nname = \"FOO_CLEANUP\"\nschedule = \"@daily\"\ncommand = \"x\"\n{% include \"foo/include/extra.toml\" %}\n",
+        ),
+        (
+            "foo/include/extra.toml",
+            "[[job]]\nname = \"FOO_EXTRA\"\nshedule = \"@daily\"\ncommand = \"y\"\n",
+        ),
+    ]);
+    let e = install_render(&rata, "core/cfg/cron.toml").unwrap_err();
+    let want = r#"error: work/cfg/cron.toml: TOML parse error at line 17, column 1
+   |
+17 | shedule = "@daily"
+   | ^^^^^^^
+unknown field `shedule`, expected one of `name`, `description`, `schedule`, ...
+  = source: foo/include/extra.toml:3
+  = included from foo/include/cron.toml:5
+  = included from core/cfg/cron.toml:7"#;
+    assert!(as_shown(&e, want), "{e}");
+}
+
+/// docs/rex/errors.md: "Raising an error", in a template.
+#[test]
+fn book_assert_in_a_template() {
+    let text = "{%\n  const port = int(env(\"PORT\", \"8080\"));\n  assert(port > 1024, \"PORT must be above 1024\");\n%}\n";
+    for (port, ok) in [("8080", true), ("80", false)] {
+        let mut env = Env::new();
+        env.register("env", move |_| Ok(Value::from(port)));
+        let r = template::render_toml(&env, &Source::new("t.toml", text));
+        match r {
+            Ok(out) => assert!(ok, "{out}"),
+            Err(e) => {
+                assert!(!ok, "{e}");
+                assert_eq!(e.code, "rex.user.assert");
+                assert_eq!(e.message, "PORT must be above 1024");
+            }
+        }
+    }
+}
+
+/// docs/rex/README.md: the example at the top.
+#[test]
+fn book_part_opener() {
+    let text = r#"{%
+  const base    = 9100;
+  const workers = ["W1", "W2", "W3"];
+  const port    = fn(i) { base + i };
+%}
+{% for [i, name] in enumerate(workers) %}
+[[service]]
+name  = "{{ name }}"
+start = "${RATA}/bin/worker --id {{ lower(name) }} --port {{ port(i) }}"
+{% end %}
+"#;
+    let out = template::render_toml(&Env::new(), &Source::new("t.toml", text)).unwrap();
+    for (name, id, port) in [("W1", "w1", 9100), ("W2", "w2", 9101), ("W3", "w3", 9102)] {
+        assert!(out.contains(&format!(
+            "name  = \"{name}\"\nstart = \"${{RATA}}/bin/worker --id {id} --port {port}\"\n"
+        )));
+    }
+    let c = crate::config::Config::parse(
+        &format!("version = 1\n{out}"),
+        std::path::Path::new("service.toml"),
+    )
+    .unwrap();
+    assert_eq!(c.services.len(), 3);
+}
+
+/// docs/rex/templates.md: "Substitutions", whose comments say what each
+/// line becomes, and "Blocks".
+#[test]
+fn book_substitutions_and_blocks() {
+    let text = r#"{%
+  const base = 8080;
+  const name = "W1";
+%}
+port  = {{ base + 1 }}                     # port  = 8081
+hosts = {{ split("a,b", ",") }}            # hosts = ["a", "b"]
+db    = {{ {"host": "x", "port": 5432} }}  # db    = { host = "x", port = 5432 }
+path  = "{{ rata.root }}/log"              # path  = "/opt/rata/log"
+{{ "key-" + name }} = 1                    # key-W1 = 1
+"#;
+    let mut env = Env::new();
+    let mut o = Object::new();
+    o.insert("root".into(), Value::from("/opt/rata"));
+    env.set("rata", Value::object(o));
+    let out = template::render_toml(&env, &Source::new("t.toml", text)).unwrap();
+    let lines: Vec<&str> = out.lines().collect();
+    assert_eq!(lines[..4], ["", "", "", ""]);
+    for l in &lines[4..] {
+        let (value, comment) = l.rsplit_once(" # ").unwrap();
+        assert_eq!(value.trim_end(), comment, "{out}");
+    }
+
+    let text = "{%\n  const base = 8080;          # comments work here\n  const port = fn(n) { base + n };\n%}\nport = {{ port(1) }}\n";
+    let out = template::render_toml(&Env::new(), &Source::new("t.toml", text)).unwrap();
+    assert_eq!(out, "\n\n\n\nport = 8081\n");
+}
+
+/// docs/rex/templates.md: "`if` and `for`".
+#[test]
+fn book_if_and_for() {
+    let text = r#"{% const workers = ["W1", "W2"] %}
+{% if os() == "windows" %}
+[[service]]
+name  = "WINHELPER"
+start = "${RATA}/bin/winhelper"
+{% elif os() == "macos" %}
+[[service]]
+name  = "MACHELPER"
+start = "${RATA}/bin/machelper"
+{% else %}
+[[service]]
+name  = "HELPER"
+start = "${RATA}/bin/helper"
+{% end %}
+
+{% for [i, name] in enumerate(workers) %}
+[[service]]
+name  = "{{ name }}"
+start = "${RATA}/bin/worker --port {{ 8080 + i }}"
+{% end %}
+"#;
+    let out = template::render_toml(&Env::new(), &Source::new("t.toml", text)).unwrap();
+    let c = crate::config::Config::parse(
+        &format!("version = 1\n{out}"),
+        std::path::Path::new("service.toml"),
+    )
+    .unwrap();
+    let names: Vec<&str> = c.services.iter().map(|s| s.name.as_str()).collect();
+    let helper = match std::env::consts::OS {
+        "windows" => "WINHELPER",
+        "macos" => "MACHELPER",
+        _ => "HELPER",
+    };
+    assert_eq!(names, [helper, "W1", "W2"]);
+    assert!(out.contains("start = \"${RATA}/bin/worker --port 8081\""));
+}
+
+/// The examples in the tables of docs/reference/rex-errors.md.
+#[test]
+fn book_error_code_tables() {
+    check_err(&[
+        // rex.syntax
+        ("1 +", "rex.syntax.token"),
+        ("a < b < c", "rex.syntax.token"),
+        ("const f = fn(x) { x }; f(x = 1)", "rex.syntax.token"),
+        ("\"abc", "rex.syntax.unclosed"),
+        ("/* x", "rex.syntax.unclosed"),
+        ("[1, 2", "rex.syntax.token"),
+        ("0x", "rex.syntax.number"),
+        ("012", "rex.syntax.number"),
+        ("1e400", "rex.syntax.number"),
+        (r#""\q""#, "rex.syntax.escape"),
+        (r#"{"a": 1, "a": 2}"#, "rex.syntax.key"),
+        ("const [...a, ...b] = [1]", "rex.syntax.pattern"),
+        ("fn(a = 1, b) { a }", "rex.syntax.pattern"),
+        ("const local = 1", "rex.syntax.reserved"),
+        ("const include = 1", "rex.syntax.reserved"),
+        // rex.name
+        ("const port = 1; prot + 1", "rex.name.unknown"),
+        ("{host: 1}", "rex.name.unknown"),
+        ("const a = 1; const a = 2", "rex.name.duplicate"),
+        ("const x = x + 1", "rex.name.uninitialized"),
+        // rex.type
+        ("\"api-\" + 1", "rex.type.operand"),
+        ("-\"x\"", "rex.type.operand"),
+        ("1 < \"2\"", "rex.type.operand"),
+        ("1 ? 2 : 3", "rex.type.condition"),
+        ("5(1)", "rex.type.call"),
+        ("upper(5)", "rex.type.arguments"),
+        (r#"[1, 2]["a"]"#, "rex.type.index"),
+        (r#"{"a": 1}[0]"#, "rex.type.index"),
+        (r#""abc"[0]"#, "rex.type.index"),
+        ("5?.x", "rex.type.index"),
+        ("{1: \"x\"}", "rex.type.key"),
+        ("[...{}]", "rex.type.spread"),
+        ("upper(...\"a\")", "rex.type.spread"),
+        ("const [a] = {}", "rex.type.pattern"),
+        ("const {} = []", "rex.type.pattern"),
+        // rex.value
+        (r#"{"a": 1}.b"#, "rex.value.key"),
+        ("[1, 2][5]", "rex.value.index"),
+        ("const [a, b] = [1, 2, 3]", "rex.value.pattern"),
+        (r#"const {"a": x} = {"a": 1, "b": 2}"#, "rex.value.pattern"),
+        (r#"const k = "a"; {k: 1, k: 2}"#, "rex.value.duplicate"),
+        ("9223372036854775807 + 1", "rex.value.overflow"),
+        ("1 / 0", "rex.value.division"),
+        ("1 // 0", "rex.value.division"),
+        ("1 % 0", "rex.value.division"),
+        ("int(\"abc\")", "rex.value.convert"),
+        ("bool(\"yes\")", "rex.value.convert"),
+        ("int(nan)", "rex.value.convert"),
+        ("floor(inf)", "rex.value.convert"),
+        ("range(0, 5, 0)", "rex.value.argument"),
+        ("split(\"s\", \"\")", "rex.value.argument"),
+        ("repeat(\"s\", -1)", "rex.value.argument"),
+        ("2 ** -1", "rex.value.argument"),
+        ("re_test(\"a\", \"(\")", "rex.value.regex"),
+        ("from_json(\"{\")", "rex.value.json"),
+        ("to_json(nan)", "rex.value.json"),
+        ("env(\"REX_TEST_SURELY_UNSET\")", "rex.value.env"),
+        // rex.io
+        ("glob(\"*.toml\")", "rex.io.disabled"),
+        // rex.user
+        ("error(\"set DB first\")", "rex.user.error"),
+        ("const port = 80; assert(port > 1024)", "rex.user.assert"),
+    ]);
+    if !cfg!(windows) {
+        check_err(&[("path_join(\"a\", \"/b\")", "rex.value.path")]);
+    }
 }

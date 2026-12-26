@@ -1,9 +1,10 @@
 # rata — notes for Claude
 
 `rata` is one package holding both the library and the CLI, with no
-workspace. User-facing docs are in
-`README.md`; keep it, `rata help` (`src/cli/mod.rs`), and `CHANGELOG.md` in
-sync with any behavior change.
+workspace. User-facing docs are the rata book in `docs/` (start at
+`docs/README.md`), with a short `README.md` as the front door; keep the
+book, `rata help` (`src/cli/mod.rs`), and `CHANGELOG.md` in sync with any
+behavior change.
 
 ## Layout
 
@@ -37,9 +38,13 @@ sync with any behavior change.
   `include` renders a child template with `Env::include_env`, checks for
   cycles, depth, and keys after an include, and writes `#@ begin`/`#@ end`
   markers with the include chain), `error.rs` (codes `rex.<category>.<kind>`
-  are a stable API). Reference: `docs/rex.md`; design:
-  `docs/design/rex.md`. Every example in `docs/rex.md` has a test in
-  `src/rex/tests.rs`; keep them in sync.
+  are a stable API). Documentation: the book's Part VI (`docs/rex/`) and
+  `docs/reference/rex-functions.md`, `rex-errors.md`; design:
+  `docs/design/rex.md`. Every example in them has a test in
+  `src/rex/tests.rs`: `book_rex_blocks` runs the `rex` code blocks of the
+  pages in `BOOK_PAGES` (each example ends in `→ value` or `→ rex.code`),
+  and templates and messages are copied into the `book_*` tests; keep them
+  in sync.
 - `src/install.rs` (feature `rex`): `rata install` (sources `*/cfg/*.toml`,
   render with `$RATA` as the rex file root and each included file's own
   `rata.file`/`rata.package`, validate, swap `work/cfg.new` in by rename,
@@ -79,7 +84,7 @@ sync with any behavior change.
   format is in `rmp/conformance/README.md`). `src/bin/rmp.rs`: the `rmp`
   command (`rmp test`, `rmp conformance`, `rmp conformance-server`). `testsvc --rmp NAME`
   serves RMP from the config for the end-to-end tests.
-  Protocol reference: `docs/rmp/reference/protocol.md` (its HMAC test vector is tested in
+  Protocol reference: `docs/reference/rmp-protocol.md` (its HMAC test vector is tested in
   `auth.rs`); design: `docs/design/rmp.md`; end-to-end tests:
   `src/rmp/tests.rs`. `bench/rmp/` is a standalone benchmark prototype,
   run on Linux by `.github/workflows/bench.yml`.
@@ -133,19 +138,36 @@ sync with any behavior change.
   Tests: `rmp/java/test.sh` (plain javac and java, no JUnit; it also
   checks the module on the module path);
   `pom.xml` is for packaging (`-P release` signs and publishes).
-- The RMP book, `docs/rmp/`: `README.md` (cover and contents),
-  `concepts/` (Part I, the ideas), `languages/` (Part II: `rust.md`,
-  `c.md`, `cpp.md`, `python.md`, `js.md`, `java.md`, all with the same
-  `##` sections, `SECTIONS`), `reference/` (Part III: `protocol.md`, the
-  wire format, and `client-errors.md`), `glossary.md`, `term-index.md`
-  (not `index.md`, which GitHub Pages would serve as the folder's page).
-  `BOOK` in `tests/docs.rs` is the outline: the contents, the chapter
-  numbers in each `# ` title, the `<!-- nav -->` blocks, and the
-  `<!-- in-code -->` lines of concept chapters are generated from it
-  (`RATA_WRITE_DOCS=1 cargo test --test docs`); the glossary and index must
-  stay sorted, and every glossary term must be in the index.
-  `docs/rmp.md` is a stub for old links. Every code block in a language
-  chapter is a region (`[doc: NAME]` … `[/doc]` comments) of a program under
+- The rata book, `docs/`: `README.md` (cover and generated contents),
+  `preface.md`; Parts, each a folder whose `README.md` opens it: I
+  `intro/`, II `services/`, III `monitoring/`, IV `jobs/`, V `archive/`,
+  VI `rex/`, VII `rmp/` (`concepts/`), VIII `rmp/languages/` (`rust.md`,
+  `c.md`, `cpp.md`, `python.md`, `js.md`, `java.md`, all with the same `##`
+  sections, `SECTIONS`), IX `library/`, X `reference/` (commands, every
+  config file's settings, files, environment, exit codes, REX functions
+  and errors, the RMP protocol and errors); appendices `upgrading.md`,
+  `design/*.md`, `contributing.md`, `glossary.md`, `term-index.md` (not
+  `index.md`, which GitHub Pages would serve as the folder's page). Guide
+  chapters explain and link to Part X for complete tables; don't repeat a
+  settings table in a guide chapter. `BOOK` in `tests/docs.rs` is the
+  outline: chapter numbers (through the whole book), part labels, the
+  `<!-- nav -->` blocks, the contents, each Part's `<!-- part-contents -->`
+  list, and the RMP concept chapters' `<!-- in-code -->` lines are
+  generated from it (`RATA_WRITE_DOCS=1 cargo test --test docs`); every
+  link and anchor must resolve; the glossary and index stay sorted, and
+  every glossary term is in the index. `docs/rmp.md` and `docs/rex.md` are
+  stubs for old links (`STUBS`). `tests/reference.rs` ties Part X to the
+  code: every command and option in the help must be in
+  `reference/commands.md` (and nothing more); each `*-toml.md` must list
+  exactly the keys its parser accepts (read from the parser's "expected one
+  of" error), with example values the parser takes; CSV columns, job state
+  fields, metrics, and notifier variables must be documented; every
+  ```` ```toml ```` block in docs/ must parse, unless marked
+  `<!-- toml: fragment -->` (templates, snippets), and blocks marked
+  `<!-- toml: service -->` (`monitor`, `cron`, `archive`) must pass that
+  parser. User-facing changes go into the book, not only the README, which
+  keeps just an overview, install, a quick start, and links.
+  RMP: every code block in a language chapter is a region (`[doc: NAME]` … `[/doc]` comments) of a program under
   `rmp/examples/<lang>/`, marked `<!-- example: PATH#NAME -->`; every
   region must be shown. `tests/docs.rs` checks blocks, sections, links,
   and anchors; `RATA_WRITE_DOCS=1 cargo test --test docs` rewrites the
@@ -154,7 +176,7 @@ sync with any behavior change.
   own tests, the quick start, and PRICES started by `rata start` in a
   scratch install with the clients run against it. Rust: cargo examples
   (`prices.rs` is a shared module) and `tests/rmp_examples.rs` (stop
-  signals via the `ctrlc` dev-dependency); C/C++: `rmp/c/tests/examples.rs`
+  signals via `rmp::signal`); C/C++: `rmp/c/tests/examples.rs`
   (Unix; `json_lite.h` is the examples' own minimal JSON); Python:
   `rmp/python/tests/test_examples.py`; JS: `rmp/js/tests/examples.test.js`
   (`.mjs` files; links `node_modules/rata-rmp` to `rmp/js`); Java:

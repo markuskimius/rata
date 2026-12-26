@@ -1,7 +1,7 @@
-# 9. Testing
+# 34. Testing
 
 <!-- nav -->
-[← 8. TLS and secrets](tls-and-secrets.md) · [Contents](../README.md) · [10. Running under rata →](running-under-rata.md)
+[← 33. TLS and secrets](tls-and-secrets.md) · [Contents](../../README.md) · [35. Running under rata →](running-under-rata.md)
 <!-- /nav -->
 
 Test a service in two layers:
@@ -25,9 +25,9 @@ Test a service in two layers:
    too.
 
 <!-- in-code -->
-**In code:** [Rust](../languages/rust.md#testing) · [C](../languages/c.md#testing) · [C++](../languages/cpp.md#testing) · [Python](../languages/python.md#testing) · [JavaScript](../languages/js.md#testing) · [Java](../languages/java.md#testing)
+**In code:** [Rust](../../rmp/languages/rust.md#testing) · [C](../../rmp/languages/c.md#testing) · [C++](../../rmp/languages/cpp.md#testing) · [Python](../../rmp/languages/python.md#testing) · [JavaScript](../../rmp/languages/js.md#testing) · [Java](../../rmp/languages/java.md#testing)
 <!-- /in-code -->
 
 <!-- nav -->
-[← 8. TLS and secrets](tls-and-secrets.md) · [Contents](../README.md) · [10. Running under rata →](running-under-rata.md)
+[← 33. TLS and secrets](tls-and-secrets.md) · [Contents](../../README.md) · [35. Running under rata →](running-under-rata.md)
 <!-- /nav -->

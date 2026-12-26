@@ -53,7 +53,7 @@ in its `module-info.java`. On the class path it works as any jar does.
   `rata stop` on Windows), and an API summary, with a complete example
   service.
 - [The RMP book](https://github.com/markuskimius/rata/blob/main/docs/rmp/README.md): the ideas, for every language, with a glossary and an index.
-- [The protocol](https://github.com/markuskimius/rata/blob/main/docs/rmp/reference/protocol.md): the wire format.
+- [The protocol](https://github.com/markuskimius/rata/blob/main/docs/reference/rmp-protocol.md): the wire format.
 
 ## Tests
 

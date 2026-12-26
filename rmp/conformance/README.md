@@ -1,7 +1,7 @@
 # RMP conformance suite
 
 Scripted exchanges that every RMP server must pass, whatever language it is
-written in. The protocol is in [`docs/rmp/reference/protocol.md`](../../docs/rmp/reference/protocol.md); where the
+written in. The protocol is in [`docs/reference/rmp-protocol.md`](../../docs/reference/rmp-protocol.md); where the
 two disagree, the spec wins and the suite has a bug.
 
 ```sh
@@ -34,7 +34,7 @@ Both offer these topics, besides the built-in `info` and `ping`:
 | `slow` | A slow handler (it must not hold up other requests): waits the content's number of milliseconds, then replies `ok` with that number. Only these count toward `max_inflight` in the Rust server; a server may count others too |
 | `fail` | Fails unexpectedly (throws, panics), so the server replies `handler_failed` |
 
-The conformance secret is the test vector in `docs/rmp/reference/protocol.md`:
+The conformance secret is the test vector in `docs/reference/rmp-protocol.md`:
 
 ```
 rmp1_AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8

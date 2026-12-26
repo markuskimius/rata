@@ -1,13 +1,13 @@
-# 18. Errors a client sees
+# 54. RMP errors a client sees
 
 <!-- nav -->
-[← 17. The protocol](protocol.md) · [Contents](../README.md) · [Appendix A. Glossary →](../glossary.md)
+[← 53. The RMP protocol](rmp-protocol.md) · [Contents](../README.md) · [Appendix A. Upgrading →](../upgrading.md)
 <!-- /nav -->
 
 Every library reports a failed call with an error code, and a failed
 request with a reply whose status is `error`. This chapter says what each
 code means to a client and what to do about it; the
-[protocol](protocol.md#error-codes) defines them.
+[protocol](rmp-protocol.md#error-codes) defines them.
 
 A library raises or returns an error with a code. Codes are stable; test
 them, not the messages.
@@ -32,5 +32,5 @@ status `error`, and `status()` raises them, with `invalid_status`, as
 errors. The others fail the connection or the call itself.
 
 <!-- nav -->
-[← 17. The protocol](protocol.md) · [Contents](../README.md) · [Appendix A. Glossary →](../glossary.md)
+[← 53. The RMP protocol](rmp-protocol.md) · [Contents](../README.md) · [Appendix A. Upgrading →](../upgrading.md)
 <!-- /nav -->

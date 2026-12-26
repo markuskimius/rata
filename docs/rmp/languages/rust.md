@@ -1,12 +1,12 @@
-# 11. Rust
+# 36. Rust
 
 <!-- nav -->
-[← 10. Running under rata](../concepts/running-under-rata.md) · [Contents](../README.md) · [12. C →](c.md)
+[← Part VIII. RMP in your language](README.md) · [Contents](../../README.md) · [37. C →](c.md)
 <!-- /nav -->
 
 The `rata` crate's `rmp` module (`rata::rmp`): a blocking client and a
 server whose network thread serves every connection. This chapter builds the
-PRICES example service and its client; [Part I](../README.md#part-i-concepts) explains
+PRICES example service and its client; [Part I](../README.md) explains
 the ideas behind each section, and each section here links to its chapter
 there.
 
@@ -204,7 +204,7 @@ fn show_prices(client: &mut Client, symbols: &[&str]) -> Result<(), Box<dyn Erro
 Anything that keeps a request from getting a reply (no connection, a
 wrong secret, a timeout, the service stopping) returns
 `Err(rmp::Error)`, whose `code` is one of those in
-[Errors a client sees](../reference/client-errors.md) and whose `Display` is
+[Errors a client sees](../../reference/rmp-errors.md) and whose `Display` is
 "message (code)". Replies with status `warn` or `error` are `Ok`: they are
 answers. The client's `main`:
 
@@ -690,5 +690,5 @@ changed them, so a new secret needs no restart.
 | `auth::new_secret()`, `auth::read_secret(&path)`, `auth::read_secrets(&path)`, `auth::parse_secrets(name, &text)` | Secrets |
 
 <!-- nav -->
-[← 10. Running under rata](../concepts/running-under-rata.md) · [Contents](../README.md) · [12. C →](c.md)
+[← Part VIII. RMP in your language](README.md) · [Contents](../../README.md) · [37. C →](c.md)
 <!-- /nav -->

@@ -1,7 +1,11 @@
-# RMP design notes
+# Appendix E. Design: RMP, the rata messaging protocol
+
+<!-- nav -->
+[← Appendix D. Design: rex and `rata install`](rex.md) · [Contents](../README.md) · [Appendix F. Contributing →](../contributing.md)
+<!-- /nav -->
 
 Why RMP is shaped the way it is. The protocol itself is in
-[the RMP book's protocol chapter](../rmp/reference/protocol.md), and
+[the RMP book's protocol chapter](../reference/rmp-protocol.md), and
 programming with it in [the RMP book](../rmp/README.md). Status:
 implemented in rata and the RMP libraries; the protocol is a draft.
 
@@ -114,7 +118,7 @@ implemented in rata and the RMP libraries; the protocol is a draft.
   `librata_rmp` and headers in the GitHub release, `rata-rmp` on PyPI and
   npm (`rmp` and `rata` are taken there), and `rata-rmp` on Maven Central
   (under the owner's `io.github` group).
-- **Consistency**: `docs/rmp/reference/protocol.md` is the authority; a conformance suite
+- **Consistency**: `docs/reference/rmp-protocol.md` is the authority; a conformance suite
   (`rmp/conformance/`, scripted frames and expected answers) runs against
   every server, every client runs against the Rust server, and a CI job
   pairs each language's client with each server.
@@ -130,3 +134,7 @@ implemented in rata and the RMP libraries; the protocol is a draft.
 - What the generated id's four-character prefix encodes.
 - Tapping, as its own protocol (`rmp tap`).
 - Linux measurements on tuned machines.
+
+<!-- nav -->
+[← Appendix D. Design: rex and `rata install`](rex.md) · [Contents](../README.md) · [Appendix F. Contributing →](../contributing.md)
+<!-- /nav -->

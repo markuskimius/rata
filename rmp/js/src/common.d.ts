@@ -12,7 +12,7 @@ export interface Issue {
   detail?: unknown;
 }
 
-/** An error with a code from docs/rmp/reference/protocol.md, such as connect_failed,
+/** An error with a code from docs/reference/rmp-protocol.md, such as connect_failed,
  * untrusted_cert, auth_invalid, timeout, or closed. */
 export declare class RmpError extends Error {
   constructor(code: string, message: string);

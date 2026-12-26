@@ -57,7 +57,7 @@ Exit codes: 0 every case passed, 2 a case failed, 3 the cases couldn't run.";
 const SERVER_HELP: &str = "\
 Serves the conformance topics on two ports of this machine: PORT accepts no
 secret, and PORT+1 requires the conformance secret (the test vector in
-docs/rmp/reference/protocol.md). Client libraries are tested against it.
+docs/reference/rmp-protocol.md). Client libraries are tested against it.
 Runs until stopped.";
 
 #[derive(Subcommand)]

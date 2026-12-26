@@ -1,7 +1,7 @@
 # librata_rmp: RMP for C and C++
 
 The C interface to RMP, the rata messaging protocol
-([the protocol](https://github.com/markuskimius/rata/blob/main/docs/rmp/reference/protocol.md)), and a header-only
+([the protocol](https://github.com/markuskimius/rata/blob/main/docs/reference/rmp-protocol.md)), and a header-only
 C++17 wrapper. It
 wraps the Rust implementation in `rata::rmp`, so C and C++ programs get the
 same client and server, TLS, and secrets as rata itself.

@@ -20,11 +20,13 @@
 //! | `archive` | | [`archive`](mod@archive): compressing, moving, and deleting old files (implies `monitor`) |
 //! | `cron` | | [`cron`](mod@cron): scheduled jobs and the `rata-cron` binary (implies `monitor`) |
 //! | `rex` | | [`rex`](mod@rex): the rata expression language, and [`install`](mod@install) |
-//! | `rmp` | | [`rmp`](mod@rmp): the rata messaging protocol, server and client (draft) |
-//! | `cli` | yes | `cli` and the `rata` binary (implies `service`, `monitor`, `archive`, `cron`, and `rex`) |
+//! | `rmp` | | [`rmp`](mod@rmp): the rata messaging protocol, server and client |
+//! | `cli` | yes | `cli` and the `rata` and `rmp` binaries (implies `service`, `monitor`, `archive`, `cron`, `rex`, and `rmp`) |
 //!
-//! Library users that do not need the CLI can depend on
-//! `rata = { version = "0.8", default-features = false, features = ["service"] }`.
+//! Library users that do not need the CLI can turn the default off, as in
+//! `rata = { version = "0.10", default-features = false, features = ["service"] }`.
+//! The rata book (`docs/README.md` in the repository) covers the library in
+//! its Part IX, and RMP in Rust in its chapter on Rust.
 
 #![warn(missing_docs)]
 // On docs.rs, show the feature each gated item needs.

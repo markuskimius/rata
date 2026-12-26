@@ -15,7 +15,7 @@ IssueLevel = Literal["warn", "error"]
 
 
 class RmpError(Exception):
-    """An error with a code from docs/rmp/reference/protocol.md (`connect_failed`,
+    """An error with a code from docs/reference/rmp-protocol.md (`connect_failed`,
     `auth_invalid`, ...) and a message for people."""
 
     def __init__(self, code: str, message: str):

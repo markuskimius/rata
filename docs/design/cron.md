@@ -1,8 +1,12 @@
-# Design: scheduled jobs (RATA_CRON)
+# Appendix C. Design: scheduled jobs (RATA_CRON)
+
+<!-- nav -->
+[← Appendix B. Design: health checks, system status, and alerts](alerts.md) · [Contents](../README.md) · [Appendix D. Design: rex and `rata install` →](rex.md)
+<!-- /nav -->
 
 Status: built in rata 0.6.0 (2026-11-28).
-The README is the user documentation; this file records the design and the
-reasons for it.
+The rata book is the user documentation (Part IV); this file records the
+design and the reasons for it.
 
 rata starts and stops long-running services, and the monitor watches them.
 This design adds **jobs**: commands that run on a schedule, finish, and
@@ -225,9 +229,9 @@ plus:
 job's own output, each with a time in the rata datetime format:
 
 ```text
-2026-11-28 03:15:00.004120558 -0500  rata-cron: ARCHIVE started (15 3 * * *), pid 48211: rata archive
+2026-11-28 03:15:00.004120558 -0500  rata-cron: ARCHIVE starting (15 3 * * *): rata archive
 ...the job's output...
-2026-11-28 03:16:42.500651311 -0500  rata-cron: ARCHIVE exited 0 after 1m42.497s (ok)
+2026-11-28 03:16:42.500651311 -0500  rata-cron: ARCHIVE exited 0 after 102.497s (ok)
 ```
 
 ### One run at a time
@@ -676,3 +680,7 @@ in `monitor.toml` that changes a job metric affects `rata mon` but not
 - `rata job history NAME`, read from the run CSV;
 - environment and working directory settings for each job;
 - reloading `cron.toml` without a restart.
+
+<!-- nav -->
+[← Appendix B. Design: health checks, system status, and alerts](alerts.md) · [Contents](../README.md) · [Appendix D. Design: rex and `rata install` →](rex.md)
+<!-- /nav -->

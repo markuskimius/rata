@@ -1,7 +1,11 @@
-# Design: health checks, system status, and alerts
+# Appendix B. Design: health checks, system status, and alerts
 
-Status: built in rata 0.5.0 (2026-11-28). The README is the user
-documentation; this records the design and why.
+<!-- nav -->
+[← Appendix A. Upgrading](../upgrading.md) · [Contents](../README.md) · [Appendix C. Design: scheduled jobs (RATA_CRON) →](cron.md)
+<!-- /nav -->
+
+Status: built in rata 0.5.0 (2026-11-28). The rata book is the user
+documentation (Part III); this records the design and why.
 
 rata-monitor already records host and per-service stats every interval.
 This adds:
@@ -143,7 +147,7 @@ stop markers.
 
 A service that serves RMP (it has a `port`) judges its own health better
 than the monitor can from outside. By a rata convention, its `status` topic
-returns an object with `level` and `summary` (see `docs/rmp/reference/protocol.md`). The
+returns an object with `level` and `summary` (see `docs/reference/rmp-protocol.md`). The
 monitor asks every local service with a port, other than itself, at each
 sample, on threads that run while the sample is taken (at most a third of
 the interval, and 5 s). The item's level is the `level` answered; its
@@ -496,3 +500,7 @@ Compared with 0.4:
 - silencing for maintenance;
 - built-in SMTP or webhook notifiers;
 - `rata mon --alerts`, for history.
+
+<!-- nav -->
+[← Appendix A. Upgrading](../upgrading.md) · [Contents](../README.md) · [Appendix C. Design: scheduled jobs (RATA_CRON) →](cron.md)
+<!-- /nav -->

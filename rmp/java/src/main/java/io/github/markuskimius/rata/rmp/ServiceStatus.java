@@ -6,7 +6,7 @@ import java.util.List;
 import java.util.Map;
 
 /** A service's status, by the {@code status} topic convention (a rata
- * convention, not a built-in topic; see docs/rmp/reference/protocol.md): its level
+ * convention, not a built-in topic; see docs/reference/rmp-protocol.md): its level
  * ({@code ok}, {@code warn}, or {@code error}), a one-line summary, and
  * its own fields (never {@code level} or {@code summary}). Immutable.
  *

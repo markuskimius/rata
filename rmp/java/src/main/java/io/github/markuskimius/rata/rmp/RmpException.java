@@ -1,6 +1,6 @@
 package io.github.markuskimius.rata.rmp;
 
-/** A failure with a code from docs/rmp/reference/protocol.md, such as {@code connect_failed},
+/** A failure with a code from docs/reference/rmp-protocol.md, such as {@code connect_failed},
  * {@code untrusted_cert}, {@code auth_invalid}, {@code timeout}, or
  * {@code closed}. */
 public class RmpException extends RuntimeException {

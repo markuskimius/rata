@@ -1,7 +1,7 @@
-# 1. Introduction
+# 26. What RMP is
 
 <!-- nav -->
-[Contents](../README.md) · [2. Connecting →](connecting.md)
+[← Part VII. Messaging with RMP](../../rmp/README.md) · [Contents](../../README.md) · [27. Connecting →](connecting.md)
 <!-- /nav -->
 
 RMP, the rata messaging protocol, lets programs ask each other for things:
@@ -12,7 +12,7 @@ and there is a library for each of Rust, C, C++, Python, JavaScript, and
 Java.
 
 This part of the book explains the ideas, for every language. Each
-chapter in [Part II](../README.md#part-ii-languages) shows the same ideas
+chapter in [Part II](../languages/README.md) shows the same ideas
 in one language, section by section, so you can read the idea here and
 the code there.
 
@@ -48,5 +48,5 @@ limits, and topics) and `ping` (nothing). `rmp test PRICES info` shows
 them.
 
 <!-- nav -->
-[Contents](../README.md) · [2. Connecting →](connecting.md)
+[← Part VII. Messaging with RMP](../../rmp/README.md) · [Contents](../../README.md) · [27. Connecting →](connecting.md)
 <!-- /nav -->

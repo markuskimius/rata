@@ -1,7 +1,7 @@
 # rata service configuration
 #
-# Copy this file to $RATA/work/cfg/service.toml and edit it.
-# Run `rata check` to validate it and see what each service matches.
+# Copy this file to $RATA/core/cfg/service.toml, edit it, and run
+# `rata install`. Then `rata check` shows what each service matches.
 
 # Config format version. Optional; only 1 is supported.
 version = 1
@@ -57,8 +57,10 @@ name = "PRICE_FEED"
 start = "${RATA}/bin/feed"
 
 # Optional. The port this service serves RMP on. RMP settings (such as
-# secret, cert, max_message, busy_poll) can follow; see README.md.
-port = 7768
+# secret, cert, max_message, busy_poll) can follow; see the rata book's
+# docs/reference/service-toml.md. Each service needs its own port: rata init
+# gives RATA_MONITOR 7767 and RATA_CRON 7768.
+port = 7770
 
 [[service]]
 # A service without start is a remote one: rata never starts it, and it is

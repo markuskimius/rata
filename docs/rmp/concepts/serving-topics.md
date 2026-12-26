@@ -1,7 +1,7 @@
-# 4. Serving topics
+# 29. Serving topics
 
 <!-- nav -->
-[← 3. Sending requests](sending-requests.md) · [Contents](../README.md) · [5. Warnings and errors →](warnings-and-errors.md)
+[← 28. Sending requests](sending-requests.md) · [Contents](../../README.md) · [30. Warnings and errors →](warnings-and-errors.md)
 <!-- /nav -->
 
 A service registers a **handler** for each topic. A handler gets the
@@ -26,9 +26,9 @@ or, if the connection is reset before they read the abort (as can happen on
 Windows), `closed` or `connect_failed`. Either way, connect again.
 
 <!-- in-code -->
-**In code:** [Rust](../languages/rust.md#serving-topics) · [C](../languages/c.md#serving-topics) · [C++](../languages/cpp.md#serving-topics) · [Python](../languages/python.md#serving-topics) · [JavaScript](../languages/js.md#serving-topics) · [Java](../languages/java.md#serving-topics)
+**In code:** [Rust](../../rmp/languages/rust.md#serving-topics) · [C](../../rmp/languages/c.md#serving-topics) · [C++](../../rmp/languages/cpp.md#serving-topics) · [Python](../../rmp/languages/python.md#serving-topics) · [JavaScript](../../rmp/languages/js.md#serving-topics) · [Java](../../rmp/languages/java.md#serving-topics)
 <!-- /in-code -->
 
 <!-- nav -->
-[← 3. Sending requests](sending-requests.md) · [Contents](../README.md) · [5. Warnings and errors →](warnings-and-errors.md)
+[← 28. Sending requests](sending-requests.md) · [Contents](../../README.md) · [30. Warnings and errors →](warnings-and-errors.md)
 <!-- /nav -->

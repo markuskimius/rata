@@ -1,7 +1,7 @@
-# 10. Running under rata
+# 35. Running under rata
 
 <!-- nav -->
-[← 9. Testing](testing.md) · [Contents](../README.md) · [11. Rust →](../languages/rust.md)
+[← 34. Testing](testing.md) · [Contents](../../README.md) · [Part VIII. RMP in your language →](../../rmp/languages/README.md)
 <!-- /nav -->
 
 A service becomes part of a rata install with an entry in
@@ -52,9 +52,9 @@ port, the certificate to trust, and the secret to prove. Clients there
 connect to it by name, the same way.
 
 <!-- in-code -->
-**In code:** [Rust](../languages/rust.md#running-under-rata) · [C](../languages/c.md#running-under-rata) · [C++](../languages/cpp.md#running-under-rata) · [Python](../languages/python.md#running-under-rata) · [JavaScript](../languages/js.md#running-under-rata) · [Java](../languages/java.md#running-under-rata)
+**In code:** [Rust](../../rmp/languages/rust.md#running-under-rata) · [C](../../rmp/languages/c.md#running-under-rata) · [C++](../../rmp/languages/cpp.md#running-under-rata) · [Python](../../rmp/languages/python.md#running-under-rata) · [JavaScript](../../rmp/languages/js.md#running-under-rata) · [Java](../../rmp/languages/java.md#running-under-rata)
 <!-- /in-code -->
 
 <!-- nav -->
-[← 9. Testing](testing.md) · [Contents](../README.md) · [11. Rust →](../languages/rust.md)
+[← 34. Testing](testing.md) · [Contents](../../README.md) · [Part VIII. RMP in your language →](../../rmp/languages/README.md)
 <!-- /nav -->

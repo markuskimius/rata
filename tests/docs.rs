@@ -1,52 +1,172 @@
-//! The RMP book (docs/rmp/): every code block in a language chapter is a
-//! region of an example program under rmp/examples/, which CI runs; every
-//! language chapter has the same sections; links and anchors resolve; the
-//! glossary and index are in order; and the contents, chapter numbers,
-//! navigation lines, and "In code" lines follow `BOOK`.
+//! The rata book (docs/): its outline (`BOOK`) gives every page its
+//! number and title, its navigation lines, the contents, each part's list
+//! of chapters, and the RMP concept chapters' "In code" lines; every code
+//! block in an RMP language chapter is a region of an example program
+//! under rmp/examples/, which CI runs; the language chapters have the same
+//! sections; links and anchors resolve; the glossary and index are sorted.
 //!
 //! `RATA_WRITE_DOCS=1 cargo test --test docs` rewrites the code blocks
-//! from the examples, and the generated parts from `BOOK`, instead of
-//! checking them.
+//! and the generated parts instead of checking them.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
 use std::path::{Path, PathBuf};
 
-/// The book's outline: parts, and their chapters' files under docs/rmp.
-/// Chapters in the parts are numbered from 1; the appendices are lettered.
-const BOOK: &[(&str, &[&str])] = &[
+/// The kind of a part of the book.
+#[derive(Clone, Copy, PartialEq)]
+enum Kind {
+    /// Unnumbered pages before Part I.
+    Front,
+    /// A numbered part (I, II, ...) with an opening page; its chapters
+    /// are numbered through the whole book.
+    Part,
+    /// Lettered appendices.
+    Appendices,
+}
+
+/// The book's outline (docs/): its parts, in order, with each part's
+/// opening page (its folder's README.md) and pages.
+const BOOK: &[(Kind, &str, Option<&str>, &[&str])] = &[
+    (Kind::Front, "Front matter", None, &["preface.md"]),
     (
-        "Part I: Concepts",
+        Kind::Part,
+        "Introducing rata",
+        Some("intro/README.md"),
         &[
-            "concepts/introduction.md",
-            "concepts/connecting.md",
-            "concepts/sending-requests.md",
-            "concepts/serving-topics.md",
-            "concepts/warnings-and-errors.md",
-            "concepts/slow-work.md",
-            "concepts/status.md",
-            "concepts/tls-and-secrets.md",
-            "concepts/testing.md",
-            "concepts/running-under-rata.md",
+            "intro/what-is-rata.md",
+            "intro/installing.md",
+            "intro/tour.md",
+            "intro/install-layout.md",
+            "intro/conventions.md",
         ],
     ),
     (
-        "Part II: Languages",
+        Kind::Part,
+        "Running services",
+        Some("services/README.md"),
         &[
-            "languages/rust.md",
-            "languages/c.md",
-            "languages/cpp.md",
-            "languages/python.md",
-            "languages/js.md",
-            "languages/java.md",
+            "services/configuring.md",
+            "services/processes.md",
+            "services/starting-and-stopping.md",
+            "services/packages.md",
         ],
     ),
     (
-        "Part III: Reference",
-        &["reference/protocol.md", "reference/client-errors.md"],
+        Kind::Part,
+        "Monitoring and alerts",
+        Some("monitoring/README.md"),
+        &[
+            "monitoring/rata-mon.md",
+            "monitoring/configuring.md",
+            "monitoring/health-checks.md",
+            "monitoring/notifications.md",
+            "monitoring/csv-files.md",
+        ],
     ),
-    ("Appendices", &["glossary.md", "term-index.md"]),
+    (
+        Kind::Part,
+        "Scheduled jobs",
+        Some("jobs/README.md"),
+        &[
+            "jobs/schedules.md",
+            "jobs/how-jobs-run.md",
+            "jobs/rata-job.md",
+        ],
+    ),
+    (
+        Kind::Part,
+        "Archiving",
+        Some("archive/README.md"),
+        &["archive/rules.md", "archive/running.md"],
+    ),
+    (
+        Kind::Part,
+        "REX, the rata expression language",
+        Some("rex/README.md"),
+        &[
+            "rex/tutorial.md",
+            "rex/values-and-syntax.md",
+            "rex/operators-and-scope.md",
+            "rex/functions.md",
+            "rex/templates.md",
+            "rex/errors.md",
+        ],
+    ),
+    (
+        Kind::Part,
+        "Messaging with RMP",
+        Some("rmp/README.md"),
+        &[
+            "rmp/concepts/introduction.md",
+            "rmp/concepts/connecting.md",
+            "rmp/concepts/sending-requests.md",
+            "rmp/concepts/serving-topics.md",
+            "rmp/concepts/warnings-and-errors.md",
+            "rmp/concepts/slow-work.md",
+            "rmp/concepts/status.md",
+            "rmp/concepts/tls-and-secrets.md",
+            "rmp/concepts/testing.md",
+            "rmp/concepts/running-under-rata.md",
+        ],
+    ),
+    (
+        Kind::Part,
+        "RMP in your language",
+        Some("rmp/languages/README.md"),
+        &[
+            "rmp/languages/rust.md",
+            "rmp/languages/c.md",
+            "rmp/languages/cpp.md",
+            "rmp/languages/python.md",
+            "rmp/languages/js.md",
+            "rmp/languages/java.md",
+        ],
+    ),
+    (
+        Kind::Part,
+        "rata as a Rust library",
+        Some("library/README.md"),
+        &["library/crate.md"],
+    ),
+    (
+        Kind::Part,
+        "Reference",
+        Some("reference/README.md"),
+        &[
+            "reference/commands.md",
+            "reference/service-toml.md",
+            "reference/monitor-toml.md",
+            "reference/cron-toml.md",
+            "reference/archive-toml.md",
+            "reference/files.md",
+            "reference/environment.md",
+            "reference/exit-codes.md",
+            "reference/rex-functions.md",
+            "reference/rex-errors.md",
+            "reference/rmp-protocol.md",
+            "reference/rmp-errors.md",
+        ],
+    ),
+    (
+        Kind::Appendices,
+        "Appendices",
+        None,
+        &[
+            "upgrading.md",
+            "design/alerts.md",
+            "design/cron.md",
+            "design/rex.md",
+            "design/rmp.md",
+            "contributing.md",
+            "glossary.md",
+            "term-index.md",
+        ],
+    ),
 ];
+
+/// Pages under docs/ that are not in the book: stubs left where a page
+/// used to be, so old links still lead somewhere.
+const STUBS: &[&str] = &["rmp.md", "rex.md"];
 
 /// The language chapters (under docs/rmp/languages): file, code fence
 /// language, example folder, and the name in "In code" lines.
@@ -92,7 +212,7 @@ fn repo() -> PathBuf {
 }
 
 fn docs() -> PathBuf {
-    repo().join("docs").join("rmp")
+    repo().join("docs")
 }
 
 fn existing_guides() -> Vec<(PathBuf, &'static str, PathBuf)> {
@@ -100,7 +220,7 @@ fn existing_guides() -> Vec<(PathBuf, &'static str, PathBuf)> {
         .iter()
         .map(|(f, lang, dir, _)| {
             (
-                docs().join("languages").join(f),
+                docs().join("rmp/languages").join(f),
                 *lang,
                 repo().join("rmp/examples").join(dir),
             )
@@ -435,7 +555,7 @@ fn regions_and_slugs() {
     assert_eq!(marker("# doc"), None);
 }
 
-/// Every page of the book, README.md first.
+/// Every Markdown page under docs/, in path order.
 fn pages() -> Vec<PathBuf> {
     fn walk(dir: &Path, out: &mut Vec<PathBuf>) {
         let mut entries: Vec<PathBuf> = fs::read_dir(dir)
@@ -456,7 +576,7 @@ fn pages() -> Vec<PathBuf> {
     out
 }
 
-/// A page's path under docs/rmp, with `/`.
+/// A page's path under docs/, with `/`.
 fn rel(page: &Path) -> String {
     page.strip_prefix(docs())
         .unwrap()
@@ -470,10 +590,13 @@ fn outside_code(lines: &[&str]) -> Vec<usize> {
     (0..lines.len()).filter(|i| !in_code.contains(i)).collect()
 }
 
-/// A chapter in the book's order.
-struct Chapter {
+/// A page of the book, in the book's order.
+struct Page {
     file: &'static str,
-    /// "3." or "Appendix A."
+    kind: Kind,
+    /// A part's opening page.
+    opener: bool,
+    /// "Part III.", "12.", "Appendix B.", or "" (front matter).
     label: String,
     /// The title, without the label.
     title: String,
@@ -481,10 +604,36 @@ struct Chapter {
     sections: Vec<String>,
 }
 
+impl Page {
+    fn heading(&self) -> String {
+        if self.label.is_empty() {
+            self.title.clone()
+        } else {
+            format!("{} {}", self.label, self.title)
+        }
+    }
+}
+
+fn roman(n: usize) -> String {
+    const R: &[(usize, &str)] = &[(10, "X"), (9, "IX"), (5, "V"), (4, "IV"), (1, "I")];
+    let mut n = n;
+    let mut out = String::new();
+    for (v, s) in R {
+        while n >= *v {
+            out.push_str(s);
+            n -= v;
+        }
+    }
+    out
+}
+
+/// A title without its label ("12. ", "Part III. ", "Appendix B. ").
 fn strip_label(h1: &str) -> &str {
     let t = h1.trim();
-    if let Some((_, title)) = t.strip_prefix("Appendix ").and_then(|r| r.split_once(". ")) {
-        return title;
+    for prefix in ["Appendix ", "Part "] {
+        if let Some((_, title)) = t.strip_prefix(prefix).and_then(|r| r.split_once(". ")) {
+            return title;
+        }
     }
     match t.split_once(". ") {
         Some((n, title)) if n.chars().all(|c| c.is_ascii_digit()) => title,
@@ -492,35 +641,58 @@ fn strip_label(h1: &str) -> &str {
     }
 }
 
-fn chapters() -> Vec<Chapter> {
+/// Every page of the book, in order, with its label and title.
+fn book() -> Vec<Page> {
     let mut out = Vec::new();
-    let mut number = 0;
-    let mut letter = b'A';
-    for (part, files) in BOOK {
+    let (mut part, mut chapter, mut letter) = (0, 0, b'A');
+    let read = |file: &str| {
+        let text = fs::read_to_string(docs().join(file))
+            .unwrap_or_else(|e| panic!("{file}: {e}"))
+            .replace("\r\n", "\n");
+        let lines: Vec<&str> = text.lines().collect();
+        let h1 = lines
+            .first()
+            .and_then(|l| l.strip_prefix("# "))
+            .unwrap_or_else(|| panic!("{file}: the first line must be its `# ` title"));
+        let sections = outside_code(&lines)
+            .into_iter()
+            .filter_map(|i| lines[i].strip_prefix("## ").map(String::from))
+            .collect();
+        (strip_label(h1).to_string(), sections)
+    };
+    for (kind, title, opener, files) in BOOK {
+        if let Some(o) = opener {
+            part += 1;
+            let (_, sections) = read(o);
+            out.push(Page {
+                file: o,
+                kind: *kind,
+                opener: true,
+                label: format!("Part {}.", roman(part)),
+                title: title.to_string(),
+                sections,
+            });
+        }
         for file in *files {
-            let text =
-                fs::read_to_string(docs().join(file)).unwrap_or_else(|e| panic!("{file}: {e}"));
-            let lines: Vec<&str> = text.lines().collect();
-            let h1 = lines
-                .first()
-                .and_then(|l| l.strip_prefix("# "))
-                .unwrap_or_else(|| panic!("{file}: the first line must be its `# ` title"));
-            let label = if *part == "Appendices" {
-                let l = format!("Appendix {}.", letter as char);
-                letter += 1;
-                l
-            } else {
-                number += 1;
-                format!("{number}.")
+            let (title, sections) = read(file);
+            let label = match kind {
+                Kind::Front => String::new(),
+                Kind::Part => {
+                    chapter += 1;
+                    format!("{chapter}.")
+                }
+                Kind::Appendices => {
+                    let l = format!("Appendix {}.", letter as char);
+                    letter += 1;
+                    l
+                }
             };
-            let sections = outside_code(&lines)
-                .into_iter()
-                .filter_map(|i| lines[i].strip_prefix("## ").map(String::from))
-                .collect();
-            out.push(Chapter {
+            out.push(Page {
                 file,
+                kind: *kind,
+                opener: false,
                 label,
-                title: strip_label(h1).to_string(),
+                title,
                 sections,
             });
         }
@@ -528,14 +700,14 @@ fn chapters() -> Vec<Chapter> {
     out
 }
 
-/// The relative link from page `from` to `to` (both under docs/rmp).
+/// The relative link from page `from` to page `to` (both under docs/).
 fn link(from: &str, to: &str) -> String {
     let (from_dir, _) = from.rsplit_once('/').unwrap_or(("", from));
     if let Some(rest) = to
         .strip_prefix(&format!("{from_dir}/"))
         .filter(|_| !from_dir.is_empty())
     {
-        return rest.to_string(); // the same folder
+        return rest.to_string(); // the same folder, or below it
     }
     let depth = from.matches('/').count();
     format!("{}{to}", "../".repeat(depth))
@@ -565,48 +737,77 @@ fn fill(text: &str, name: &str, body: &str) -> (String, usize) {
     (out.join("\n") + "\n", count)
 }
 
-/// What every page should be, from `BOOK`: (page, text).
-fn generated() -> Vec<(String, String)> {
-    let chs = chapters();
+/// A list of pages, each with its sections on the line below, for the
+/// contents and the part openings. Links are relative to `from`.
+fn page_list(from: &str, pages: &[&Page], sections: bool) -> Vec<String> {
     let mut out = Vec::new();
-    for (i, ch) in chs.iter().enumerate() {
-        let path = docs().join(ch.file);
+    for p in pages {
+        out.push(format!("- [{}]({})", p.heading(), link(from, p.file)));
+        if sections && !p.sections.is_empty() {
+            let links: Vec<String> = p
+                .sections
+                .iter()
+                .map(|s| format!("[{s}]({}#{})", link(from, p.file), slug(s)))
+                .collect();
+            out.push(format!("  <br>{}", links.join(" · ")));
+        }
+    }
+    out
+}
+
+/// What every generated page should be, from `BOOK`: (page, text).
+fn generated() -> Vec<(String, String)> {
+    let all = book();
+    let mut out = Vec::new();
+    for (i, p) in all.iter().enumerate() {
+        let path = docs().join(p.file);
         let text = fs::read_to_string(&path).unwrap().replace("\r\n", "\n");
         let rest = text.split_once('\n').map_or("", |(_, r)| r);
-        let mut text = format!("# {} {}\n{rest}", ch.label, ch.title);
+        let mut text = format!("# {}\n{rest}", p.heading());
         let mut nav = Vec::new();
-        if let Some(p) = i.checked_sub(1).map(|j| &chs[j]) {
+        if let Some(prev) = i.checked_sub(1).map(|j| &all[j]) {
             nav.push(format!(
-                "[← {} {}]({})",
-                p.label,
-                p.title,
-                link(ch.file, p.file)
+                "[← {}]({})",
+                prev.heading(),
+                link(p.file, prev.file)
             ));
         }
-        nav.push(format!("[Contents]({})", link(ch.file, "README.md")));
-        if let Some(n) = chs.get(i + 1) {
+        nav.push(format!("[Contents]({})", link(p.file, "README.md")));
+        if let Some(next) = all.get(i + 1) {
             nav.push(format!(
-                "[{} {} →]({})",
-                n.label,
-                n.title,
-                link(ch.file, n.file)
+                "[{} →]({})",
+                next.heading(),
+                link(p.file, next.file)
             ));
         }
         let (t, count) = fill(&text, "nav", &nav.join(" · "));
         assert_eq!(
             count, 2,
             "{}: needs a nav block after its title and one at its end",
-            ch.file
+            p.file
         );
         text = t;
-        if ch.file.starts_with("concepts/") && SECTIONS.contains(&ch.title.as_str()) {
-            let anchor = slug(&ch.title);
+        if p.opener {
+            let chapters: Vec<&Page> = all[i + 1..]
+                .iter()
+                .take_while(|q| !q.opener && q.kind == p.kind)
+                .collect();
+            let (t, count) = fill(
+                &text,
+                "part-contents",
+                &page_list(p.file, &chapters, true).join("\n"),
+            );
+            assert_eq!(count, 1, "{}: needs one part-contents block", p.file);
+            text = t;
+        }
+        if p.file.starts_with("rmp/concepts/") && SECTIONS.contains(&p.title.as_str()) {
+            let anchor = slug(&p.title);
             let langs: Vec<String> = GUIDES
                 .iter()
                 .map(|(f, _, _, name)| {
                     format!(
                         "[{name}]({})",
-                        link(ch.file, &format!("languages/{f}#{anchor}"))
+                        link(p.file, &format!("rmp/languages/{f}#{anchor}"))
                     )
                 })
                 .collect();
@@ -615,28 +816,38 @@ fn generated() -> Vec<(String, String)> {
                 "in-code",
                 &format!("**In code:** {}", langs.join(" · ")),
             );
-            assert_eq!(count, 1, "{}: needs one in-code block", ch.file);
+            assert_eq!(count, 1, "{}: needs one in-code block", p.file);
             text = t;
         }
-        out.push((ch.file.to_string(), text));
+        out.push((p.file.to_string(), text));
     }
     // The contents, in README.md.
     let mut toc = Vec::new();
-    let mut k = 0;
-    for (part, files) in BOOK {
-        toc.push(format!("\n### {part}\n"));
-        for _ in *files {
-            let ch = &chs[k];
-            k += 1;
-            toc.push(format!("- [{} {}]({})", ch.label, ch.title, ch.file));
-            if *part != "Appendices" && !ch.sections.is_empty() {
-                let links: Vec<String> = ch
-                    .sections
-                    .iter()
-                    .map(|s| format!("[{s}]({}#{})", ch.file, slug(s)))
-                    .collect();
-                toc.push(format!("  <br>{}", links.join(" · ")));
+    let mut i = 0;
+    while i < all.len() {
+        let p = &all[i];
+        if p.opener {
+            toc.push(format!("\n**[{}]({})**\n", p.heading(), p.file));
+            i += 1;
+            let chapters: Vec<&Page> = all[i..]
+                .iter()
+                .take_while(|q| !q.opener && q.kind == p.kind)
+                .collect();
+            i += chapters.len();
+            toc.extend(page_list("README.md", &chapters, false));
+        } else {
+            let kind = p.kind;
+            let group: Vec<&Page> = all[i..]
+                .iter()
+                .take_while(|q| !q.opener && q.kind == kind)
+                .collect();
+            i += group.len();
+            if kind == Kind::Appendices {
+                toc.push("\n**Appendices**\n".into());
+            } else {
+                toc.push(String::new());
             }
+            toc.extend(page_list("README.md", &group, false));
         }
     }
     let readme = fs::read_to_string(docs().join("README.md"))
@@ -664,11 +875,14 @@ fn book_follows_its_outline() {
             }
         }
     }
-    // Every page is in the outline.
-    let listed: BTreeSet<&str> = BOOK.iter().flat_map(|(_, f)| f.iter().copied()).collect();
+    // Every page is in the outline (or a stub).
+    let listed: BTreeSet<&str> = BOOK
+        .iter()
+        .flat_map(|(_, _, o, f)| o.iter().chain(f.iter()).copied())
+        .collect();
     for page in pages() {
         let r = rel(&page);
-        if r != "README.md" && !listed.contains(r.as_str()) {
+        if r != "README.md" && !listed.contains(r.as_str()) && !STUBS.contains(&r.as_str()) {
             failures.push(format!("{r} is not in BOOK (tests/docs.rs)"));
         }
     }
@@ -679,9 +893,39 @@ fn book_follows_its_outline() {
     );
 }
 
+#[test]
+fn roman_numerals_and_labels() {
+    assert_eq!(roman(1), "I");
+    assert_eq!(roman(4), "IV");
+    assert_eq!(roman(9), "IX");
+    assert_eq!(roman(10), "X");
+    assert_eq!(roman(14), "XIV");
+    assert_eq!(strip_label("Part IV. Scheduled jobs"), "Scheduled jobs");
+    assert_eq!(strip_label("12. Health checks"), "Health checks");
+    assert_eq!(strip_label("Appendix C. Upgrading"), "Upgrading");
+    assert_eq!(strip_label("service.toml"), "service.toml");
+    assert_eq!(
+        link("intro/tour.md", "intro/conventions.md"),
+        "conventions.md"
+    );
+    assert_eq!(
+        link("rmp/README.md", "rmp/concepts/status.md"),
+        "concepts/status.md"
+    );
+    assert_eq!(
+        link("rmp/concepts/status.md", "glossary.md"),
+        "../../glossary.md"
+    );
+    assert_eq!(link("preface.md", "intro/README.md"), "intro/README.md");
+}
+
 /// A glossary or index term, for sorting: no backticks, lower case.
 fn sort_key(term: &str) -> String {
-    term.replace('`', "").to_lowercase()
+    // Leading punctuation is ignored, as in a printed index: `--dry-run`
+    // sorts under D.
+    term.replace('`', "")
+        .trim_start_matches(|c: char| !c.is_alphanumeric())
+        .to_lowercase()
 }
 
 #[test]

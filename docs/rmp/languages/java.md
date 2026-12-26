@@ -1,13 +1,13 @@
-# 16. Java
+# 41. Java
 
 <!-- nav -->
-[← 15. JavaScript](js.md) · [Contents](../README.md) · [17. The protocol →](../reference/protocol.md)
+[← 40. JavaScript](js.md) · [Contents](../../README.md) · [Part IX. rata as a Rust library →](../../library/README.md)
 <!-- /nav -->
 
 The `rata-rmp` library: a client and a server, for Java 17 and later, with
 no dependencies (its own small JSON reader and writer, and the JDK's TLS).
 This chapter builds the PRICES example service and its client; [Part
-I](../README.md#part-i-concepts) explains the ideas behind each section, and each section
+I](../README.md) explains the ideas behind each section, and each section
 here links to its chapter there.
 
 The complete programs are in [rmp/examples/java](../../../rmp/examples/java):
@@ -208,7 +208,7 @@ each request an id of your own, and `recv` returns the replies no
 Anything that keeps a request from getting a reply (no connection, a
 wrong secret, a timeout, the service stopping) throws `RmpException`,
 whose `code()` is one of those in [the
-guide](../reference/client-errors.md); its message ends with the code. A
+guide](../../reference/rmp-errors.md); its message ends with the code. A
 future fails with it instead. Replies with status `warn` or `error` are
 not exceptions: they are answers. The client's `main`:
 
@@ -623,5 +623,5 @@ show its status.
 | `Rmp.VERSION` | This library's version |
 
 <!-- nav -->
-[← 15. JavaScript](js.md) · [Contents](../README.md) · [17. The protocol →](../reference/protocol.md)
+[← 40. JavaScript](js.md) · [Contents](../../README.md) · [Part IX. rata as a Rust library →](../../library/README.md)
 <!-- /nav -->

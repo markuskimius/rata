@@ -88,20 +88,35 @@ follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Documentation
 
-- The RMP book, `docs/rmp/` (open the folder on GitHub to start): Part I
-  explains the ideas (connecting, requests, handlers, warnings and
-  `ignore`, slow work, the `status` topic, TLS and secrets, testing,
-  running under rata) for every language; Part II shows them in Rust, C,
-  C++, Python, JavaScript, and Java, with the same sections and the same
-  example service, PRICES; Part III has the protocol (moved from
-  `docs/rmp.md`, which now points to it) and the errors a client sees;
-  then a glossary and an index. Every code block in Part II comes from an
-  example program under `rmp/examples/` that CI runs, including the
-  example service started by rata. `cargo test --test docs` checks that
-  the blocks match the examples, that the language chapters have the same
-  sections, that links and anchors resolve, that the glossary and index
-  are sorted, and that the contents, chapter numbers, and navigation links
-  follow the book's outline.
+- The rata book, `docs/` (open the folder on GitHub to start): all of
+  rata's documentation as one book, with a preface and ten Parts:
+  introducing rata, running services, monitoring and alerts, scheduled
+  jobs, archiving, REX, messaging with RMP, RMP in each language (Rust, C,
+  C++, Python, JavaScript, Java), rata as a Rust library, and a Reference
+  of every command, setting, file, environment variable, and exit code;
+  then appendices: upgrade notes, the design notes, contributing, a
+  glossary, and an index. The README now keeps only an overview, install,
+  a quick start, and links to the book. `docs/rex.md` and `docs/rmp.md`
+  point to their new places.
+- The book is checked by tests:
+  - **Navigation:** chapter numbers, the contents, each Part's list of
+    chapters, and every page's navigation links are generated from one
+    outline, and every link and anchor must resolve.
+  - **RMP code:** every code block in the RMP language chapters comes from
+    an example program that CI runs, including the PRICES service started
+    by rata.
+  - **REX examples:** every one runs as a test, 242 in all.
+  - **Reference:** the commands chapter must cover every command and option
+    in the help, the configuration chapters must list exactly the keys
+    each parser accepts, the CSV columns, metrics, and notifier variables
+    must all be documented, and every TOML example parses (and full
+    examples pass rata's own parsers).
+- Corrected while writing the book: `rata help` for `-q` (with `mon`, it
+  prints nothing) and for `archive` (running jobs' logs and today's job-run
+  file are protected too); the library documentation's features table
+  (`cli` implies `rmp`) and version; `docs/service.example.toml` (copy it
+  to `core/cfg`, and give each service its own port); and examples in the
+  old REX reference that didn't run as shown.
 - The JavaScript, Java, and Python package READMEs are now a tested quick
   start and links to the book. The JavaScript chapter says how CommonJS
   code loads the package (`require()` on Node 22.12 and later).
