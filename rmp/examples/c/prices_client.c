@@ -15,10 +15,6 @@
 #include <stdlib.h>
 #include <string.h>
 
-static const char *status_name(rmp_status s) {
-    return s == RMP_STATUS_OK ? "ok" : s == RMP_STATUS_WARN ? "warn" : "error";
-}
-
 // [doc: connect]
 /* Connect to PRICES with its settings from the rata install in $RATA:
  * host, port, TLS, and the secret to prove. */
@@ -83,7 +79,7 @@ static void print_issues(const char *what, const rmp_reply *reply) {
     for (size_t i = 0; i < rmp_reply_issue_count(reply); i++) {
         rmp_issue issue;
         rmp_reply_issue(reply, i, &issue);
-        printf("%s: %s: %s (%s)\n", what, issue.level == RMP_LEVEL_WARN ? "warn" : "error", issue.message,
+        printf("%s: %s: %s (%s)\n", what, rmp_level_name(issue.level), issue.message,
                issue.code);
     }
 }
@@ -174,7 +170,7 @@ static int show_status(rmp_client *client, rmp_error *err) {
         printf("PRICES has no status topic\n");
         return 0;
     }
-    printf("status: %s %s %s\n", status_name(rmp_service_status_level(st)), rmp_service_status_summary(st),
+    printf("status: %s %s %s\n", rmp_status_name(rmp_service_status_level(st)), rmp_service_status_summary(st),
            rmp_service_status_fields(st));
     rmp_service_status_free(st);
     return 0;

@@ -31,7 +31,13 @@ PRICES  running  4120
   `service.toml` decides the port, TLS, and secrets.
 - **Stop cleanly.** `rata stop` sends SIGTERM (on Windows, CTRL_BREAK),
   waits `stop_timeout` (10 s), then kills. Catch the signal and stop the
-  server, so clients get `shutdown` rather than a dropped connection.
+  server, so clients get `shutdown` rather than a dropped connection. Each
+  language does it its own way: Rust with `rata::rmp::signal`; C and C++
+  with `signal()` for SIGTERM (and SIGBREAK on Windows); Python with the
+  `signal` module; JavaScript with `process.once('SIGTERM')` (and
+  `SIGBREAK`); Java with a shutdown hook, plus `-Xrs` on Windows, where a
+  JVM otherwise ignores CTRL_BREAK. Each language's "Running under rata"
+  section shows it.
 - **The process must match `start`.** rata finds a service's process by its
   exact command line. If the program re-launches itself under another
   name (Python on macOS does), set `psline` to what the process shows;

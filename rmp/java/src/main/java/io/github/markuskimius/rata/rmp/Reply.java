@@ -46,6 +46,11 @@ public final class Reply {
         return issues(List.of(Issue.error(code, message)));
     }
 
+    /** One error, with a {@code detail}: any value {@link Json#write} takes. */
+    public static Reply error(String code, String message, Object detail) {
+        return issues(List.of(Issue.error(code, message, detail)));
+    }
+
     /** Warnings and errors (errors are sent first); the status is error if
      * any is an error, else warn. */
     public static Reply issues(List<Issue> issues) {

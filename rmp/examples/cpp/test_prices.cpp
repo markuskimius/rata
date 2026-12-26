@@ -120,6 +120,13 @@ void test_report_and_info(Fixture& f) {
     CHECK(f.client.request("report").content() == R"({"count":3,"average":242.25})");
     std::string info(f.client.request("info").content().value_or(""));
     CHECK(info.find(R"(["info","ping","price","report","set","status"])") != std::string::npos);
+    CHECK(info.find(R"("server":"prices-example 1.0")") != std::string::npos);
+}
+
+void test_stop_aborts_clients(Fixture& f) {
+    f.server.stop();  // stops it without destroying it
+    Result<Reply> reply = f.client.try_request("price", std::string("\"AAPL\""));
+    CHECK(!reply && (reply.error->code() == "shutdown" || reply.error->code() == "closed"));
 }
 
 void test_unknown_topic(Fixture& f) {
@@ -155,6 +162,7 @@ int main() {
         test_report_and_info,
         test_unknown_topic,
         test_handler_exception_is_handler_failed,
+        test_stop_aborts_clients,
     };
     try {
         for (const auto& test : tests) {

@@ -4,3 +4,4 @@ build/
 dist/
 LICENSE-MIT
 LICENSE-APACHE
+.mypy_cache/

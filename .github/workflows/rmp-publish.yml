@@ -77,30 +77,18 @@ jobs:
       - uses: dtolnay/rust-toolchain@stable
         with:
           targets: ${{ matrix.target }}
-      - run: cargo build --locked --release --lib --target ${{ matrix.target }}
-        working-directory: rmp/c
-      # The system libraries a program linking the static library also
-      # needs, for link-flags.txt in the archive.
-      - name: Static link flags
-        working-directory: rmp/c
-        run: |
-          # Without color (runners set CARGO_TERM_COLOR=always), so the note
-          # can be matched.
-          cargo rustc --color never --locked --release --lib --target ${{ matrix.target }} \
-            --crate-type staticlib -- --print native-static-libs 2>&1 \
-            | sed -e 's/\x1b\[[0-9;]*m//g' | sed -n 's/^note: native-static-libs: //p' | tail -1 > ../../link-flags.txt
-          cat ../../link-flags.txt
-          test -s ../../link-flags.txt
+      # Builds the library and lays the archive out as an install prefix
+      # (include, lib with pkgconfig and cmake/rata_rmp, bin on Windows,
+      # share/doc/rata_rmp); the tests in rmp/c check the same tree.
       - name: Package
+        env:
+          # Runners set CARGO_TERM_COLOR=always; package.sh reads cargo's notes.
+          CARGO_TERM_COLOR: never
         run: |
           name=librata_rmp-${{ needs.version.outputs.version }}-${{ matrix.target }}
-          mkdir -p "dist/$name/lib"
-          cp -R rmp/c/include rmp/c/README.md link-flags.txt LICENSE-MIT LICENSE-APACHE "dist/$name/"
-          out=rmp/c/target/${{ matrix.target }}/release
-          for f in librata_rmp.a librata_rmp.so librata_rmp.dylib rata_rmp.lib rata_rmp.dll rata_rmp.dll.lib; do
-            if [ -f "$out/$f" ]; then cp "$out/$f" "dist/$name/lib/"; fi
-          done
-          ls -l "dist/$name/lib"
+          rmp/c/package.sh --target ${{ matrix.target }} "dist/$name"
+          find "dist/$name" | sort
+          cat "dist/$name/lib/pkgconfig/rata_rmp.pc"
           cd dist
           if [[ "${{ matrix.target }}" == *windows* ]]; then
             7z a -tzip "$name.zip" "$name" > /dev/null
@@ -184,12 +172,21 @@ jobs:
     runs-on: ubuntu-latest
     permissions:
       contents: write
+      # Build provenance for the archives (gh attestation verify FILE --repo OWNER/rata).
+      id-token: write
+      attestations: write
     steps:
       - uses: actions/download-artifact@v8
         with:
           pattern: c-*
           merge-multiple: true
           path: dist
+      - name: Checksums
+        working-directory: dist
+        run: sha256sum librata_rmp-* > SHA256SUMS && cat SHA256SUMS
+      - uses: actions/attest-build-provenance@v4.2.2
+        with:
+          subject-path: dist/librata_rmp-*
       - env:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ github.ref_name }}
@@ -202,7 +199,42 @@ jobs:
           # the README's installer links download from releases/latest.
           gh release create "$TAG" dist/* --repo "$GITHUB_REPOSITORY" --latest=false \
             --title "RMP libraries ${TAG#rmp-v}" \
-            --notes "librata_rmp (C and C++) for 6 targets: the static and shared library, rata_rmp.h, and rata_rmp.hpp. The same version is on PyPI, npm, and Maven Central as rata-rmp."
+            --notes "librata_rmp (C and C++) for 6 targets: each archive an install prefix with the static and shared library, rata_rmp.h and rata_rmp.hpp, and pkg-config and CMake files. The same version is on PyPI, npm, and Maven Central as rata-rmp."
+
+  homebrew:
+    name: Homebrew formula (librata-rmp)
+    if: startsWith(github.ref, 'refs/tags/rmp-v')
+    needs: [version, c-release]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          path: rata
+      # The same tap and token as rata's own formula (CLAUDE.md, "Releasing").
+      - uses: actions/checkout@v7
+        with:
+          repository: ${{ github.repository_owner }}/homebrew-tap
+          token: ${{ secrets.HOMEBREW_TAP_TOKEN }}
+          path: tap
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: c-*
+          merge-multiple: true
+          path: dist
+      - env:
+          VERSION: ${{ needs.version.outputs.version }}
+          REPO: ${{ github.repository }}
+        run: |
+          mkdir -p tap/Formula
+          rata/rmp/c/homebrew-formula.sh "$VERSION" dist "$REPO" > tap/Formula/librata-rmp.rb
+          cat tap/Formula/librata-rmp.rb
+          cd tap
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add Formula/librata-rmp.rb
+          if git diff --cached --quiet; then exit 0; fi
+          git commit -m "librata-rmp $VERSION"
+          git push
 
   pypi:
     name: Publish to PyPI
@@ -249,7 +281,7 @@ jobs:
           if npm view "rata-rmp@$v" version > /dev/null 2>&1; then
             echo "rata-rmp $v is already on npm; skipping"
           else
-            npm publish --access public ./dist/rata-rmp-*.tgz
+            npm publish --access public --provenance ./dist/rata-rmp-*.tgz
           fi
 
   maven:

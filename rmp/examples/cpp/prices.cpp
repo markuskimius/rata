@@ -21,7 +21,8 @@ std::string price_json(const std::string& symbol, double price) {
 
 Server make_server(ServerOptions&& options, Prices& prices) {
     // [doc: server]
-    Server server(options);  // takes over the options
+    options.program("prices-example 1.0");  // what `info` reports as the program
+    Server server(options);                 // takes over the options
     // [/doc]
 
     // [doc: price]

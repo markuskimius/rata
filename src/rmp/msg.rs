@@ -67,6 +67,9 @@ pub mod code {
     pub const TLS_MISMATCH: &str = "tls_mismatch";
     /// Client library: a `status` reply's content has no valid `level`.
     pub const INVALID_STATUS: &str = "invalid_status";
+    /// Library: a bad argument or setting, such as a service that isn't
+    /// configured or a `.secret` file that can't be read.
+    pub const INVALID_ARGUMENT: &str = "invalid_argument";
 }
 
 /// The envelope of any message. Strings are borrowed from the buffer when
@@ -185,6 +188,13 @@ impl Status {
     }
 }
 
+impl std::fmt::Display for Status {
+    /// The wire name (honoring width and alignment, as in `{:<5}`).
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.pad(self.as_str())
+    }
+}
+
 /// An issue's level: only `warn` or `error`.
 #[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 #[serde(rename_all = "lowercase")]
@@ -193,6 +203,42 @@ pub enum Level {
     Warn,
     /// Can't be ignored.
     Error,
+}
+
+impl Level {
+    /// The wire name: `warn` or `error`.
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Level::Warn => "warn",
+            Level::Error => "error",
+        }
+    }
+
+    /// Parse a wire name.
+    pub fn parse(s: &str) -> Option<Level> {
+        match s {
+            "warn" => Some(Level::Warn),
+            "error" => Some(Level::Error),
+            _ => None,
+        }
+    }
+}
+
+impl std::fmt::Display for Level {
+    /// The wire name (honoring width and alignment, as in `{:<5}`).
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.pad(self.as_str())
+    }
+}
+
+impl From<Level> for Status {
+    /// The reply status an issue at this level gives.
+    fn from(l: Level) -> Status {
+        match l {
+            Level::Warn => Status::Warn,
+            Level::Error => Status::Error,
+        }
+    }
 }
 
 /// One entry of a reply's `error` list.
@@ -223,6 +269,19 @@ impl Issue {
     /// An `error`-level issue.
     pub fn error(code: impl Into<String>, message: impl Into<String>) -> Issue {
         Issue::new(Level::Error, code, message)
+    }
+
+    /// A `warn`-level issue.
+    pub fn warn(code: impl Into<String>, message: impl Into<String>) -> Issue {
+        Issue::new(Level::Warn, code, message)
+    }
+
+    /// The issue with `detail`: more information, as any JSON value, such
+    /// as `Issue::error("unknown_symbol", "no price").with_detail(json!({"symbol": "XYZ"}))`.
+    /// A value that isn't serializable becomes `null`.
+    pub fn with_detail(mut self, detail: impl Serialize) -> Issue {
+        self.detail = Some(serde_json::to_value(detail).unwrap_or(serde_json::Value::Null));
+        self
     }
 }
 
@@ -461,6 +520,39 @@ mod tests {
             }
             other => panic!("{other:?}"),
         }
+    }
+
+    #[test]
+    fn levels_and_statuses() {
+        for (l, name) in [(Level::Warn, "warn"), (Level::Error, "error")] {
+            assert_eq!(l.as_str(), name);
+            assert_eq!(l.to_string(), name);
+            assert_eq!(format!("{l:>5}").len(), 5);
+            assert_eq!(Level::parse(name), Some(l));
+            assert_eq!(Status::from(l).as_str(), name);
+        }
+        assert_eq!(Level::parse("ok"), None);
+        for (st, name) in [
+            (Status::Ok, "ok"),
+            (Status::Warn, "warn"),
+            (Status::Error, "error"),
+        ] {
+            assert_eq!(st.to_string(), name);
+            assert_eq!(format!("{st:<5}|").trim_end_matches('|').trim_end(), name);
+            assert_eq!(Status::parse(name), Some(st));
+        }
+    }
+
+    #[test]
+    fn issues_with_detail() {
+        let i = Issue::warn("big_move", "moves 33%").with_detail(serde_json::json!({"pct": 33}));
+        assert_eq!(i.level, Level::Warn);
+        assert_eq!(i.detail, Some(serde_json::json!({"pct": 33})));
+        assert_eq!(
+            s(|o| write_reply_issues(o, None, None, &[i])),
+            r#"{"type":"reply","status":"warn","error":[{"level":"warn","code":"big_move","message":"moves 33%","detail":{"pct":33}}]}"#
+        );
+        assert_eq!(Issue::error("e", "m").detail, None);
     }
 
     #[test]

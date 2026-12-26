@@ -122,6 +122,26 @@ pub fn parse_secrets(name: &str, contents: &str) -> Result<Vec<Secret>, String> 
     Ok(out)
 }
 
+/// Read a `.secret` file ([`parse_secrets`]): every secret in it, each
+/// named by the file's name, as a server accepts them. Fails with
+/// `invalid_argument` if the file can't be read or holds no valid secret.
+pub fn read_secrets(path: &std::path::Path) -> Result<Vec<Secret>, super::Error> {
+    let invalid = |e: String| super::Error::new(super::msg::code::INVALID_ARGUMENT, e);
+    let text =
+        std::fs::read_to_string(path).map_err(|e| invalid(format!("{}: {e}", path.display())))?;
+    let name = path.file_name().map_or_else(
+        || path.display().to_string(),
+        |n| n.to_string_lossy().into_owned(),
+    );
+    parse_secrets(&name, &text).map_err(invalid)
+}
+
+/// The first secret's text in a `.secret` file: the one a client proves
+/// ([`read_secrets`]).
+pub fn read_secret(path: &std::path::Path) -> Result<String, super::Error> {
+    Ok(read_secrets(path)?.remove(0).text)
+}
+
 /// Check a `proof` against every secret. Returns the one that matches.
 pub fn verify<'a>(secrets: &'a [Secret], nonce: &str, proof_text: &str) -> Option<&'a Secret> {
     // Compare against every secret, in constant time for each.
@@ -206,5 +226,25 @@ mod tests {
         assert!(err.starts_with("g.secret:2:"), "{err}");
         assert!(parse_secrets("e.secret", "# only a comment\n").is_err());
         assert!(!format!("{:?}", secrets[0]).contains(&a));
+    }
+
+    #[test]
+    fn reading_secret_files() {
+        let tmp = tempfile::tempdir().unwrap();
+        let (a, b) = (new_secret(), new_secret());
+        let path = tmp.path().join("g.secret");
+        std::fs::write(&path, format!("# two\n{a}\n{b}\n")).unwrap();
+        let all = read_secrets(&path).unwrap();
+        assert_eq!(all.len(), 2);
+        assert_eq!(all[1].text(), b);
+        assert_eq!(all[0].name, "g.secret");
+        assert_eq!(read_secret(&path).unwrap(), a);
+        let err = read_secret(&tmp.path().join("none.secret")).unwrap_err();
+        assert_eq!(err.code, "invalid_argument");
+        assert!(err.message.contains("none.secret"), "{err}");
+        std::fs::write(&path, "rmp1_short\n").unwrap();
+        let err = read_secrets(&path).unwrap_err();
+        assert_eq!(err.code, "invalid_argument");
+        assert!(err.message.starts_with("g.secret:1:"), "{err}");
     }
 }

@@ -3,7 +3,7 @@
 import net from 'node:net';
 import { Duplex } from 'node:stream';
 import tls from 'node:tls';
-import { SERVER_DEFAULTS, serverOptionsForService } from './config.js';
+import { SERVER_DEFAULTS, defaultServerName, serverOptionsForService } from './config.js';
 import { RmpError, STATUS_TOPIC, ServiceStatus, abortMessage, challengeMessage, replyIssues, replyOk, validTopic } from './messages.js';
 import { CLOSE, OP, MAX_HEAD, FrameError, accept, closeCode, closePayload, decode, encode, headEnd, nonce, verify } from './wire.js';
 
@@ -116,7 +116,7 @@ export class Server {
   #secure = null;
 
   constructor(options = {}) {
-    this.#opts = { ...SERVER_DEFAULTS, ...options };
+    this.#opts = { ...SERVER_DEFAULTS, server: defaultServerName(), ...options };
   }
 
   /** Options for a local service from $RATA's rmp.json. */

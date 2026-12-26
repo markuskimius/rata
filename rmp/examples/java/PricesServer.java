@@ -7,7 +7,6 @@
 //     java -cp rata-rmp.jar:. PricesServer
 
 import io.github.markuskimius.rata.rmp.Checks;
-import io.github.markuskimius.rata.rmp.Issue;
 import io.github.markuskimius.rata.rmp.Json;
 import io.github.markuskimius.rata.rmp.Reply;
 import io.github.markuskimius.rata.rmp.Server;
@@ -59,8 +58,7 @@ public final class PricesServer {
                 value = prices.table.get(symbol);
             }
             if (value == null) {
-                Issue issue = new Issue("error", "unknown_symbol", "no price for " + symbol, Map.of("symbol", symbol));
-                return Reply.issues(List.of(issue));
+                return Reply.error("unknown_symbol", "no price for " + symbol, Map.of("symbol", symbol)); // with a detail
             }
             return quote(symbol, value);
         });
@@ -141,7 +139,9 @@ public final class PricesServer {
 
     // [doc: main]
     public static void main(String[] args) throws Exception {
-        Server server = makeServer(ServerOptions.forService("PRICES"), new Prices()); // settings from $RATA
+        ServerOptions options = ServerOptions.forService("PRICES") // settings from $RATA
+                .server("prices-example 1.0"); // the program and its version, which `info` reports
+        Server server = makeServer(options, new Prices());
 
         // `rata stop` on Unix sends SIGTERM: the JVM runs its shutdown hooks, then exits.
         Runtime.getRuntime().addShutdownHook(new Thread(server::close)); // clients get an abort with `shutdown`

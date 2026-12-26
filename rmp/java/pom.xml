@@ -70,9 +70,11 @@
         <version>3.5.1</version>
         <configuration>
           <archive>
-            <manifestEntries>
-              <Automatic-Module-Name>io.github.markuskimius.rata.rmp</Automatic-Module-Name>
-            </manifestEntries>
+            <!-- Implementation-Title and Implementation-Version (also
+                 Rmp.VERSION). The module's name is in module-info.java. -->
+            <manifest>
+              <addDefaultImplementationEntries>true</addDefaultImplementationEntries>
+            </manifest>
           </archive>
         </configuration>
       </plugin>

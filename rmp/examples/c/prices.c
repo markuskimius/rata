@@ -154,6 +154,11 @@ static void status(rmp_service_status *st, void *user_data) {
 
 // [doc: server]
 rmp_server *make_server(rmp_server_options *options, struct prices *p, rmp_error *err) {
+    /* What `info` reports as the program. */
+    if (rmp_server_options_program(options, "prices-example 1.0", err) != 0) {
+        rmp_server_options_free(options);
+        return NULL;
+    }
     rmp_server *server = rmp_server_new(options); /* takes over the options */
     if (rmp_server_topic(server, "price", price, p, 0, err) != 0 ||
         rmp_server_topic(server, "set", set_price, p, 0, err) != 0 ||

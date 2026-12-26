@@ -28,14 +28,22 @@ export function findService(name, rata) {
   throw new RmpError('invalid_argument', `no RMP service '${name}' in ${cfg.root} (configured: ${Object.keys(services).join(', ') || 'none'})`);
 }
 
-export function readSecrets(dir, file) {
+/** Every secret in a .secret file: one per line, # comments ignored.
+ * Throws RmpError invalid_argument if the file can't be read, has a line
+ * that isn't a secret, or has none. */
+export function readSecrets(path) {
   let text;
   try {
-    text = readFileSync(join(dir, file), 'utf8');
+    text = readFileSync(path, 'utf8');
   } catch (e) {
-    throw new RmpError('invalid_argument', `${join(dir, file)}: ${e.message}`);
+    throw new RmpError('invalid_argument', `${path}: ${e.message}`);
   }
-  return parseSecrets(file, text);
+  return parseSecrets(path, text);
+}
+
+/** The first secret in a .secret file: the one a client proves. */
+export function readSecret(path) {
+  return readSecrets(path)[0];
 }
 
 export function currentUser() {
@@ -78,7 +86,7 @@ export function clientOptionsForService(name, rata) {
     port: c.port,
     tls: c.tls === 'off' ? 'plain' : c.tls === 'default' ? 'default' : join(cfg.public, c.cert),
     ownCaDir: cfg.public,
-    secret: c.secret ? readSecrets(cfg.private, c.secret)[0] : undefined,
+    secret: c.secret ? readSecret(join(cfg.private, c.secret)) : undefined,
     connectTimeout: c.connect_timeout_ms,
     requestTimeout: c.request_timeout_ms,
     maxMessage: c.max_message,
@@ -92,7 +100,7 @@ export function serverOptionsForService(name, rata) {
   const s = svc.serve;
   if (!s) throw new RmpError('invalid_argument', `${name} is a remote service`);
   const secrets = [];
-  for (const f of s.secrets) for (const t of readSecrets(cfg.private, f)) secrets.push([f, t]);
+  for (const f of s.secrets) for (const t of readSecrets(join(cfg.private, f))) secrets.push([f, t]);
   return {
     service: name,
     listen: s.listen,
@@ -110,6 +118,21 @@ export const CLIENT_DEFAULTS = {
 };
 
 export const SERVER_DEFAULTS = {
-  service: '', server: 'rata-rmp (node)', listen: [`127.0.0.1:${DEFAULT_PORT}`], tls: null, secrets: [],
+  service: '', listen: [`127.0.0.1:${DEFAULT_PORT}`], tls: null, secrets: [],
   maxMessage: 1 << 20, maxInflight: 64, handshakeTimeout: 5000, ping: 30000,
 };
+
+let version;
+
+/** What `info` reports as `server` unless the options say: this library
+ * and its version, from its package.json (read once, when first needed). */
+export function defaultServerName() {
+  if (version === undefined) {
+    try {
+      version = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8')).version;
+    } catch {
+      version = null;
+    }
+  }
+  return version ? `rata-rmp ${version} (node)` : 'rata-rmp (node)';
+}

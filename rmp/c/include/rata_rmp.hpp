@@ -52,6 +52,21 @@ struct Result {
 enum class Status { Ok = RMP_STATUS_OK, Warn = RMP_STATUS_WARN, Error = RMP_STATUS_ERROR };
 enum class Level { Warn = RMP_LEVEL_WARN, Error = RMP_LEVEL_ERROR };
 
+/// "ok", "warn", or "error".
+inline const char* name(Status s) noexcept {
+    const char* n = rmp_status_name(static_cast<int>(s));
+    return n ? n : "?";
+}
+/// "warn" or "error".
+inline const char* name(Level l) noexcept {
+    const char* n = rmp_level_name(static_cast<int>(l));
+    return n ? n : "?";
+}
+
+/// The library's version, such as "X.Y.Z" (RATA_RMP_VERSION_STRING is
+/// the header's).
+inline const char* version() noexcept { return rmp_version(); }
+
 /// One issue of a reply.
 struct Issue {
     Level level;
@@ -292,15 +307,19 @@ private:
 class StatusResponse {
 public:
     explicit StatusResponse(rmp_service_status* st) : st_(st) {}
-    /// The level and the one-line summary.
+    /// The level and the one-line summary. Throws invalid_argument if the
+    /// summary isn't UTF-8.
     StatusResponse& set(Status level, const std::string& summary) {
-        rmp_service_status_set(st_, static_cast<rmp_status>(level), summary.c_str());
+        if (rmp_service_status_set(st_, static_cast<rmp_status>(level), summary.c_str()) != 0)
+            throw Error("invalid_argument", "the status summary is not UTF-8");
         return *this;
     }
     /// A field of the service's own, as JSON (`level` and `summary` are
-    /// ignored).
+    /// ignored). Throws invalid_content if the value isn't JSON (uncaught,
+    /// the client gets handler_failed).
     StatusResponse& field(const std::string& name, const std::string& value_json) {
-        rmp_service_status_field(st_, name.c_str(), value_json.c_str());
+        if (rmp_service_status_field(st_, name.c_str(), value_json.c_str()) != 0)
+            throw Error("invalid_content", "status field '" + name + "' is not JSON");
         return *this;
     }
 
@@ -329,6 +348,13 @@ public:
     ServerOptions& tls_files(const std::string& cert_file, const std::string& key_file) {
         auto e = detail::blank();
         detail::check(rmp_server_options_tls_files(o_.get(), cert_file.c_str(), key_file.c_str(), &e), e);
+        return *this;
+    }
+    /// What `info` reports as the program, such as "prices 1.0" (by
+    /// default, "rata-rmp X.Y.Z (c)").
+    ServerOptions& program(const std::string& name) {
+        auto e = detail::blank();
+        detail::check(rmp_server_options_program(o_.get(), name.c_str(), &e), e);
         return *this;
     }
     ServerOptions& secret(const std::string& name, const std::string& s) {
@@ -392,7 +418,14 @@ public:
         auto e = detail::blank();
         detail::check(rmp_server_start(s_.get(), &e), e);
     }
-    /// The port of listen address `index`, once started.
+    /// Stop, without destroying the server: every client gets an abort
+    /// (`shutdown`), and no handler runs after this returns. A stopped
+    /// server can't start again; destroying it stops it too.
+    void stop() {
+        auto e = detail::blank();
+        detail::check(rmp_server_stop(s_.get(), &e), e);
+    }
+    /// The port of listen address `index`, while running (0 otherwise).
     uint16_t port(size_t index = 0) const { return rmp_server_port(s_.get(), index); }
 
 private:

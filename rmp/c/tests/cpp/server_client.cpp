@@ -92,6 +92,42 @@ int main() {
         CHECK(e.code() == "auth_invalid");
     }
 
+    // A status field that isn't JSON throws in the handler.
+    bool threw = false;
+    Server fields(ServerOptions("CPP_FIELDS").listen("127.0.0.1:0"));
+    fields.status([&threw](StatusResponse& st) {
+        try {
+            st.field("x", "{not json");
+        } catch (const Error& e) {
+            threw = e.code() == "invalid_content";
+            throw;
+        }
+    });
+    fields.start();
+    auto ft = Client::connect(ClientOptions("127.0.0.1", fields.port())).try_status();
+    CHECK(!ft && ft.error->code() == "handler_failed" && threw);
+
+    // The program `info` reports, and stopping without destroying.
+    Server named(ServerOptions("CPP_NAMED").listen("127.0.0.1:0").program("cpp-test 2.0"));
+    named.start();
+    auto nc = Client::connect(ClientOptions("127.0.0.1", named.port()));
+    CHECK(nc.request("info").content().value_or("").find("\"server\":\"cpp-test 2.0\"") != std::string_view::npos);
+    named.stop();
+    CHECK(named.port() == 0);
+    CHECK(!nc.try_request("ping"));
+    named.stop();  // again: nothing to do
+    try {
+        named.start();
+        CHECK(false);
+    } catch (const Error& e) {
+        CHECK(e.code() == "invalid_argument");
+    }
+
+    CHECK(std::string(name(Status::Ok)) == "ok" && std::string(name(Status::Warn)) == "warn" &&
+          std::string(name(Status::Error)) == "error");
+    CHECK(std::string(name(Level::Warn)) == "warn" && std::string(name(Level::Error)) == "error");
+    CHECK(std::string(version()) == RATA_RMP_VERSION_STRING);
+
     if (failures) std::cerr << failures << " checks failed\n";
     else std::cout << "all checks passed\n";
     return failures ? 1 : 0;

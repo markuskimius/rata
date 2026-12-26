@@ -107,8 +107,15 @@ jobs:
       - if: runner.os != 'Windows'
         working-directory: .
         run: cargo build --locked --bin rata --bin rmp
-      # Builds the library and, on Unix, C and C++ programs against it.
+      # The packaging tests build programs with pkg-config and CMake, and
+      # read the library's SONAME and exported symbols.
+      - if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y pkg-config cmake binutils
+      # Builds the library and, on Unix, C and C++ programs against it (a
+      # missing tool fails the packaging tests instead of skipping them).
       - run: cargo test --locked
+        env:
+          RMP_REQUIRE_TOOLS: ${{ runner.os == 'Linux' && '1' || '' }}
 
   python:
     name: Python ${{ matrix.python }} (${{ matrix.os }})
@@ -129,6 +136,9 @@ jobs:
       - uses: Swatinem/rust-cache@v2
       # The tests use the rata and rmp binaries (conformance, rata init).
       - run: cargo build --locked --bin rata --bin rmp
+      # mypy, so the type check test (mypy --strict over the package and the
+      # examples) runs instead of being skipped.
+      - run: python -m pip install mypy
       - run: python -m unittest discover -s rmp/python/tests -v
 
   javascript:
@@ -223,13 +233,37 @@ jobs:
       - name: C and C++
         if: success() || failure()
         working-directory: rmp/c
+        env:
+          RMP_REQUIRE_TOOLS: "1"
         run: |
+          brew install pkgconf cmake
           cargo fmt --check
           cargo clippy --locked --all-targets -- -D warnings
           cargo test --locked
+      # The Homebrew formula rmp-publish.yml pushes to the tap, installed by
+      # brew from a local tap with a locally built archive, and its test run.
+      - name: Homebrew formula
+        if: success() || failure()
+        run: |
+          v=$(sed -n 's/^version = "\(.*\)"/\1/p' rmp/c/Cargo.toml)
+          d=$RUNNER_TEMP/brewdist
+          mkdir -p "$d"
+          rmp/c/package.sh --debug "$d/librata_rmp-$v-x86_64-apple-darwin"
+          (cd "$d" && tar czf "librata_rmp-$v-x86_64-apple-darwin.tar.gz" "librata_rmp-$v-x86_64-apple-darwin")
+          for t in aarch64-apple-darwin aarch64-unknown-linux-gnu x86_64-unknown-linux-gnu; do
+            cp "$d/librata_rmp-$v-x86_64-apple-darwin.tar.gz" "$d/librata_rmp-$v-$t.tar.gz"
+          done
+          brew tap-new --no-git local/rmptest
+          tap=$(brew --repository)/Library/Taps/local/homebrew-rmptest
+          RMP_FORMULA_BASE_URL="file://$d" rmp/c/homebrew-formula.sh "$v" "$d" > "$tap/Formula/librata-rmp.rb"
+          brew trust --formula local/rmptest/librata-rmp || true
+          HOMEBREW_NO_INSTALL_FROM_API=1 brew install local/rmptest/librata-rmp
+          brew test local/rmptest/librata-rmp
       - name: Python
         if: success() || failure()
-        run: python -m unittest discover -s rmp/python/tests -v
+        run: |
+          python -m pip install mypy
+          python -m unittest discover -s rmp/python/tests -v
       - name: Node
         if: success() || failure()
         working-directory: rmp/js
@@ -272,7 +306,7 @@ jobs:
           sleep 2
           python rmp/fuzz/client.py 47951 30
           node rmp/fuzz/client.mjs 47951 30
-          javac -d /tmp/fz $(find rmp/java/src/main -name '*.java') rmp/fuzz/FuzzClient.java
+          javac -d /tmp/fz $(find rmp/java/src/main -name '*.java' ! -name module-info.java) rmp/fuzz/FuzzClient.java
           java -cp /tmp/fz FuzzClient 47951 30
       - uses: actions/upload-artifact@v7
         if: failure()

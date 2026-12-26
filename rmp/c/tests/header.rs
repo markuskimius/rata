@@ -1,12 +1,14 @@
-//! include/rata_rmp.h must match what cbindgen generates from src/lib.rs.
-//! To update it: RATA_RMP_WRITE_HEADER=1 cargo test --test header
+//! include/rata_rmp.h must match what cbindgen generates from src/lib.rs,
+//! with the version macros of Cargo.toml's version (rmp/set-version.sh
+//! updates them). To update it: RATA_RMP_WRITE_HEADER=1 cargo test --test header
 
 use std::path::Path;
 
 #[test]
 fn header_is_current() {
     let dir = env!("CARGO_MANIFEST_DIR");
-    let config = cbindgen::Config::from_file(Path::new(dir).join("cbindgen.toml")).unwrap();
+    let mut config = cbindgen::Config::from_file(Path::new(dir).join("cbindgen.toml")).unwrap();
+    config.after_includes = Some(version_macros());
     let mut out = Vec::new();
     cbindgen::Builder::new()
         .with_crate(dir)
@@ -40,4 +42,54 @@ fn header_is_current() {
             "include/rata_rmp.h is out of date ({first}); update it with: RATA_RMP_WRITE_HEADER=1 cargo test --test header"
         );
     }
+}
+
+/// The header's version macros, from Cargo.toml.
+fn version_macros() -> String {
+    format!(
+        "\n/* The version of librata_rmp this header comes from; rmp_version() is\n * the library's. */\n\
+         #define RATA_RMP_VERSION_MAJOR {}\n\
+         #define RATA_RMP_VERSION_MINOR {}\n\
+         #define RATA_RMP_VERSION_PATCH {}\n\
+         #define RATA_RMP_VERSION_STRING \"{}\"",
+        env!("CARGO_PKG_VERSION_MAJOR"),
+        env!("CARGO_PKG_VERSION_MINOR"),
+        env!("CARGO_PKG_VERSION_PATCH"),
+        env!("CARGO_PKG_VERSION"),
+    )
+}
+
+#[test]
+fn version_matches_cargo() {
+    let v = unsafe { std::ffi::CStr::from_ptr(rata_rmp::rmp_version()) };
+    assert_eq!(v.to_str().unwrap(), env!("CARGO_PKG_VERSION"));
+    let header =
+        std::fs::read_to_string(Path::new(env!("CARGO_MANIFEST_DIR")).join("include/rata_rmp.h"))
+            .unwrap();
+    for (name, value) in [
+        ("MAJOR", env!("CARGO_PKG_VERSION_MAJOR").to_string()),
+        ("MINOR", env!("CARGO_PKG_VERSION_MINOR").to_string()),
+        ("PATCH", env!("CARGO_PKG_VERSION_PATCH").to_string()),
+        ("STRING", format!("\"{}\"", env!("CARGO_PKG_VERSION"))),
+    ] {
+        let line = format!("#define RATA_RMP_VERSION_{name} {value}");
+        assert!(
+            header.contains(&line),
+            "include/rata_rmp.h has no {line:?}; run rmp/set-version.sh or RATA_RMP_WRITE_HEADER=1 cargo test --test header"
+        );
+    }
+}
+
+#[test]
+fn names() {
+    let name = |p: *const std::ffi::c_char| {
+        (!p.is_null()).then(|| unsafe { std::ffi::CStr::from_ptr(p) }.to_str().unwrap())
+    };
+    assert_eq!(name(rata_rmp::rmp_status_name(0)), Some("ok"));
+    assert_eq!(name(rata_rmp::rmp_status_name(1)), Some("warn"));
+    assert_eq!(name(rata_rmp::rmp_status_name(2)), Some("error"));
+    assert_eq!(name(rata_rmp::rmp_status_name(3)), None);
+    assert_eq!(name(rata_rmp::rmp_level_name(0)), None);
+    assert_eq!(name(rata_rmp::rmp_level_name(1)), Some("warn"));
+    assert_eq!(name(rata_rmp::rmp_level_name(2)), Some("error"));
 }

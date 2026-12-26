@@ -32,6 +32,16 @@ int main(int argc, char **argv) {
     int open = atoi(argv[1]), secret = atoi(argv[2]);
     rmp_error err;
 
+    /* The library matches the header. */
+    CHECK(rmp_abi_version() == RMP_ABI_VERSION);
+    CHECK(strcmp(rmp_version(), RATA_RMP_VERSION_STRING) == 0);
+    char version[32];
+    snprintf(version, sizeof version, "%d.%d.%d", RATA_RMP_VERSION_MAJOR, RATA_RMP_VERSION_MINOR,
+             RATA_RMP_VERSION_PATCH);
+    CHECK(strncmp(rmp_version(), version, strlen(version)) == 0);
+    CHECK(strcmp(rmp_status_name(RMP_STATUS_WARN), "warn") == 0 && rmp_status_name(7) == NULL);
+    CHECK(strcmp(rmp_level_name(RMP_LEVEL_ERROR), "error") == 0 && rmp_level_name(0) == NULL);
+
     rmp_client *c = connect_to(open, NULL, &err);
     CHECK(c != NULL);
     if (!c) {

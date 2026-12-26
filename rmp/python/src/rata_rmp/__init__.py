@@ -6,10 +6,10 @@ this package in its README.md.
 
 from ._wire import DEFAULT_PORT, SUBPROTOCOL, new_secret, proof
 from .client import AsyncClient, Client
-from .config import ClientOptions, ServerOptions, client_tls, server_tls
-from .errors import Issue, Reply, RmpError
+from .config import ClientOptions, ServerOptions, client_tls, read_secrets, server_tls
+from .errors import LEVELS, Issue, IssueLevel, Level, Reply, RmpError
 from .ids import IdGen
-from .server import Checks, Request, Server
+from .server import Checks, Handler, Request, Server, StatusHandler
 from .status import ServiceStatus
 
 __all__ = [
@@ -18,8 +18,12 @@ __all__ = [
     "Client",
     "ClientOptions",
     "DEFAULT_PORT",
+    "Handler",
     "IdGen",
     "Issue",
+    "IssueLevel",
+    "LEVELS",
+    "Level",
     "Reply",
     "Request",
     "RmpError",
@@ -27,9 +31,11 @@ __all__ = [
     "Server",
     "ServerOptions",
     "ServiceStatus",
+    "StatusHandler",
     "client_tls",
     "new_secret",
     "proof",
+    "read_secrets",
     "server_tls",
 ]
 

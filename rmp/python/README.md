@@ -34,6 +34,10 @@ In a rata install, clients and servers take their settings by name from
 `$RATA` (`Client.connect_service("PRICES")`,
 `ServerOptions.for_service("PRICES")`): host, port, TLS, and secrets.
 
+`AsyncClient` is the asyncio client: any number of requests can wait on
+one connection at once (`asyncio.gather`), each getting its own reply. The
+package is typed (PEP 561) and passes `mypy --strict`.
+
 ## Documentation
 
 - [The Python guide](https://github.com/markuskimius/rata/blob/main/docs/rmp/languages/python.md): connecting, sending requests,
@@ -48,6 +52,7 @@ In a rata install, clients and servers take their settings by name from
 ```sh
 cargo build                                   # the rata and rmp binaries, from the repository root
 python -m unittest discover -s rmp/python/tests
+cd rmp/python && python -m mypy                # strict: the package and the examples
 ```
 
 The tests run the conformance suite against a Python server, run the

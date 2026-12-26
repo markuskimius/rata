@@ -19,50 +19,57 @@ The complete programs are in [rmp/examples/cpp](../../../rmp/examples/cpp):
 
 `rata_rmp.hpp` comes with the C library: each GitHub release tagged
 `rmp-vX.Y.Z` has an archive for each platform,
-`librata_rmp-X.Y.Z-TARGET.tar.gz` (`.zip` on Windows), holding
-`include/rata_rmp.h` and `include/rata_rmp.hpp`, `lib/` (the static and
-the shared library), and `link-flags.txt`: the system libraries a program
-needs when it links the static library.
+`librata_rmp-X.Y.Z-TARGET.tar.gz` (`.zip` on Windows), which is an install
+prefix: `include/` (`rata_rmp.h` and `rata_rmp.hpp`), `lib/` (the static
+and shared library, `pkgconfig/`, and `cmake/rata_rmp/`), `bin/` on
+Windows (`rata_rmp.dll`), and `share/doc/rata_rmp/`. [The C
+chapter](c.md#install) lists it in full, and explains the shared
+library's names and how a program finds it.
+
+### pkg-config
 
 ```sh
-# Static: nothing to install next to the program.
-c++ -std=c++17 app.cpp -I include lib/librata_rmp.a $(cat link-flags.txt) -o app
+export PKG_CONFIG_PATH=/opt/rata_rmp/lib/pkgconfig
 # Shared: the program must find the library when it runs.
-c++ -std=c++17 app.cpp -I include -L lib -lrata_rmp -Wl,-rpath,"$PWD/lib" -o app
+c++ -std=c++17 app.cpp $(pkg-config --cflags --libs rata_rmp) -Wl,-rpath,/opt/rata_rmp/lib -o app
+# Static: nothing to install next to the program.
+c++ -std=c++17 app.cpp $(pkg-config --cflags --libs rata_rmp_static) -o app
 ```
 
-On Windows, link `lib\rata_rmp.lib` and the libraries in
-`link-flags.txt`, or `lib\rata_rmp.dll.lib` and put `rata_rmp.dll` next to
-the program.
+### CMake
 
-- **Link a service statically.** rata starts a service with its own
-  environment, so a shared library found through `LD_LIBRARY_PATH` or
-  `DYLD_LIBRARY_PATH` in your shell isn't found under rata. Static linking,
-  or an `-rpath`, avoids that.
-- **macOS, shared library:** in the 0.0.6 archives, `librata_rmp.dylib`
-  names itself by the path it was built at, so a program linked to it
-  can't load it ("Library not loaded: /Users/runner/…"). Before linking,
-  run `install_name_tool -id @rpath/librata_rmp.dylib lib/librata_rmp.dylib`,
-  and link with `-Wl,-rpath,…` as above. Or link statically.
-- The macOS libraries support macOS 11 and later.
-
-To build the library from source (Rust 1.89 or later, a C compiler, and
-on some platforms CMake, for the TLS library):
-
-```sh
-cd rmp/c
-cargo build --release      # target/release/librata_rmp.{a,so,dylib}
-cargo rustc --release --lib --crate-type staticlib -- --print native-static-libs
-                           # the static library's link flags for this platform
+```cmake
+find_package(rata_rmp X.Y.Z REQUIRED)   # with -DCMAKE_PREFIX_PATH=/opt/rata_rmp
+target_link_libraries(app PRIVATE rata_rmp::cpp)
 ```
 
-To build the examples against a source build:
+`rata_rmp::cpp` is the wrapper: it links the shared library
+(`rata_rmp::rata_rmp`) and asks for C++17. For a static build, link
+`rata_rmp::static` and set C++17 yourself (`target_compile_features(app
+PRIVATE cxx_std_17)`).
+
+- **Link a service statically**, or with an rpath: rata starts a service
+  with its own environment, so a shared library found through
+  `LD_LIBRARY_PATH` or `DYLD_LIBRARY_PATH` in your shell isn't found under
+  rata.
+- **Windows:** link `lib\rata_rmp.lib` (the import library) and put
+  `bin\rata_rmp.dll` next to the program, or link
+  `lib\rata_rmp_static.lib`; the CMake targets do either.
+- **Versions:** `rata::rmp::version()` is the library's version
+  (`rmp_version()`), and the header's macros (`RATA_RMP_VERSION_STRING`
+  and the rest) the one it comes from.
+
+### From source
+
+`rmp/c/package.sh /opt/rata_rmp` builds the library (Rust 1.89 or later, a
+C compiler, and on some platforms CMake) and makes the same prefix as a
+release archive. To build the examples against it:
 
 ```sh
 cd rmp/examples/cpp
-L=../../c/target/release
-c++ -std=c++17 -I ../../c/include prices.cpp prices_server.cpp -pthread -L $L -lrata_rmp -Wl,-rpath,$PWD/$L -o prices_server
-c++ -std=c++17 -I ../../c/include prices_client.cpp -L $L -lrata_rmp -Wl,-rpath,$PWD/$L -o prices_client
+export PKG_CONFIG_PATH=/opt/rata_rmp/lib/pkgconfig
+c++ -std=c++17 prices.cpp prices_server.cpp -pthread $(pkg-config --cflags --libs rata_rmp_static) -o prices_server
+c++ -std=c++17 prices_client.cpp $(pkg-config --cflags --libs rata_rmp_static) -o prices_client
 ```
 
 To connect to services by name, set `RATA` to the rata install (the
@@ -183,7 +190,7 @@ ignore)` sends a request and waits for its reply. `content` is JSON text
 ```cpp
 void print_issues(const std::string& what, const std::vector<Issue>& issues) {
     for (const Issue& i : issues)
-        std::cout << what << ": " << (i.level == Level::Warn ? "warn" : "error") << ": " << i.message << " ("
+        std::cout << what << ": " << name(i.level) << ": " << i.message << " ("
                   << i.code << ")\n";
 }
 
@@ -282,7 +289,8 @@ options over:
 
 <!-- example: rmp/examples/cpp/prices.cpp#server -->
 ```cpp
-Server server(options);  // takes over the options
+options.program("prices-example 1.0");  // what `info` reports as the program
+Server server(options);                 // takes over the options
 ```
 
 `server.topic(name, handler, slow)` registers a handler: any callable
@@ -321,10 +329,11 @@ server.topic("price", [&prices](const Request& req, Response& res) {
   detail that isn't valid JSON.
 
 `server.start()` listens and returns; the server runs on its own threads
-until it is destroyed, which stops it and waits for its handlers. Register
-every topic before starting (afterwards, it throws `invalid_argument`).
-`info` reports the program as `librata_rmp`: the library has no way to set
-it yet.
+until `server.stop()`, or until it is destroyed; either stops it and waits
+for its handlers (a stopped server can't start again). Register every
+topic before starting (afterwards, it throws `invalid_argument`).
+`options.program("prices-example 1.0")` sets what `info` reports as the
+program; by default it is `rata-rmp X.Y.Z (c)`, the library's version.
 
 ## Warnings and errors
 
@@ -445,13 +454,17 @@ server.status([&prices](StatusResponse& st) {
 });
 ```
 
-A field that isn't JSON, or an exception, gives the client
+`field` throws `Error` (`invalid_content`) for a value that isn't JSON,
+and `set` (`invalid_argument`) for a summary that isn't UTF-8; uncaught,
+like any exception in the handler, that gives the client
 `handler_failed`.
 
 `client.status()` returns the `ServiceStatus` (`level`, `summary`, and
 `fields_json`, a JSON object), or throws `Error`: `unknown_topic` if the
 service has no `status` topic, `invalid_status` if its answer has no
-valid level. `try_status()` returns a `Result` instead:
+valid level. `try_status()` returns a `Result` instead. `name(level)`
+gives a `Status`'s name (`ok`, `warn`, or `error`), and `name(issue.level)`
+a `Level`'s:
 
 <!-- example: rmp/examples/cpp/prices_client.cpp#status -->
 ```cpp
@@ -462,7 +475,7 @@ void show_status(Client& client) {
         std::cout << "PRICES has no status topic\n";
         return;
     }
-    std::cout << "status: " << status_name(st.value->level) << " " << st.value->summary << " "
+    std::cout << "status: " << name(st.value->level) << " " << st.value->summary << " "
               << st.value->fields_json << "\n";
 }
 ```
@@ -549,7 +562,7 @@ void test_status(Fixture& f) {
 
 ```sh
 cd rmp/examples/cpp
-c++ -std=c++17 -I ../../c/include prices.cpp test_prices.cpp -pthread -L $L -lrata_rmp -Wl,-rpath,$PWD/$L -o test_prices
+c++ -std=c++17 prices.cpp test_prices.cpp -pthread $(pkg-config --cflags --libs rata_rmp_static) -o test_prices
 ./test_prices
 ```
 
@@ -635,15 +648,17 @@ PRICES  running  20125
 | `client.status()`, `try_status()` | The service's `ServiceStatus` |
 | `reply.status()`, `content()`, `issues()`, `id()`, `topic()` | A reply |
 | `ClientOptions(host, port)`, `.trust_default(dir)`, `.trust_file(ca)`, `.plain()`, `.secret(text)`, `.timeouts(c, r)`, `.partition(p)` | How to connect |
-| `Server(options)`, `server.start()`, `server.port()` | Run a server; destroying it stops it |
+| `Server(options)`, `server.start()`, `server.port()`, `server.stop()` | Run a server; stop, or destroying it, stops it |
 | `server.topic(name, handler, slow = false)` | Register a handler: `(const Request&, Response&)` |
 | `server.status(handler, slow = false)` | Register the status handler: `(StatusResponse&)` |
-| `ServerOptions(service)`, `ServerOptions::for_service(name)`, `.listen(addr)`, `.tls_files(cert, key)`, `.secret(name, text)`, `.limits(…)`, `.workers(n)`, `.busy_poll(on)`, `.handshake_timeout(ms)` | How to serve |
+| `ServerOptions(service)`, `ServerOptions::for_service(name)`, `.listen(addr)`, `.program(name)`, `.tls_files(cert, key)`, `.secret(name, text)`, `.limits(…)`, `.workers(n)`, `.busy_poll(on)`, `.handshake_timeout(ms)` | How to serve |
 | `req.content()`, `id()`, `topic()`, `secret()`, `ignored(code)` | The request, in a handler |
 | `res.warn(code, msg, detail)`, `res.error(…)`, `res.proceed()`, `res.ok(json)` | Collect problems; answer |
 | `st.set(level, summary)`, `st.field(name, json)` | A status, in its handler |
 | `ServiceStatus` (`level`, `summary`, `fields_json`) | A status a client got |
 | `Error` (`code()`, `message()`), `Result<T>` (`value`, `error`) | Every failure |
+| `name(Status)`, `name(Level)` | `"ok"`, `"warn"`, `"error"` |
+| `version()`, `RATA_RMP_VERSION_STRING` | The library's version, and the header's |
 
 <!-- nav -->
 [← 12. C](c.md) · [Contents](../README.md) · [14. Python →](python.md)

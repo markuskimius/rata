@@ -40,6 +40,11 @@ In a rata install, clients and servers take their settings by name from
 `$RATA` (`Client.connectService("PRICES")`,
 `ServerOptions.forService("PRICES")`): host, port, TLS, and secrets.
 
+The jar is a module, `io.github.markuskimius.rata.rmp`, which needs only
+`java.base`: a modular program has `requires io.github.markuskimius.rata.rmp;`
+in its `module-info.java`. On the class path it works as any jar does.
+`Rmp.VERSION` is the library's version.
+
 ## Documentation
 
 - [The Java guide](https://github.com/markuskimius/rata/blob/main/docs/rmp/languages/java.md): connecting, sending requests
@@ -62,4 +67,6 @@ against `rmp conformance-server`, and use scratch installs made by
 `rata init` for TLS and `connectService`. They also run the examples in
 `rmp/examples/java`, which the guide shows: their own tests, the quick
 starts, and the PRICES service started by `rata start`, with its client
-run against it. `mvn package` builds the jar, with sources and javadoc.
+run against it, and check the library as a module: a small program that
+requires it (`src/test/module`) runs on the module path. `mvn package`
+builds the jar, with sources and javadoc.

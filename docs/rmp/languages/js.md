@@ -12,7 +12,7 @@ here links to its chapter there.
 
 The complete programs are in [rmp/examples/js](../../../rmp/examples/js):
 `prices_server.mjs`, `prices_client.mjs`, `browser_client.mjs`, and
-`test_prices.mjs`.
+`test_prices.mjs` (and `quickstart.mjs` and `commonjs.cjs`).
 
 ## Install
 
@@ -20,9 +20,44 @@ The complete programs are in [rmp/examples/js](../../../rmp/examples/js):
 npm install rata-rmp
 ```
 
-The package is ES modules only (`import`, not `require`). To connect to
-services by name, set `RATA` to the rata install (the folder `rata init`
-made).
+To connect to services by name, set `RATA` to the rata install (the
+folder `rata init` made).
+
+### CommonJS
+
+The package is ES modules only. CommonJS code loads it with a dynamic
+`import()`, which works on every Node version; or, on Node 22.12 and
+later, with `require('rata-rmp')`, which needs no flag there (22.12 prints
+an `ExperimentalWarning` the first time; 22.13 and later don't). Earlier,
+`require` fails with `ERR_REQUIRE_ESM`.
+
+<!-- example: rmp/examples/js/commonjs.cjs#commonjs -->
+```js
+/** Ask HELLO, on this machine at `port`, for "hello, world". */
+async function hello(port) {
+  const { Client } = await import('rata-rmp'); // a dynamic import() works on every Node
+  const client = await Client.connect({ host: '127.0.0.1', port });
+  try {
+    return (await client.request('hello', 'world')).content;
+  } finally {
+    client.close();
+  }
+}
+
+/** The package, by require() where Node can (22.12 and later), else null. */
+function load() {
+  try {
+    return require('rata-rmp');
+  } catch (e) {
+    if (e.code === 'ERR_REQUIRE_ESM') return null; // Node 22.11 or earlier
+    throw e;
+  }
+}
+```
+
+`commonjs.cjs` runs the quick start's service and asks it this way.
+TypeScript finds the declarations with any `moduleResolution`, including
+the old `node` (`node10`).
 
 ## Quick start
 
@@ -81,15 +116,9 @@ function connectDirect(port) {
     port,
     tls: 'default', // Node's authorities, plus ca.crt in ownCaDir
     ownCaDir: join(rata, 'work', 'public'), // this install's own authority
-    secret: firstSecret(join(rata, 'work', 'private', 'prices.secret')),
+    secret: readSecret(join(rata, 'work', 'private', 'prices.secret')), // the file's first secret
     requestTimeout: 5000, // milliseconds
   });
-}
-
-/** A client proves the first secret in a .secret file. */
-function firstSecret(path) {
-  const lines = readFileSync(path, 'utf8').split(/\r?\n/).map((l) => l.trim());
-  return lines.find((l) => l && !l.startsWith('#'));
 }
 ```
 
@@ -255,7 +284,8 @@ after an `await` rather than trusting what it read before.
 A `Server` takes options. In the service, they come from `rata install`'s
 settings, by name (`Server.optionsForService('PRICES')`, see [Running
 under rata](#running-under-rata)); in tests, they are written out.
-`server` is the program name the `info` topic reports:
+`server` is the program the `info` topic reports, with its version
+(by default, this library's, such as `rata-rmp X.Y.Z (node)`):
 
 <!-- example: rmp/examples/js/prices_server.mjs#server -->
 ```js
@@ -267,7 +297,9 @@ const server = new Server({ ...options, server: 'prices-example 1.0' }); // `ser
 the client proved, or `null`; also `topic`, `id`, and `peer`) and returns
 any JSON value, or `undefined`, for an `ok` reply; or a `ServerReply`; or
 a promise of either. `ServerReply.error(code, message, detail)` is a
-reply with one error:
+reply with one error; `detail`, optional, is any JSON value, for programs
+to read (here, the symbol), and the client sees it as the issue's
+`detail`:
 
 <!-- example: rmp/examples/js/prices_server.mjs#price -->
 ```js
@@ -290,7 +322,8 @@ server.stop()`.
 ([The ideas](../concepts/warnings-and-errors.md).) `req.checks()` collects
 problems; `finish()` returns `null` if the request may go ahead, or the
 `ServerReply` to return: every error, and every warning the client didn't
-ignore.
+ignore. `checks.warn(code, message, detail)` and `checks.error(…)` take a
+`detail` too, as `ServerReply.error` does.
 
 <!-- example: rmp/examples/js/prices_server.mjs#set -->
 ```js
@@ -412,13 +445,15 @@ install`'s settings, on both ends. Written out:
 
 - Client: `tls: 'default'` trusts Node's authorities and `ca.crt` in
   `ownCaDir`; `tls: '/path/ca.crt'` trusts only that file's; `tls:
-  'plain'` (the default) turns TLS off. `secret` is the secret's text (the
-  first one in the file; see `firstSecret` under
-  [Connecting](#connecting)).
+  'plain'` (the default) turns TLS off. `secret` is the secret's text:
+  `readSecret(path)` reads the first one in a `.secret` file, the one a
+  client proves (see [Connecting](#connecting)).
 - Server: `new Server({ tls: { cert, key }, secrets: [[name, text], ...]
   })`, with the certificate chain and key as PEM text or `Buffer`s;
-  `name` is what `req.secret` reports. `newSecret()` makes a secret's
-  text.
+  `name` is what `req.secret` reports. `readSecrets(path)` reads every
+  secret in a `.secret` file, so `readSecrets(path).map((t) =>
+  ['prices.secret', t])` accepts any of them. `newSecret()` makes a
+  secret's text.
 
 ## Testing
 
@@ -443,6 +478,11 @@ describe('PRICES', () => {
     await server.stop();
   });
 
+  test('info names the program', async () => {
+    const info = (await client.request('info')).content;
+    assert.deepEqual([info.service, info.server], ['PRICES', 'prices-example 1.0']);
+  });
+
   test('price', async () => {
     const reply = await client.request('price', 'AAPL');
     assert.equal(reply.status, 'ok');
@@ -453,6 +493,7 @@ describe('PRICES', () => {
     const reply = await client.request('price', 'XYZ');
     assert.equal(reply.status, 'error');
     assert.equal(reply.error[0].code, 'unknown_symbol');
+    assert.deepEqual(reply.error[0].detail, { symbol: 'XYZ' });
   });
 
   test('a big move needs confirming', async () => {
@@ -552,6 +593,7 @@ show its status.
 | `ServerReply.ok(content)`, `ServerReply.raw(jsonText)`, `ServerReply.error(code, msg, detail)`, `ServerReply.issues([…])` | Replies a handler returns |
 | `ServiceStatus.ok/warn/error(summary, fields)` | A status |
 | `RmpError` (`code`, `message`) | Every failure a client rejects with |
+| `readSecret(path)`, `readSecrets(path)` | The first secret in a `.secret` file (what a client proves), or all of them |
 | `newSecret()` | A new secret's text |
 
 <!-- nav -->

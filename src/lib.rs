@@ -27,6 +27,8 @@
 //! `rata = { version = "0.8", default-features = false, features = ["service"] }`.
 
 #![warn(missing_docs)]
+// On docs.rs, show the feature each gated item needs.
+#![cfg_attr(docsrs, feature(doc_cfg))]
 
 pub mod cmdline;
 pub mod config;

@@ -7,7 +7,7 @@ import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { after, before, describe, test } from 'node:test';
-import { Client, RmpError, Server, ServerReply, ServiceStatus, newSecret, proof, splitId } from '../src/index.js';
+import { Client, RmpError, Server, ServerReply, ServiceStatus, newSecret, proof, readSecret, readSecrets, splitId } from '../src/index.js';
 import { IdGen, defaultPrefix, parseSecrets, requestMessage, replyOk } from '../src/messages.js';
 import { OP, acceptKey, decode, encode } from '../src/wire.js';
 import { binary, freePorts, removeTree } from './helpers.js';
@@ -190,6 +190,65 @@ describe('client', { skip: !binary('rmp') && 'needs the rmp binary' }, () => {
   test('errors', async () => {
     await assert.rejects(Client.connect({ host: '127.0.0.1', port: 1 }), { code: 'connect_failed' });
     await assert.rejects(Client.connect({ host: '127.0.0.1', port, tls: 'default' }), (e) => e instanceof RmpError && e.code === 'tls_mismatch');
+  });
+});
+
+describe('server', () => {
+  test('info names the program', async () => {
+    const named = await new Server({ service: 'JSINFO', server: 'jsinfo 2.1', listen: ['127.0.0.1:0'] }).start();
+    const plain = await new Server({ service: 'JSPLAIN', listen: ['127.0.0.1:0'] }).start();
+    try {
+      const { version } = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8'));
+      for (const [s, service, program] of [[named, 'JSINFO', 'jsinfo 2.1'], [plain, 'JSPLAIN', `rata-rmp ${version} (node)`]]) {
+        const c = await Client.connect({ host: '127.0.0.1', port: s.port() });
+        const info = (await c.request('info')).content;
+        c.close();
+        assert.deepEqual([info.service, info.server], [service, program]);
+      }
+    } finally {
+      await Promise.all([named.stop(), plain.stop()]);
+    }
+  });
+
+  test('issue detail', async () => {
+    const s = new Server({ listen: ['127.0.0.1:0'] });
+    s.topic('one', () => ServerReply.error('bad_symbol', 'no such symbol', { symbol: 'XYZ', near: ['XY'] }));
+    s.topic('none', () => ServerReply.error('plain', 'no detail'));
+    s.topic('checks', (req) => req.checks().warn('w', 'a warning', 7).error('e', 'an error', { at: 'price' }).finish());
+    await s.start();
+    const c = await Client.connect({ host: '127.0.0.1', port: s.port() });
+    try {
+      let r = await c.request('one');
+      assert.deepEqual(r.error, [{ level: 'error', code: 'bad_symbol', message: 'no such symbol', detail: { symbol: 'XYZ', near: ['XY'] } }]);
+      r = await c.request('none');
+      assert.equal(r.error[0].detail, undefined);
+      r = await c.request('checks');
+      assert.equal(r.status, 'error');
+      assert.deepEqual(r.error.map((i) => [i.code, i.detail]), [['e', { at: 'price' }], ['w', 7]]);
+    } finally {
+      c.close();
+      await s.stop();
+    }
+  });
+});
+
+describe('secret files', () => {
+  test('readSecret and readSecrets', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'rmp-js-secret-'));
+    try {
+      const other = newSecret();
+      const path = join(dir, 'two.secret');
+      writeFileSync(path, `# made by rata secret\r\n\n  ${SECRET}  \n${other}\n`);
+      assert.equal(readSecret(path), SECRET);
+      assert.deepEqual(readSecrets(path), [SECRET, other]);
+      writeFileSync(join(dir, 'empty.secret'), '# nothing\n');
+      assert.throws(() => readSecret(join(dir, 'empty.secret')), { code: 'invalid_argument', message: /no secret/ });
+      writeFileSync(join(dir, 'bad.secret'), `${SECRET}\nhunter2\n`);
+      assert.throws(() => readSecrets(join(dir, 'bad.secret')), { code: 'invalid_argument', message: /bad\.secret:2: not an RMP secret/ });
+      assert.throws(() => readSecret(join(dir, 'missing.secret')), { code: 'invalid_argument', message: /missing\.secret/ });
+    } finally {
+      removeTree(dir);
+    }
   });
 });
 

@@ -298,6 +298,32 @@ fn reloader(
     }))
 }
 
+fn invalid(e: impl std::fmt::Display) -> super::Error {
+    super::Error::new(super::msg::code::INVALID_ARGUMENT, e.to_string())
+}
+
+/// The rata install `$RATA` names; `invalid_argument` if it doesn't.
+pub(crate) fn rata_from_env() -> Result<Rata, super::Error> {
+    Rata::from_env().map_err(invalid)
+}
+
+/// [`client_options`] for the service `name` in `rata`, reading its
+/// configuration, with errors as `invalid_argument`
+/// ([`ClientOptions::for_service`]).
+pub fn client_options_for(rata: &Rata, name: &str) -> Result<ClientOptions, super::Error> {
+    let cfg = Config::load(rata).map_err(invalid)?;
+    client_options(rata, &cfg, name).map_err(invalid)
+}
+
+/// [`server_options`] for the local service `name` in `rata`, reading its
+/// configuration, with the default `server` name and errors as
+/// `invalid_argument` ([`ServerOptions::for_service`]).
+pub fn server_options_for(rata: &Rata, name: &str) -> Result<ServerOptions, super::Error> {
+    let cfg = Config::load(rata).map_err(invalid)?;
+    let svc = cfg.lookup(name).map_err(invalid)?;
+    server_options(rata, &cfg, svc, &ServerOptions::default().server).map_err(invalid)
+}
+
 /// Options for connecting to a service by name: a remote service, or a
 /// local one that serves RMP (reached over loopback).
 pub fn client_options(rata: &Rata, cfg: &Config, name: &str) -> Result<ClientOptions, String> {

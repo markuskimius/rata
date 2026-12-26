@@ -140,6 +140,25 @@ impl Install {
         inst
     }
 
+    /// PRICES's log so far.
+    fn log(&self) -> String {
+        let mut logs = String::new();
+        for e in std::fs::read_dir(self.root().join("work").join("log")).unwrap() {
+            let p = e.unwrap().path();
+            let name = p.file_name().unwrap().to_string_lossy().into_owned();
+            if name.starts_with("PRICES_") {
+                logs += &std::fs::read_to_string(&p).unwrap_or_default();
+            }
+        }
+        logs
+    }
+
+    /// `rata stop PRICES`.
+    fn stop(&mut self) {
+        self.rata(&["stop", "PRICES"]);
+        self.started = false;
+    }
+
     fn wait_ready(&self) {
         let deadline = Instant::now() + Duration::from_secs(15);
         loop {
@@ -148,15 +167,11 @@ impl Install {
                 return;
             }
             if Instant::now() > deadline {
-                let mut logs = String::new();
-                for e in std::fs::read_dir(self.root().join("work").join("log")).unwrap() {
-                    let p = e.unwrap().path();
-                    let name = p.file_name().unwrap().to_string_lossy().into_owned();
-                    if name.starts_with("PRICES_") {
-                        logs += &std::fs::read_to_string(&p).unwrap_or_default();
-                    }
-                }
-                panic!("PRICES never answered: {}\nlog:\n{logs}", text(&out));
+                panic!(
+                    "PRICES never answered: {}\nlog:\n{}",
+                    text(&out),
+                    self.log()
+                );
             }
             std::thread::sleep(Duration::from_millis(200));
         }
@@ -193,7 +208,7 @@ impl Drop for Install {
 
 #[test]
 fn prices_under_rata() {
-    let inst = Install::start();
+    let mut inst = Install::start();
 
     // By name; the warning isn't confirmed, so AAPL stays.
     let out = inst.client(&[]);
@@ -246,4 +261,17 @@ fn prices_under_rata() {
         Err(e) => e,
     };
     assert_eq!(err.code, "auth_invalid", "{err}");
+
+    // `rata stop` is caught (signal::wait_for_stop), so the server stops
+    // politely, and the program ends after it.
+    inst.stop();
+    let deadline = Instant::now() + Duration::from_secs(10);
+    while !inst.log().contains("PRICES stopped") {
+        assert!(
+            Instant::now() < deadline,
+            "no clean stop; log:\n{}",
+            inst.log()
+        );
+        std::thread::sleep(Duration::from_millis(100));
+    }
 }

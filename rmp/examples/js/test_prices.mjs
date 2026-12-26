@@ -24,6 +24,11 @@ describe('PRICES', () => {
     await server.stop();
   });
 
+  test('info names the program', async () => {
+    const info = (await client.request('info')).content;
+    assert.deepEqual([info.service, info.server], ['PRICES', 'prices-example 1.0']);
+  });
+
   test('price', async () => {
     const reply = await client.request('price', 'AAPL');
     assert.equal(reply.status, 'ok');
@@ -34,6 +39,7 @@ describe('PRICES', () => {
     const reply = await client.request('price', 'XYZ');
     assert.equal(reply.status, 'error');
     assert.equal(reply.error[0].code, 'unknown_symbol');
+    assert.deepEqual(reply.error[0].detail, { symbol: 'XYZ' });
   });
 
   test('a big move needs confirming', async () => {

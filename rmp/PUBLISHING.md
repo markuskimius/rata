@@ -5,7 +5,8 @@ for other languages, all with one version:
 
 | Package | Where |
 |---|---|
-| librata_rmp (C, C++) | archives for 6 targets on a GitHub Release `rmp-vX.Y.Z` |
+| librata_rmp (C, C++) | archives for 6 targets on a GitHub Release `rmp-vX.Y.Z`, with `SHA256SUMS` and build attestations |
+| `librata-rmp` (C, C++) | a Homebrew formula in the tap, for the macOS and Linux archives |
 | `rata-rmp` (Python) | PyPI |
 | `rata-rmp` (JavaScript) | npm |
 | `rata-rmp` (Java), group `io.github.OWNER` | Maven Central |
@@ -98,3 +99,13 @@ through the workflow within two days, or the configuration expires.
    key.
 
 **GitHub Release.** Nothing to set up: the workflow uses its own token.
+Anyone can check an archive came from this workflow with
+`gh attestation verify FILE --repo OWNER/rata`.
+
+**Homebrew.** Nothing more to set up: the `homebrew` job pushes
+`Formula/librata-rmp.rb` to `OWNER/homebrew-tap` with the repository
+secret `HOMEBREW_TAP_TOKEN`, the same one rata's own release uses (a
+fine-grained token with write access to the tap's contents; if it
+expires, this job fails). `rmp/c/homebrew-formula.sh` writes the formula;
+CI's macOS libraries job installs it with brew from a local tap and runs
+its test.

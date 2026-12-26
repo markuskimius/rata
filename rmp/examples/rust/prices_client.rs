@@ -9,10 +9,9 @@
 //!     cargo run --example prices-client -- --direct PORT   # build the options by hand
 
 use rata::rmp::client::{Client, ClientOptions, Outgoing};
-use rata::rmp::msg::{Issue, Level, Status};
+use rata::rmp::msg::{Issue, Status};
 use rata::rmp::setup::{self, Trust};
-use rata::rmp::{auth, msg};
-use rata::{Config, Rata};
+use rata::rmp::{self, auth, msg};
 use serde::Deserialize;
 use serde_json::json;
 use serde_json::value::to_raw_value;
@@ -31,11 +30,8 @@ struct Quote {
 // [doc: connect]
 /// Connect to PRICES with its settings from the rata install in $RATA:
 /// host, port, TLS, and the secret to prove.
-fn connect() -> Result<Client, Box<dyn Error>> {
-    let rata = Rata::from_env()?;
-    let cfg = Config::load(&rata)?;
-    let opts = setup::client_options(&rata, &cfg, "PRICES")?;
-    Ok(Client::connect(opts)?)
+fn connect() -> Result<Client, rmp::Error> {
+    Client::connect_service("PRICES")
 }
 // [/doc]
 
@@ -44,20 +40,13 @@ fn connect() -> Result<Client, Box<dyn Error>> {
 fn connect_direct(port: u16) -> Result<Client, Box<dyn Error>> {
     let root = PathBuf::from(std::env::var_os("RATA").ok_or("RATA is not set")?);
     let public = root.join("work").join("public");
-    let secret_file = root.join("work").join("private").join("prices.secret");
     let mut opts = ClientOptions::new("localhost", port);
     // The OS's authorities, plus this install's own (ca.crt in `public`).
     opts.tls = Some(setup::client_tls(Trust::Default(&public))?);
-    opts.secret = Some(first_secret(&secret_file)?);
+    // A client proves the first secret in the file.
+    opts.secret = Some(auth::read_secret(&root.join("work/private/prices.secret"))?);
     opts.request_timeout = Duration::from_secs(5);
     Ok(Client::connect(opts)?)
-}
-
-/// A client proves the first secret in a .secret file.
-fn first_secret(path: &std::path::Path) -> Result<String, Box<dyn Error>> {
-    let text = std::fs::read_to_string(path)?;
-    let secrets = auth::parse_secrets("prices.secret", &text)?;
-    Ok(secrets[0].text().to_string())
 }
 // [/doc]
 
@@ -73,11 +62,10 @@ fn show_price(client: &mut Client, symbol: &str) -> Result<(), Box<dyn Error>> {
 
 fn print_issues(what: &str, issues: &[Issue]) {
     for issue in issues {
-        let level = match issue.level {
-            Level::Warn => "warn",
-            Level::Error => "error",
-        };
-        println!("{what}: {level}: {} ({})", issue.message, issue.code);
+        println!(
+            "{what}: {}: {} ({})",
+            issue.level, issue.message, issue.code
+        );
     }
 }
 // [/doc]

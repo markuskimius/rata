@@ -26,7 +26,7 @@ import ssl
 import threading
 import time
 from concurrent.futures import ThreadPoolExecutor
-from typing import Any, Callable
+from typing import Any, Callable, TypeVar, overload
 
 from . import _wire
 from .config import ServerOptions
@@ -79,6 +79,12 @@ class Request:
 
 
 Handler = Callable[[Request], Any]
+"""A topic's handler: a Request in; any JSON value, None, or a Reply out."""
+StatusHandler = Callable[[], ServiceStatus]
+"""The status handler: no arguments; a ServiceStatus out."""
+
+_H = TypeVar("_H", bound=Handler)
+_S = TypeVar("_S", bound=StatusHandler)
 
 
 def _parse_addr(addr: str) -> tuple[str, int]:
@@ -151,7 +157,12 @@ class Server:
         self._pool: ThreadPoolExecutor | None = None
         self._info = b"{}"
 
-    def topic(self, name: str, handler: Handler | None = None, *, slow: bool = False):
+    @overload
+    def topic(self, name: str, handler: None = None, *, slow: bool = False) -> Callable[[_H], _H]: ...
+    @overload
+    def topic(self, name: str, handler: _H, *, slow: bool = False) -> _H: ...
+
+    def topic(self, name: str, handler: Handler | None = None, *, slow: bool = False) -> Any:
         """Answer `name` with `handler` (also usable as a decorator). A slow
         handler runs on a worker thread, so it can't hold up other clients."""
 
@@ -167,12 +178,17 @@ class Server:
 
         return add(handler) if handler is not None else add
 
-    def status(self, handler: Callable[[], ServiceStatus] | None = None, *, slow: bool = False):
+    @overload
+    def status(self, handler: None = None, *, slow: bool = False) -> Callable[[_S], _S]: ...
+    @overload
+    def status(self, handler: _S, *, slow: bool = False) -> _S: ...
+
+    def status(self, handler: StatusHandler | None = None, *, slow: bool = False) -> Any:
         """Answer the `status` topic with what `handler()` returns, a
         ServiceStatus (also usable as a decorator). A handler that returns
         anything else, or raises, gives a `handler_failed` reply."""
 
-        def add(h: Callable[[], ServiceStatus]) -> Callable[[], ServiceStatus]:
+        def add(h: StatusHandler) -> StatusHandler:
             def answer(req: Request) -> Any:
                 st = h()
                 if not isinstance(st, ServiceStatus):
@@ -219,11 +235,14 @@ class Server:
         return self
 
     @property
-    def local_addrs(self) -> list[tuple]:
+    def local_addrs(self) -> list[tuple[Any, ...]]:
+        """The addresses listened on (port 0 replaced by the port given)."""
         return [s.getsockname() for s in self._listeners]
 
     def port(self, index: int = 0) -> int:
-        return self.local_addrs[index][1]
+        """The port of listen address `index`."""
+        port: int = self.local_addrs[index][1]
+        return port
 
     def stop(self) -> None:
         """Stop: clients get an abort (shutdown), and connections close."""
@@ -390,7 +409,7 @@ class Server:
             what = f"unknown message type {kind!r}" if isinstance(kind, str) else "a message without a string type"
             c.abort("unknown_type", what, _wire.CLOSE_POLICY)
 
-    def _request(self, c: _Conn, m: dict) -> None:
+    def _request(self, c: _Conn, m: dict[str, Any]) -> None:
         topic, id, ignore = m.get("topic"), m.get("id"), m.get("ignore", [])
         rid = id if isinstance(id, str) else None
         rtopic = topic if isinstance(topic, str) else None

@@ -36,6 +36,12 @@ whether the request may go ahead or gives the reply to send. See
 
 A program that connects to a service and sends it requests.
 
+### CMake package
+
+The files that let a CMake project use librata_rmp with
+`find_package(rata_rmp)` and the targets `rata_rmp::rata_rmp`,
+`rata_rmp::static`, and `rata_rmp::cpp`. See [C](languages/c.md#cmake).
+
 ### Code
 
 A stable identifier for a problem, such as `unknown_symbol` or
@@ -84,6 +90,12 @@ one for each request unless the program gives its own. See
 The list of warning codes a client sends with a request to override
 those warnings. See [Warnings and errors](concepts/warnings-and-errors.md).
 
+### Import library
+
+On Windows, the small `.lib` a program links against to use a DLL:
+`rata_rmp.lib` for `rata_rmp.dll` (the static library is
+`rata_rmp_static.lib`). See [C](languages/c.md#windows).
+
 ### Issue
 
 One problem in a reply: a level (`warn` or `error`), a code, a message,
@@ -104,6 +116,12 @@ library. See [C](languages/c.md) and [C++](languages/cpp.md).
 
 How many requests may wait for replies at once on one connection (64 by
 default); more get the error `busy`. See [Slow work](concepts/slow-work.md).
+
+### pkg-config
+
+The tool (also `pkgconf`) that gives a C or C++ build the compiler and
+linker flags for librata_rmp, from `rata_rmp.pc`. See
+[C](languages/c.md#pkg-config).
 
 ### PRICES
 
@@ -134,6 +152,12 @@ list of issues. See
 What a client sends: a topic, an optional id, optional content, and an
 optional `ignore` list. See [Sending requests](concepts/sending-requests.md).
 
+### rpath
+
+A path recorded in a program where the system looks for its shared
+libraries: librata_rmp is found through `@rpath` on macOS and the SONAME
+on Linux. See [C](languages/c.md#finding-the-shared-library).
+
 ### Secret
 
 A random value, in a `.secret` file, that a client proves it holds by
@@ -157,11 +181,23 @@ A handler that may wait (for a database, a file, another service), and so
 runs on a worker thread instead of holding up other requests. See
 [Slow work](concepts/slow-work.md).
 
+### SONAME
+
+The name a Linux shared library records for itself, `librata_rmp.so.1`,
+whose number is the library's ABI version; programs load the library by
+it. See [C](languages/c.md#finding-the-shared-library).
+
 ### Status
 
 Two things. A reply's status says whether the request was carried out
 (`ok`, `warn`, or `error`). The `status` topic, a rata convention, gives
 a service's own health. See [Status](concepts/status.md).
+
+### Stop signal
+
+What `rata stop` sends a service: SIGTERM on Unix, CTRL_BREAK on Windows.
+A service catches it to stop its server cleanly, so clients get
+`shutdown`. See [Running under rata](concepts/running-under-rata.md).
 
 ### Summary
 

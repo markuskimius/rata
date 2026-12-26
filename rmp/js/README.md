@@ -11,6 +11,11 @@ described in [the RMP book](https://github.com/markuskimius/rata/blob/main/docs/
 npm install rata-rmp
 ```
 
+The package is ES modules only. From CommonJS, use `await
+import('rata-rmp')`, or, on Node 22.12 and later, `require('rata-rmp')`
+(no flag needed; 22.12 prints an `ExperimentalWarning`, later versions
+don't).
+
 ## Quick start
 
 ```js
@@ -31,6 +36,8 @@ await server.stop();
 In a rata install, clients and servers take their settings by name from
 `$RATA` (`Client.connectService('PRICES')`,
 `Server.optionsForService('PRICES')`): host, port, TLS, and secrets.
+To write the options out instead, `readSecret(path)` reads the secret a
+client proves from a `.secret` file.
 
 In browsers, `import { Client } from 'rata-rmp/browser'`. The browser does
 TLS with its own trusted authorities, so install the service's `ca.crt` in

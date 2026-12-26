@@ -35,6 +35,25 @@ implementation("io.github.markuskimius:rata-rmp:0.0.6")
 The package is `io.github.markuskimius.rata.rmp`. To connect to services
 by name, set `RATA` to the rata install (the folder `rata init` made).
 
+### Modules
+
+The jar is a module, `io.github.markuskimius.rata.rmp`, which needs only
+`java.base`. A program that is a module requires it:
+
+<!-- example: rmp/examples/java/module/module-info.java#module -->
+```java
+module com.example.prices {
+    requires io.github.markuskimius.rata.rmp;
+}
+```
+
+On the class path, it works as any jar does. A runtime made with `jlink`
+for Java 17 to 21 also needs `--add-modules jdk.crypto.ec` for TLS with a
+rata install's certificates (from Java 22, that is part of `java.base`).
+
+`Rmp.VERSION` is the version of the library a program runs with; the
+jar's manifest has it as `Implementation-Version`.
+
 ## Quick start
 
 A service with one topic, run by hand:
@@ -89,20 +108,16 @@ static Client connectDirect(int port) throws IOException {
     Path secretFile = rata.resolve("work").resolve("private").resolve("prices.secret");
     ClientOptions opts = new ClientOptions("localhost", port)
             .trustDefault(rata.resolve("work").resolve("public")) // the JDK's authorities, plus this install's ca.crt
-            .secret(firstSecret(secretFile))
+            .secret(Secrets.readFirst(secretFile)) // a client proves the first secret in the file
             .requestTimeout(Duration.ofSeconds(5));
     return Client.connect(opts);
 }
-
-/** A client proves the first secret in a .secret file. */
-static String firstSecret(Path file) throws IOException {
-    return Files.readAllLines(file).stream()
-            .map(String::strip)
-            .filter(s -> !s.isEmpty() && !s.startsWith("#"))
-            .findFirst()
-            .orElseThrow(() -> new IOException(file + " has no secret"));
-}
 ```
+
+`Secrets.readFirst(file)` reads a `.secret` file's first secret, the one
+a client proves (`Secrets.read(file)` returns them all). It throws
+`IOException` if the file can't be read, and `RmpException`
+`invalid_argument` if it holds no secret or a line that isn't one.
 
 `new ClientOptions(host, port)` makes plain (no TLS) options; its setters
 return the options: `trustDefault(ownCaDir)` (TLS, trusting the JDK's
@@ -112,7 +127,8 @@ secret's text, `rmp1_…`), `connectTimeout` (5 s), `requestTimeout`
 (10 s), `maxMessage`, `partition` (for generated ids), and `nodelay`.
 `ClientOptions.forService(name)` gives the options connecting by name
 uses, to change before `Client.connect`; `forService(name, rata)` reads
-another install than `$RATA`.
+another install than `$RATA`, as `Client.connectService(name, rata)`
+does.
 
 `Client` is `AutoCloseable`; `close()` closes the connection. Unlike the
 other languages' clients, a Java `Client` may be shared between threads:
@@ -248,8 +264,9 @@ Server server = new Server(options);
 (`content()`, `contentJson()`, `ignore()`, `secret()`: the name of the
 secret file the client proved, or null; `peer()`) and returns any value
 `Json.write` takes, or null, for an `ok` reply; or a `Reply`.
-`Reply.error(code, message)` is a reply with one error; for one with a
-`detail`, make the `Issue` and use `Reply.issues`:
+`Reply.error(code, message)` is a reply with one error, and
+`Reply.error(code, message, detail)` one with a `detail` (any value
+`Json.write` takes); `Reply.issues(list)` is a reply with several:
 
 <!-- example: rmp/examples/java/PricesServer.java#price -->
 ```java
@@ -262,8 +279,7 @@ server.topic("price", req -> {
         value = prices.table.get(symbol);
     }
     if (value == null) {
-        Issue issue = new Issue("error", "unknown_symbol", "no price for " + symbol, Map.of("symbol", symbol));
-        return Reply.issues(List.of(issue));
+        return Reply.error("unknown_symbol", "no price for " + symbol, Map.of("symbol", symbol)); // with a detail
     }
     return quote(symbol, value);
 });
@@ -278,9 +294,10 @@ address, useful with port 0.
 ## Warnings and errors
 
 ([The ideas](../concepts/warnings-and-errors.md).) `req.checks()` collects
-problems; `finish()` returns null if the request may go ahead, or the
-`Reply` to return: every error, and every warning the client didn't
-ignore.
+problems: `warn(code, message)` and `error(code, message)`, each with an
+optional third argument, the `detail`. `finish()` returns null if the
+request may go ahead, or the `Reply` to return: every error, and every
+warning the client didn't ignore.
 
 <!-- example: rmp/examples/java/PricesServer.java#set -->
 ```java
@@ -421,7 +438,7 @@ install`'s settings, on both ends. Written out:
 - Client: `trustDefault(ownCaDir)` trusts the JDK's authorities and
   `ca.crt` in `ownCaDir`; `trust(caFile)` trusts only that file's; no TLS
   setter (or `tls(null)`) means plain. `secret(text)` is the secret's text
-  (the first one in the file; see `firstSecret` under
+  (the first one in the file: `Secrets.readFirst(file)`, under
   [Connecting](#connecting)).
 - Server: `new ServerOptions().tls(certFile, keyFile).secret(name, text)`.
   `tls` reads PEM files (`Tls.server` makes the `SSLContext`); call
@@ -516,7 +533,9 @@ by name, starts the server, and waits for `rata stop`:
 <!-- example: rmp/examples/java/PricesServer.java#main -->
 ```java
 public static void main(String[] args) throws Exception {
-    Server server = makeServer(ServerOptions.forService("PRICES"), new Prices()); // settings from $RATA
+    ServerOptions options = ServerOptions.forService("PRICES") // settings from $RATA
+            .server("prices-example 1.0"); // the program and its version, which `info` reports
+    Server server = makeServer(options, new Prices());
 
     // `rata stop` on Unix sends SIGTERM: the JVM runs its shutdown hooks, then exits.
     Runtime.getRuntime().addShutdownHook(new Thread(server::close)); // clients get an abort with `shutdown`
@@ -526,6 +545,10 @@ public static void main(String[] args) throws Exception {
     Thread.currentThread().join(); // until the JVM exits
 }
 ```
+
+`server(program)` names the program and its version, which the
+built-in `info` topic reports as `server` (`rmp test PRICES info` shows
+it); without it, `info` reports this library and its version.
 
 rata runs one command, so put the program and the library in one jar
 whose manifest names the main class: with Maven, the shade plugin (or the
@@ -577,7 +600,7 @@ show its status.
 
 | | |
 |---|---|
-| `Client.connect(opts)`, `Client.connectService(name)` | Connect directly, or by name from `$RATA` |
+| `Client.connect(opts)`, `Client.connectService(name[, rata])` | Connect directly, or by name from `$RATA` (or another install) |
 | `client.request(topic, content, ignore)` (and shorter) | Send and wait: a `Reply` |
 | `client.requestAsync(topic, content, ignore)` | Send now: a `CompletableFuture<Reply>` |
 | `client.send(topic, id, content, ignore)`, `client.recv()` | Several in flight with ids of your own; replies in arrival order |
@@ -587,15 +610,17 @@ show its status.
 | `new Server(options)`, `server.start()`, `server.close()`, `server.port(i)` | Run a server |
 | `server.topic(name, handler)`, `server.slowTopic(name, handler)` | Register a handler: `Request` → value or `Reply` |
 | `server.status(handler)`, `server.slowStatus(handler)` | Register the status handler: `() → ServiceStatus` |
-| `new ServerOptions()` `.service(n)` `.listen(addr…)` `.tls(cert, key)` `.secret(name, s)` `.workers(n)` …, `ServerOptions.forService(name[, rata])` | How to serve |
+| `new ServerOptions()` `.service(n)` `.server(program)` `.listen(addr…)` `.tls(cert, key)` `.secret(name, s)` `.workers(n)` …, `ServerOptions.forService(name[, rata])` | How to serve |
 | `req.content()`, `req.contentJson()`, `req.ignore()`, `req.secret()`, `req.checks()` | The request, in a handler |
-| `checks.warn(code, msg)`, `checks.error(code, msg)`, `checks.add(issue)`, `checks.finish()` | Collect problems; null or the reply |
-| `Reply.ok(content)`, `Reply.raw(json)`, `Reply.error(code, msg)`, `Reply.issues(list)` | Replies a handler returns |
-| `new Issue(level, code, msg, detail)`, `Issue.warn(…)`, `Issue.error(…)` | A warning or an error |
+| `checks.warn(code, msg[, detail])`, `checks.error(code, msg[, detail])`, `checks.add(issue)`, `checks.finish()` | Collect problems; null or the reply |
+| `Reply.ok(content)`, `Reply.raw(json)`, `Reply.error(code, msg[, detail])`, `Reply.issues(list)` | Replies a handler returns |
+| `new Issue(level, code, msg, detail)`, `Issue.warn(code, msg[, detail])`, `Issue.error(…)` | A warning or an error |
 | `ServiceStatus.ok/warn/error(summary)`, `.with(name, value)` | A status |
 | `RmpException` (`code()`, `getMessage()`) | Every failure a client throws |
 | `Json.parse(text)`, `Json.write(value)`, `Json.object(value)`, `Json.NULL` | JSON values |
 | `Tls.server(cert, key)`, `Tls.clientTrusting(ca)`, `Tls.clientDefault(dir)` | `SSLContext`s from PEM files |
+| `Secrets.readFirst(file)`, `Secrets.read(file)` | A `.secret` file's first secret (a client's), or all (a server's) |
+| `Rmp.VERSION` | This library's version |
 
 <!-- nav -->
 [← 15. JavaScript](js.md) · [Contents](../README.md) · [17. The protocol →](../reference/protocol.md)

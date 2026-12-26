@@ -282,6 +282,10 @@ fn under_rata(lang: &Lang) {
     let out = rata.cmd(binary("rmp"), &["test", "PRICES", "price", "\"NVDA\""]);
     assert!(out.status.success(), "{}", text(&out));
     assert!(text(&out).contains("129"), "{}", text(&out));
+    // The program, set on options from rmp_server_options_for_service.
+    let out = rata.cmd(binary("rmp"), &["test", "PRICES", "info"]);
+    assert!(out.status.success(), "{}", text(&out));
+    assert!(text(&out).contains("prices-example 1.0"), "{}", text(&out));
     let out = rata.rata(&["status", "-v", "PRICES"]);
     assert!(
         out.lines()

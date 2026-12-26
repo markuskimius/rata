@@ -23,7 +23,6 @@ The complete programs are in
 cargo add rata --no-default-features --features rmp
 cargo add serde --features derive
 cargo add serde_json
-cargo add ctrlc --features termination   # for the server's stop signal
 ```
 
 The `rmp` feature brings in TLS through rustls on aws-lc-rs, whose build
@@ -75,18 +74,24 @@ install` wrote for PRICES:
 ```rust
 /// Connect to PRICES with its settings from the rata install in $RATA:
 /// host, port, TLS, and the secret to prove.
-fn connect() -> Result<Client, Box<dyn Error>> {
-    let rata = Rata::from_env()?;
-    let cfg = Config::load(&rata)?;
-    let opts = setup::client_options(&rata, &cfg, "PRICES")?;
-    Ok(Client::connect(opts)?)
+fn connect() -> Result<Client, rmp::Error> {
+    Client::connect_service("PRICES")
 }
 ```
 
-`Rata::from_env` reads `$RATA`; `Config::load` reads the install's
-`work/cfg/service.toml`; `setup::client_options` finds PRICES there (a
-local service with a port, or a remote one) and builds its
-`ClientOptions`. Each step fails with a message saying what is missing.
+`Client::connect_service(name)` reads the rata install `$RATA` names,
+finds the service in its `work/cfg/service.toml` (a local service with a
+port, reached over loopback, or a remote one), and connects with its
+host, port, TLS, secret, and timeouts. Names match as `rata` commands
+match them: exactly, or case-insensitively when that is unique. Its
+error is the `rata::rmp::Error` every client call returns: a problem
+with the install or the name (`RATA` not set, the service not
+configured, or one with no port) has the code `invalid_argument` and a
+message saying what is missing. `ClientOptions::for_service(name)` gives
+the options without connecting, to change some first;
+`Client::connect_service_in(&rata, name)` and
+`ClientOptions::for_service_in(&rata, name)` take the install
+(`rata::Rata::from_path(dir)`) instead of reading `$RATA`.
 
 Directly, with the options written out. This connects to the same
 service; the TLS and secret settings are what connecting by name would
@@ -98,20 +103,13 @@ have used:
 fn connect_direct(port: u16) -> Result<Client, Box<dyn Error>> {
     let root = PathBuf::from(std::env::var_os("RATA").ok_or("RATA is not set")?);
     let public = root.join("work").join("public");
-    let secret_file = root.join("work").join("private").join("prices.secret");
     let mut opts = ClientOptions::new("localhost", port);
     // The OS's authorities, plus this install's own (ca.crt in `public`).
     opts.tls = Some(setup::client_tls(Trust::Default(&public))?);
-    opts.secret = Some(first_secret(&secret_file)?);
+    // A client proves the first secret in the file.
+    opts.secret = Some(auth::read_secret(&root.join("work/private/prices.secret"))?);
     opts.request_timeout = Duration::from_secs(5);
     Ok(Client::connect(opts)?)
-}
-
-/// A client proves the first secret in a .secret file.
-fn first_secret(path: &std::path::Path) -> Result<String, Box<dyn Error>> {
-    let text = std::fs::read_to_string(path)?;
-    let secrets = auth::parse_secrets("prices.secret", &text)?;
-    Ok(secrets[0].text().to_string())
 }
 ```
 
@@ -147,11 +145,10 @@ fn show_price(client: &mut Client, symbol: &str) -> Result<(), Box<dyn Error>> {
 
 fn print_issues(what: &str, issues: &[Issue]) {
     for issue in issues {
-        let level = match issue.level {
-            Level::Warn => "warn",
-            Level::Error => "error",
-        };
-        println!("{what}: {level}: {} ({})", issue.message, issue.code);
+        println!(
+            "{what}: {}: {} ({})",
+            issue.level, issue.message, issue.code
+        );
     }
 }
 ```
@@ -160,8 +157,8 @@ A `Reply` has `status` (`Status::Ok`, `Warn`, or `Error`), `error` (a
 `Vec<Issue>`: `level`, `code`, `message`, `detail`), `topic`, and `id`.
 `reply.content::<T>()` parses the content as any `T: Deserialize` (a
 missing content parses as `null`); `content_raw()` gives the JSON text.
-`Status::as_str()` gives the wire name; `msg::Level`, an issue's level,
-has no such method, so `print_issues` matches on it.
+`Status` and `msg::Level` (an issue's level: `Warn` or `Error`) print as
+their wire names, and `as_str()` gives them as `&'static str`.
 
 To have several requests in flight, `send` them, then `recv` the replies,
 which come back in any order. Each request gets an id of its own; here,
@@ -206,7 +203,7 @@ fn show_prices(client: &mut Client, symbols: &[&str]) -> Result<(), Box<dyn Erro
 
 Anything that keeps a request from getting a reply (no connection, a
 wrong secret, a timeout, the service stopping) returns
-`Err(client::Error)`, whose `code` is one of those in
+`Err(rmp::Error)`, whose `code` is one of those in
 [Errors a client sees](../reference/client-errors.md) and whose `Display` is
 "message (code)". Replies with status `warn` or `error` are `Ok`: they are
 answers. The client's `main`:
@@ -282,17 +279,20 @@ impl Prices {
 A server takes `ServerOptions` and `Topics`. In the service, the options
 come from `rata install`'s settings, by name (see
 [Running under rata](#running-under-rata)); in tests, they are written
-out. `setup::server_options`'s last argument is the program name the
-`info` topic reports:
+out. `ServerOptions::for_service(name)` reads `$RATA` as
+`Client::connect_service` does, and fails the same way, with
+`invalid_argument`, if the service isn't configured, is remote, or has
+no port (`for_service_in(&rata, name)` takes the install). Its `server`,
+the program name the `info` topic reports, is the library's; set your
+own with struct update syntax:
 
 <!-- example: rmp/examples/rust/prices_server.rs#server -->
 ```rust
 // The settings from $RATA: where to listen, TLS, secrets, and limits.
-let rata = Rata::from_env()?;
-let cfg = Config::load(&rata)?;
-let svc = cfg.lookup("PRICES")?;
-let opts = setup::server_options(&rata, &cfg, svc, prices::SERVER)?;
-
+let opts = ServerOptions {
+    server: prices::SERVER.into(), // what `info` reports
+    ..ServerOptions::for_service("PRICES")?
+};
 let state = Prices::new();
 let server = server::start(opts, prices::topics(&state)?)?;
 ```
@@ -304,8 +304,11 @@ as `T`, or the `invalid_content` reply to return), `content_raw()`,
 `ignored_codes()`, `secret()` (the name of the secret file the client
 proved, or `None`), `id()`, `topic()`, and `peer()`. A handler returns
 `Reply::json(&value)` for an `ok` reply, `Reply::ok()` for one with no
-content, `Reply::error(code, message)` for one error, or
-`Reply::issues(vec![...])`; an `Issue` with `detail` is built as a struct:
+content, `Reply::error(code, message)` for one error,
+`Reply::error_with_detail(code, message, detail)` for one with `detail`
+(any `Serialize` value, such as `json!({...})`), or
+`Reply::issues(vec![...])` for several (`Issue::error(code, message)`,
+`Issue::warn(…)`, each with `.with_detail(value)` if it has detail):
 
 <!-- example: rmp/examples/rust/prices.rs#price -->
 ```rust
@@ -315,9 +318,8 @@ topics.add("price", move |req| {
         return Reply::error("invalid_content", r#"send a symbol, such as "AAPL""#);
     };
     let Some(price) = state.lock().unwrap().table.get(&symbol).copied() else {
-        let issue = Issue::error("unknown_symbol", format!("no price for {symbol}"));
-        let detail = Some(json!({"symbol": symbol}));
-        return Reply::issues(vec![Issue { detail, ..issue }]);
+        let msg = format!("no price for {symbol}");
+        return Reply::error_with_detail("unknown_symbol", msg, json!({"symbol": symbol}));
     };
     Reply::json(&json!({"symbol": symbol, "price": price}))
 })?;
@@ -333,8 +335,9 @@ thread until `handle.stop()`, or until the handle is dropped.
 ## Warnings and errors
 
 ([The ideas](../concepts/warnings-and-errors.md).) `req.checks()` collects
-problems with `warn(code, message)`, `error(code, message)`, and
-`push(issue)` (for one with `detail`); `finish()` returns `Ok(())` if the
+problems with `warn(code, message)`, `error(code, message)`, their
+`warn_with_detail` and `error_with_detail` forms (with a third argument,
+the detail), and `push(issue)`; `finish()` returns `Ok(())` if the
 request may go ahead, or `Err(reply)` with the reply to return: every
 error, and every warning the client didn't ignore.
 
@@ -484,13 +487,16 @@ install`'s settings, on both ends. Written out:
 - Client: `opts.tls = Some(setup::client_tls(Trust::Default(&public))?)`
   trusts the system's authorities and `ca.crt` in `public`;
   `Trust::File(&path)` trusts only that file's; `None` turns TLS off.
-  `opts.secret` is the secret's text (the first one in the file; see
-  `first_secret` under [Connecting](#connecting)).
+  `opts.secret` is the secret's text: `auth::read_secret(&path)?` reads
+  the first one in a `.secret` file, the one a client proves.
 - Server: `ServerOptions { tls: Some(setup::server_tls_files(&cert,
-  &key)?), secrets: auth::parse_secrets(name, &text)?, .. }`.
+  &key)?), secrets: auth::read_secrets(&path)?, .. }`.
   `server_tls_files` makes the `rustls::ServerConfig` from PEM files;
-  `name` is what `req.secret()` reports. With TLS, the server still
-  accepts plain connections from the same machine.
+  `read_secrets` reads every secret in the file, each named by the file's
+  name, which is what `req.secret()` reports (`auth::parse_secrets(name,
+  &text)` reads them from text). Both fail with `invalid_argument` if
+  the file can't be read or holds no valid secret. With TLS, the server
+  still accepts plain connections from the same machine.
 
 `auth::new_secret()` makes a new secret's text.
 
@@ -606,34 +612,37 @@ fn main() -> ExitCode {
 }
 
 fn serve() -> Result<(), Box<dyn Error>> {
-    // `rata stop` sends SIGTERM on Unix and CTRL_BREAK on Windows; the
-    // ctrlc crate, with its "termination" feature, catches both (and ^C).
-    let (stop_tx, stop) = mpsc::channel();
-    ctrlc::set_handler(move || {
-        let _ = stop_tx.send(());
-    })?;
+    // `rata stop` sends SIGTERM on Unix and CTRL_BREAK on Windows. Catch
+    // them (and ^C) first, so a stop while starting isn't lost.
+    signal::catch_stop()?;
 
     // The settings from $RATA: where to listen, TLS, secrets, and limits.
-    let rata = Rata::from_env()?;
-    let cfg = Config::load(&rata)?;
-    let svc = cfg.lookup("PRICES")?;
-    let opts = setup::server_options(&rata, &cfg, svc, prices::SERVER)?;
-
+    let opts = ServerOptions {
+        server: prices::SERVER.into(), // what `info` reports
+        ..ServerOptions::for_service("PRICES")?
+    };
     let state = Prices::new();
     let server = server::start(opts, prices::topics(&state)?)?;
     println!("PRICES serving on {:?}", server.local_addrs());
 
-    let _ = stop.recv(); // wait for `rata stop`
+    signal::wait_for_stop()?; // until `rata stop`
     server.stop(); // clients get an abort with `shutdown`
+    println!("PRICES stopped");
     Ok(())
 }
 ```
 
-The standard library can't catch signals; the `ctrlc` crate with its
-`termination` feature catches SIGTERM (what `rata stop` sends on Unix),
-CTRL_BREAK (what it sends on Windows), and ^C. Without a handler, the
-process still ends, but clients see a dropped connection instead of
-`shutdown`.
+`rata::rmp::signal` catches what `rata stop` sends (SIGTERM on Unix,
+CTRL_BREAK on Windows) and ^C (SIGINT, CTRL_C). `signal::catch_stop()`
+starts catching them, so they no longer end the process; call it before
+starting the server, so a stop while starting isn't lost.
+`signal::wait_for_stop()` blocks until a stop is requested (at once if
+one already was); `wait_for_stop_timeout(duration)` returns `true` for a
+stop and `false` when the time is up, for a service with periodic work
+between waits; `stop_requested()` checks without waiting; and
+`request_stop()` asks for a stop from the program itself (a topic, or a
+test). Without catching them, the process still ends, but clients see a
+dropped connection instead of `shutdown`.
 
 Build it with `cargo build --release`, and copy the program to
 `$RATA/bin`. In `$RATA/core/cfg/service.toml`:
@@ -657,7 +666,8 @@ changed them, so a new secret needs no restart.
 | | |
 |---|---|
 | `Client::connect(opts)` | Connect |
-| `setup::client_options(&rata, &cfg, name)` | Options for a service by name, from `Rata::from_env()` and `Config::load(&rata)` |
+| `Client::connect_service(name)`, `Client::connect_service_in(&rata, name)` | Connect to a service by name, with its settings from `$RATA` (or `rata`) |
+| `ClientOptions::for_service(name)`, `ClientOptions::for_service_in(&rata, name)` | Options for a service by name |
 | `client.request(topic, Some(&content))`, `client.request_ignoring(topic, &[codes], …)` | Send and wait: a `Reply` |
 | `client.send(&Outgoing { topic, id, ignore, content })`, `client.recv()` | Several in flight; replies in any order |
 | `client.status()` | The service's `ServiceStatus` |
@@ -667,14 +677,17 @@ changed them, so a new secret needs no restart.
 | `Topics::new()`, `topics.add(name, f)`, `topics.add_slow(name, f)` | Register handlers: `&Request` → `Reply` |
 | `topics.add_status(f)`, `topics.add_status_slow(f)` | Register the status handler: `()` → `ServiceStatus` |
 | `server::start(opts, topics)`, `handle.local_addrs()`, `handle.stop()` | Run a server (dropping the handle stops it too) |
-| `ServerOptions { service, server, listen, tls, secrets, workers, .. }`, `setup::server_options(&rata, &cfg, svc, program)` | How to serve |
+| `ServerOptions { service, server, listen, tls, secrets, workers, .. }` | How to serve |
+| `ServerOptions::for_service(name)`, `ServerOptions::for_service_in(&rata, name)` | Options for serving a local service by name |
+| `signal::catch_stop()`, `signal::wait_for_stop()`, `signal::wait_for_stop_timeout(d)`, `signal::stop_requested()`, `signal::request_stop()` | Wait for `rata stop` or ^C |
 | `req.content::<T>()`, `req.content_raw()`, `req.ignored_codes()`, `req.secret()`, `req.checks()` | The request, in a handler |
-| `checks.warn(code, msg)`, `checks.error(…)`, `checks.push(issue)`, `checks.finish()` | Collect problems; `Ok(())` or `Err(reply)` |
-| `Reply::json(&v)`, `Reply::ok()`, `Reply::raw(bytes)`, `Reply::error(code, msg)`, `Reply::issues(vec)` | Replies a handler returns |
+| `checks.warn(code, msg)`, `checks.error(…)`, `checks.warn_with_detail(code, msg, detail)`, `checks.error_with_detail(…)`, `checks.push(issue)`, `checks.finish()` | Collect problems; `Ok(())` or `Err(reply)` |
+| `Reply::json(&v)`, `Reply::ok()`, `Reply::raw(bytes)`, `Reply::error(code, msg)`, `Reply::error_with_detail(code, msg, detail)`, `Reply::issues(vec)` | Replies a handler returns |
+| `Issue::error(code, msg)`, `Issue::warn(…)`, `issue.with_detail(v)` | Issues; `issue.level` and `reply.status` print as `warn`, `error`, `ok` |
 | `ServiceStatus::ok/warn/error(summary).field(name, value)` | A status |
-| `client::Error` (`code`, `message`) | Every failure a client returns |
+| `rmp::Error` (`code`, `message`) | Every failure a client or a by-name helper returns |
 | `setup::client_tls(Trust::Default(&dir) / Trust::File(&path))`, `setup::server_tls_files(cert, key)` | rustls configurations |
-| `auth::new_secret()`, `auth::parse_secrets(name, &text)` | Secrets |
+| `auth::new_secret()`, `auth::read_secret(&path)`, `auth::read_secrets(&path)`, `auth::parse_secrets(name, &text)` | Secrets |
 
 <!-- nav -->
 [← 10. Running under rata](../concepts/running-under-rata.md) · [Contents](../README.md) · [12. C →](c.md)

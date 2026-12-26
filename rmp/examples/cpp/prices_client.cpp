@@ -20,8 +20,6 @@ using namespace rata::rmp;
 
 namespace {
 
-const char* status_name(Status s) { return s == Status::Ok ? "ok" : s == Status::Warn ? "warn" : "error"; }
-
 // [doc: connect]
 // Connect to PRICES with its settings from the rata install in $RATA:
 // host, port, TLS, and the secret to prove.
@@ -57,7 +55,7 @@ Client connect_direct(uint16_t port) {
 // [doc: price]
 void print_issues(const std::string& what, const std::vector<Issue>& issues) {
     for (const Issue& i : issues)
-        std::cout << what << ": " << (i.level == Level::Warn ? "warn" : "error") << ": " << i.message << " ("
+        std::cout << what << ": " << name(i.level) << ": " << i.message << " ("
                   << i.code << ")\n";
 }
 
@@ -118,7 +116,7 @@ void show_status(Client& client) {
         std::cout << "PRICES has no status topic\n";
         return;
     }
-    std::cout << "status: " << status_name(st.value->level) << " " << st.value->summary << " "
+    std::cout << "status: " << name(st.value->level) << " " << st.value->summary << " "
               << st.value->fields_json << "\n";
 }
 // [/doc]

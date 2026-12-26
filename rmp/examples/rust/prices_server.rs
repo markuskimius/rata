@@ -9,11 +9,10 @@
 mod prices;
 
 use prices::Prices;
-use rata::rmp::{server, setup};
-use rata::{Config, Rata};
+use rata::rmp::server::{self, ServerOptions};
+use rata::rmp::signal;
 use std::error::Error;
 use std::process::ExitCode;
-use std::sync::mpsc;
 
 // [doc: main]
 fn main() -> ExitCode {
@@ -27,27 +26,24 @@ fn main() -> ExitCode {
 }
 
 fn serve() -> Result<(), Box<dyn Error>> {
-    // `rata stop` sends SIGTERM on Unix and CTRL_BREAK on Windows; the
-    // ctrlc crate, with its "termination" feature, catches both (and ^C).
-    let (stop_tx, stop) = mpsc::channel();
-    ctrlc::set_handler(move || {
-        let _ = stop_tx.send(());
-    })?;
+    // `rata stop` sends SIGTERM on Unix and CTRL_BREAK on Windows. Catch
+    // them (and ^C) first, so a stop while starting isn't lost.
+    signal::catch_stop()?;
 
     // [doc: server]
     // The settings from $RATA: where to listen, TLS, secrets, and limits.
-    let rata = Rata::from_env()?;
-    let cfg = Config::load(&rata)?;
-    let svc = cfg.lookup("PRICES")?;
-    let opts = setup::server_options(&rata, &cfg, svc, prices::SERVER)?;
-
+    let opts = ServerOptions {
+        server: prices::SERVER.into(), // what `info` reports
+        ..ServerOptions::for_service("PRICES")?
+    };
     let state = Prices::new();
     let server = server::start(opts, prices::topics(&state)?)?;
     // [/doc]
     println!("PRICES serving on {:?}", server.local_addrs());
 
-    let _ = stop.recv(); // wait for `rata stop`
+    signal::wait_for_stop()?; // until `rata stop`
     server.stop(); // clients get an abort with `shutdown`
+    println!("PRICES stopped");
     Ok(())
 }
 // [/doc]

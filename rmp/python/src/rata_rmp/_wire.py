@@ -242,7 +242,7 @@ def reply_ok(topic: str | None, id: str | None, content_json: str | None) -> str
     return "".join(parts)
 
 
-def reply_issues(topic: str | None, id: str | None, issues: list[dict]) -> str:
+def reply_issues(topic: str | None, id: str | None, issues: list[dict[str, Any]]) -> str:
     status = "error" if any(i["level"] == "error" for i in issues) else "warn"
     ordered = sorted(issues, key=lambda i: 0 if i["level"] == "error" else 1)
     parts = ['{"type":"reply"']

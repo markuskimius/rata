@@ -11,7 +11,7 @@ import javax.net.ssl.SSLContext;
 /** How a {@link Server} runs. Setters return {@code this}. */
 public final class ServerOptions {
     String service = "";
-    String server = "rata-rmp (java)";
+    String server = "rata-rmp " + Rmp.VERSION + " (java)";
     List<String> listen = new ArrayList<>(List.of("127.0.0.1:7767"));
     SSLContext tls;
     List<String[]> secrets = new ArrayList<>();
@@ -58,6 +58,14 @@ public final class ServerOptions {
     /** The service's name, for {@code info} and messages. */
     public ServerOptions service(String name) {
         this.service = name;
+        return this;
+    }
+
+    /** The program and its version, which {@code info} reports as
+     * {@code server}, such as {@code "prices 1.0"}. By default, this
+     * library's: {@code "rata-rmp " + Rmp.VERSION + " (java)"}. */
+    public ServerOptions server(String program) {
+        this.server = java.util.Objects.requireNonNull(program);
         return this;
     }
 

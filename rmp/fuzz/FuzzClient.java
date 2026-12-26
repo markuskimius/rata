@@ -1,7 +1,7 @@
 // Fuzz the Java client against a hostile server.
 //
 //   rmp-fuzz hostile --port P --seconds N &     (examples/rmp-fuzz.rs)
-//   javac -d /tmp/fz $(find rmp/java/src/main -name '*.java') rmp/fuzz/FuzzClient.java
+//   javac -d /tmp/fz $(find rmp/java/src/main -name '*.java' ! -name module-info.java) rmp/fuzz/FuzzClient.java
 //   java -cp /tmp/fz FuzzClient P N
 //
 // Every attempt must end with a reply or an RmpException: any other

@@ -34,15 +34,43 @@ use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::path::Path;
 use std::time::Duration;
 
-/// The version of this interface. A program can compare it with
-/// `rmp_abi_version()` to check that the library it loaded matches the
-/// header it was built with.
-pub const RMP_ABI_VERSION: u32 = 1;
+mod abi;
+pub use abi::RMP_ABI_VERSION;
 
 /// The version of the interface this library provides.
 #[unsafe(no_mangle)]
 pub extern "C" fn rmp_abi_version() -> u32 {
     RMP_ABI_VERSION
+}
+
+/// The library's version, such as "X.Y.Z": the release it comes from. The
+/// header's RATA_RMP_VERSION_STRING is the version it comes from.
+#[unsafe(no_mangle)]
+pub extern "C" fn rmp_version() -> *const c_char {
+    concat!(env!("CARGO_PKG_VERSION"), "\0").as_ptr().cast()
+}
+
+/// The name of a reply's status, or of a service status's level: "ok",
+/// "warn", or "error". `status` is an rmp_status; NULL if it isn't one.
+#[unsafe(no_mangle)]
+pub extern "C" fn rmp_status_name(status: c_int) -> *const c_char {
+    match status {
+        0 => c"ok".as_ptr(),
+        1 => c"warn".as_ptr(),
+        2 => c"error".as_ptr(),
+        _ => std::ptr::null(),
+    }
+}
+
+/// The name of an issue's level: "warn" or "error". `level` is an
+/// rmp_level; NULL if it isn't one.
+#[unsafe(no_mangle)]
+pub extern "C" fn rmp_level_name(level: c_int) -> *const c_char {
+    match level {
+        1 => c"warn".as_ptr(),
+        2 => c"error".as_ptr(),
+        _ => std::ptr::null(),
+    }
 }
 
 /// An error: a code from docs/rmp/reference/protocol.md (such as `connect_failed` or
@@ -555,6 +583,10 @@ pub unsafe extern "C" fn rmp_client_close(c: *mut rmp_client) {
 
 // ---------------------------------------------------------------- server
 
+/// What `info` reports as the program until rmp_server_options_program
+/// sets it: this library and its version.
+const DEFAULT_PROGRAM: &str = concat!("rata-rmp ", env!("CARGO_PKG_VERSION"), " (c)");
+
 /// How a server runs.
 pub struct rmp_server_options {
     inner: ServerOptions,
@@ -570,7 +602,7 @@ pub unsafe extern "C" fn rmp_server_options_new(service: *const c_char) -> *mut 
     };
     let inner = ServerOptions {
         service: name.to_string(),
-        server: "librata_rmp".into(),
+        server: DEFAULT_PROGRAM.into(),
         ..ServerOptions::default()
     };
     Box::into_raw(Box::new(rmp_server_options {
@@ -596,7 +628,7 @@ pub unsafe extern "C" fn rmp_server_options_for_service(
             let svc = cfg
                 .lookup(name)
                 .map_err(|e| fail("invalid_argument", e.to_string()))?;
-            let inner = setup::server_options(&r, &cfg, svc, "librata_rmp")
+            let inner = setup::server_options(&r, &cfg, svc, DEFAULT_PROGRAM)
                 .map_err(|e| fail("invalid_argument", e))?;
             Ok(Box::into_raw(Box::new(rmp_server_options {
                 inner,
@@ -647,6 +679,25 @@ pub unsafe extern "C" fn rmp_server_options_tls_files(
             let tls = setup::server_tls_files(Path::new(cert), Path::new(key))
                 .map_err(|e| fail("invalid_argument", e))?;
             o.inner.tls = Some(tls);
+            Ok(0)
+        })
+    }
+}
+
+/// What `info` reports as the program: its name and version, such as
+/// "prices 1.0" (by default, "rata-rmp X.Y.Z (c)", with this library's
+/// version). Works on options from rmp_server_options_for_service too.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn rmp_server_options_program(
+    o: *mut rmp_server_options,
+    program: *const c_char,
+    err: *mut rmp_error,
+) -> c_int {
+    unsafe {
+        guard(err, -1, || {
+            let o = o.as_mut().ok_or_else(|| bad_arg("options"))?;
+            let p = text(program).ok_or_else(|| bad_arg("program"))?;
+            o.inner.server = p.to_string();
             Ok(0)
         })
     }
@@ -890,7 +941,7 @@ fn not_started(s: &rmp_server) -> Result<(), Fail> {
     if s.opts.is_none() {
         return Err(fail(
             "invalid_argument",
-            "the server was already started; add topics before rmp_server_start",
+            "the server was already started or stopped; add topics before rmp_server_start",
         ));
     }
     Ok(())
@@ -978,10 +1029,12 @@ pub unsafe extern "C" fn rmp_server_start(s: *mut rmp_server, err: *mut rmp_erro
     unsafe {
         guard(err, -1, || {
             let s = s.as_mut().ok_or_else(|| bad_arg("server"))?;
-            let opts = s
-                .opts
-                .take()
-                .ok_or_else(|| fail("invalid_argument", "the server was already started"))?;
+            let opts = s.opts.take().ok_or_else(|| {
+                fail(
+                    "invalid_argument",
+                    "the server was already started or stopped",
+                )
+            })?;
             let topics = std::mem::take(&mut s.topics);
             let h = server::start(opts, topics)
                 .map_err(|e| fail("connect_failed", format!("cannot serve: {e}")))?;
@@ -991,13 +1044,33 @@ pub unsafe extern "C" fn rmp_server_start(s: *mut rmp_server, err: *mut rmp_erro
     }
 }
 
-/// The port of listen address number `index`, once started; 0 if none.
+/// The port of listen address number `index`, once started; 0 if there is
+/// none, or the server isn't running.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn rmp_server_port(s: *const rmp_server, index: usize) -> u16 {
     unsafe { s.as_ref() }
         .and_then(|s| s.handle.as_ref())
         .and_then(|h| h.local_addrs().get(index).map(|a| a.port()))
         .unwrap_or(0)
+}
+
+/// Stop the server without releasing it: every client gets an abort
+/// (`shutdown`), and this waits for the server's threads, so no handler
+/// runs after it returns. A stopped server can't be started again. Returns
+/// 0 (also if it was already stopped, or never started), or -1 if `s` is
+/// NULL.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn rmp_server_stop(s: *mut rmp_server, err: *mut rmp_error) -> c_int {
+    unsafe {
+        guard(err, -1, || {
+            let s = s.as_mut().ok_or_else(|| bad_arg("server"))?;
+            s.opts = None;
+            if let Some(h) = s.handle.take() {
+                h.stop();
+            }
+            Ok(0)
+        })
+    }
 }
 
 /// Stop the server (clients get an abort, shutdown) and release it.

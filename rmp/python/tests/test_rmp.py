@@ -4,6 +4,7 @@ RMP_BIN, or build them (cargo build) so target/debug has them."""
 from __future__ import annotations
 
 import asyncio
+import importlib.util
 import json
 import os
 import shutil
@@ -11,6 +12,7 @@ import socket
 import subprocess
 import sys
 import tempfile
+import threading
 import time
 import unittest
 from pathlib import Path
@@ -134,7 +136,7 @@ class WireTests(unittest.TestCase):
 
         p = _Parser(1 << 20)
         good = p._message(b'{"type":"reply","status":"warn","error":[{"level":"warn","code":"w","message":"m","detail":1}]}')
-        self.assertEqual(good[1].error[0].detail, 1)
+        self.assertEqual(good.error[0].detail, 1)
         for bad in [
             b"[1]",
             b'"reply"',
@@ -307,6 +309,18 @@ class ClientTests(unittest.TestCase):
         self.assertEqual(content, [1, 2])
         self.assertEqual(order, ["b", "a"])
 
+    def test_async_gather(self):
+        # slow and echo together: the replies come back out of order, and
+        # each goes to its own request.
+        async def run():
+            async with await AsyncClient.connect(self.opts(self.secret_port, secret=SECRET)) as c:
+                calls = [c.request("slow", 300), c.request("echo", "a"), c.request("slow", 100), c.request("echo", [1])]
+                return [r.content for r in await asyncio.gather(*calls)], c.challenged
+
+        contents, challenged = asyncio.run(run())
+        self.assertEqual(contents, [300, "a", 100, [1]])
+        self.assertTrue(challenged)
+
     def test_errors(self):
         with self.assertRaises(RmpError) as e:
             Client.connect(ClientOptions("127.0.0.1", 1))
@@ -317,6 +331,149 @@ class ClientTests(unittest.TestCase):
         with Client.connect(self.opts()) as c, self.assertRaises(RmpError) as e:
             c.request("echo", {1, 2})
         self.assertEqual(e.exception.code, "invalid_content")
+
+
+class AsyncConcurrencyTests(unittest.TestCase):
+    """AsyncClient with many requests at once, against an in-process server
+    whose `wait` topic sleeps for the content's milliseconds."""
+
+    def setUp(self):
+        self.release = threading.Event()
+        self.server = Server(ServerOptions(service="PYASYNC", listen=["127.0.0.1:0"], max_inflight=64, workers=32))
+        self.server.topic("wait", lambda req: time.sleep(req.content / 1000) or req.content, slow=True)
+        self.server.topic("echo", lambda req: req.content)
+        self.server.topic("block", lambda req: self.release.wait(10) and "released", slow=True)
+        self.server.start()
+
+    def tearDown(self):
+        self.release.set()
+        self.server.stop()
+
+    def opts(self, **kw) -> ClientOptions:
+        return ClientOptions("127.0.0.1", self.server.port(), **kw)
+
+    def test_many_out_of_order(self):
+        async def run():
+            async with await AsyncClient.connect(self.opts()) as c:
+                delays = [(30 - i) * 10 for i in range(30)]  # the last sent is answered first
+                calls = [c.request("wait", d) for d in delays] + [c.request("echo", i) for i in range(20)]
+                # send/recv on the same connection meanwhile: its reply goes to recv, not to a request.
+                await c.send("echo", id="mine", content="by recv")
+                replies = await asyncio.gather(*calls)
+                mine = await c.recv()
+                return delays + list(range(20)), replies, mine
+
+        want, replies, mine = asyncio.run(run())
+        self.assertEqual([r.content for r in replies], want)
+        self.assertEqual(len({r.id for r in replies}), len(want))
+        self.assertEqual((mine.id, mine.content), ("mine", "by recv"))
+
+    def test_cancel_one(self):
+        async def run():
+            async with await AsyncClient.connect(self.opts(request_timeout=1.0)) as c:
+                waiting = asyncio.ensure_future(c.request("wait", 300))
+                other = asyncio.ensure_future(c.request("wait", 400))
+                await asyncio.sleep(0.05)
+                waiting.cancel()
+                with self.assertRaises(asyncio.CancelledError):
+                    await waiting
+                self.assertEqual((await other).content, 400)  # the others go on
+                self.assertEqual((await c.request("echo", "after")).content, "after")
+                # The cancelled request's reply came, and was dropped: recv doesn't see it.
+                with self.assertRaises(RmpError) as e:
+                    await c.recv()
+                self.assertEqual(e.exception.code, "timeout")
+
+        asyncio.run(run())
+
+    def test_timeout_leaves_the_connection(self):
+        async def run():
+            async with await AsyncClient.connect(self.opts(request_timeout=0.2)) as c:
+                with self.assertRaises(RmpError) as e:
+                    await c.request("wait", 500)
+                self.assertEqual(e.exception.code, "timeout")
+                await asyncio.sleep(0.5)
+                return (await c.request("echo", 1)).content
+
+        self.assertEqual(asyncio.run(run()), 1)
+
+    def test_connection_end_fails_every_waiter(self):
+        async def run():
+            c = await AsyncClient.connect(self.opts())
+            calls = [asyncio.ensure_future(c.request("block", i)) for i in range(5)]
+            await asyncio.sleep(0.1)
+            await asyncio.get_running_loop().run_in_executor(None, self.server.stop)
+            results = await asyncio.wait_for(asyncio.gather(*calls, return_exceptions=True), 5)
+            with self.assertRaises(RmpError) as later:
+                await c.request("echo", 1)
+            with self.assertRaises(RmpError) as recv:
+                await c.recv()
+            await c.close()
+            return results, later.exception, recv.exception
+
+        results, later, recv = asyncio.run(run())
+        ends = ("shutdown", "closed", "connect_failed")
+        for r in results:
+            self.assertIsInstance(r, RmpError)
+            self.assertIn(r.code, ends)
+        self.assertEqual(len({r.code for r in results}), 1)  # the same error for all
+        self.assertIn(later.code, ends)
+        self.assertIn(recv.code, ends)
+
+    def test_close_fails_waiters_and_async_with(self):
+        async def run():
+            async with await AsyncClient.connect(self.opts()) as c:
+                waiting = asyncio.ensure_future(c.request("block"))
+                await asyncio.sleep(0.05)
+            with self.assertRaises(RmpError) as e:
+                await waiting
+            self.assertEqual(e.exception.code, "closed")
+            with self.assertRaises(RmpError) as e:
+                await c.request("echo", 1)
+            self.assertEqual(e.exception.code, "closed")
+
+        asyncio.run(run())
+
+
+class SecretFileTests(unittest.TestCase):
+    def test_read_secrets(self):
+        other = rata_rmp.new_secret()
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp, "a.secret")
+            path.write_text(f"# the current one first\n{SECRET}\n\n  {other}  \n")
+            self.assertEqual(rata_rmp.read_secrets(path), [SECRET, other])
+            self.assertEqual(rata_rmp.read_secrets(str(path))[0], SECRET)
+            for text in ("# none\n", "rmp1_short\n"):
+                path.write_text(text)
+                with self.assertRaises(RmpError) as e:
+                    rata_rmp.read_secrets(path)
+                self.assertEqual(e.exception.code, "invalid_argument")
+            with self.assertRaises(RmpError) as e:
+                rata_rmp.read_secrets(Path(tmp, "missing.secret"))
+            self.assertEqual(e.exception.code, "invalid_argument")
+
+    def test_default_server_name(self):
+        self.assertEqual(ServerOptions().server, f"rata-rmp {rata_rmp.__version__} (python)")
+        with Server(ServerOptions(service="PYINFO", listen=["127.0.0.1:0"])) as server:
+            with Client.connect(ClientOptions("127.0.0.1", server.port())) as c:
+                info = c.request("info").content
+        self.assertEqual((info["service"], info["server"]), ("PYINFO", f"rata-rmp {rata_rmp.__version__} (python)"))
+
+    def test_levels(self):
+        self.assertEqual(rata_rmp.LEVELS, ("ok", "warn", "error"))
+        self.assertEqual(Reply.issues([rata_rmp.Issue("warn", "w", "m")]).status, "warn")
+
+    def test_py_typed(self):
+        self.assertTrue((Path(rata_rmp.__file__).parent / "py.typed").is_file())
+
+
+@unittest.skipUnless(shutil.which("mypy") or importlib.util.find_spec("mypy"), "needs mypy")
+class TypeCheckTests(unittest.TestCase):
+    def test_mypy_strict(self):
+        # [tool.mypy] in pyproject.toml: strict, the package and the examples.
+        out = subprocess.run([sys.executable, "-m", "mypy"] if importlib.util.find_spec("mypy") else ["mypy"],
+                             cwd=REPO / "rmp" / "python", capture_output=True, text=True, timeout=300)
+        self.assertEqual(out.returncode, 0, out.stdout + out.stderr)
 
 
 @unittest.skipUnless(binary("rata"), "needs the rata binary")

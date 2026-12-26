@@ -2,7 +2,6 @@
 //! and topics, which `prices_server.rs` serves and the tests below test.
 //! docs/rmp/languages/rust.md walks through it.
 
-use rata::rmp::msg::Issue;
 use rata::rmp::server::{Reply, Topics};
 use rata::rmp::status::ServiceStatus;
 use serde::Deserialize;
@@ -55,9 +54,8 @@ pub fn topics(prices: &Arc<Mutex<Prices>>) -> Result<Topics, String> {
             return Reply::error("invalid_content", r#"send a symbol, such as "AAPL""#);
         };
         let Some(price) = state.lock().unwrap().table.get(&symbol).copied() else {
-            let issue = Issue::error("unknown_symbol", format!("no price for {symbol}"));
-            let detail = Some(json!({"symbol": symbol}));
-            return Reply::issues(vec![Issue { detail, ..issue }]);
+            let msg = format!("no price for {symbol}");
+            return Reply::error_with_detail("unknown_symbol", msg, json!({"symbol": symbol}));
         };
         Reply::json(&json!({"symbol": symbol, "price": price}))
     })?;

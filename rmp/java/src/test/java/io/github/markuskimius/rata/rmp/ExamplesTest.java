@@ -150,6 +150,14 @@ public final class ExamplesTest {
                 RmpTest.check(Pattern.compile("    status     OK +3 prices, changed").matcher(out).find(), out);
             });
 
+            RmpTest.test("examples: info reports the program", () -> {
+                try (Client c = Client.connectService("PRICES", root.toString())) {
+                    Map<String, Object> info = Json.object(c.request("info").content());
+                    RmpTest.eq("PRICES", info.get("service"));
+                    RmpTest.eq("prices-example 1.0", info.get("server"));
+                }
+            });
+
             RmpTest.test("examples: a wrong secret is refused", () -> {
                 ClientOptions o = new ClientOptions("localhost", port).trustDefault(root.resolve("work/public"))
                         .secret("rmp1_" + "A".repeat(43));

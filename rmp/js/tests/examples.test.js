@@ -1,5 +1,5 @@
 // The examples in rmp/examples/js, which docs/rmp/languages/js.md shows: their own
-// tests, the quick starts (the guide's and the README's), the browser
+// tests, the quick starts (the guide's and the README's), CommonJS, the browser
 // client, then the PRICES service run by rata in a scratch install, with
 // the clients run against it as programs. Some need the rata and rmp
 // binaries: set RATA_BIN and RMP_BIN, or build them (cargo build).
@@ -48,6 +48,14 @@ describe('quick start', () => {
     const [port] = await freePorts(1);
     const r = node(['quickstart.mjs', String(port)], { cwd: EXAMPLES });
     assert.deepEqual([r.status, r.stdout], [0, 'ok hello, world\n'], r.stderr);
+  });
+
+  test('from CommonJS', async () => {
+    const [port] = await freePorts(1);
+    const r = node(['commonjs.cjs', String(port)], { cwd: EXAMPLES });
+    // require() of ES modules: on by default from Node 22.12 (and 20.19).
+    const required = process.features.require_module ? 'require: true' : 'require: not on this Node';
+    assert.deepEqual([r.status, r.stdout], [0, `hello, world\n${required}\n`], r.stderr);
   });
 
   test('the README', async () => {

@@ -2,19 +2,25 @@
   "name": "rata-rmp",
   "version": "0.0.6",
   "description": "RMP, the rata messaging protocol: client and server for Node, client for browsers",
+  "keywords": ["rata", "rmp", "messaging", "websocket", "request-reply", "rpc", "client", "server", "browser"],
   "type": "module",
   "license": "MIT OR Apache-2.0",
   "author": "Mark Kim",
   "repository": { "type": "git", "url": "git+https://github.com/markuskimius/rata.git", "directory": "rmp/js" },
   "homepage": "https://github.com/markuskimius/rata/blob/main/docs/rmp/languages/js.md",
+  "bugs": { "url": "https://github.com/markuskimius/rata/issues" },
   "engines": { "node": ">=22" },
+  "sideEffects": false,
+  "types": "./src/index.d.ts",
+  "typesVersions": { "*": { "browser": ["./src/browser.d.ts"] } },
   "exports": {
     ".": {
       "types": "./src/index.d.ts",
       "browser": "./src/browser.js",
       "default": "./src/index.js"
     },
-    "./browser": { "types": "./src/browser.d.ts", "default": "./src/browser.js" }
+    "./browser": { "types": "./src/browser.d.ts", "default": "./src/browser.js" },
+    "./package.json": "./package.json"
   },
   "files": ["src", "README.md", "LICENSE-MIT", "LICENSE-APACHE"],
   "scripts": { "test": "node --test --test-concurrency=1 tests/rmp.test.js tests/examples.test.js" }

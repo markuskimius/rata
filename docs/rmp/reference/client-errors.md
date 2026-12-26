@@ -25,9 +25,11 @@ them, not the messages.
 | `busy` | Too many requests waiting on this connection | Wait for replies before sending more |
 | `handler_failed` | The service failed while handling the request | See the service's log |
 | `invalid_status` | A `status` answer without a valid `level` | |
+| `invalid_argument` | A bad argument or setting, found before anything is sent: an unknown service name, `RATA` not set, an unreadable `.secret` file | Fix the call or the install's settings |
 
-The first group fails the connection or the call; the last four come back
-as replies with status `error` (from `status()`, as errors).
+`unknown_topic`, `busy`, and `handler_failed` come back as replies with
+status `error`, and `status()` raises them, with `invalid_status`, as
+errors. The others fail the connection or the call itself.
 
 <!-- nav -->
 [← 17. The protocol](protocol.md) · [Contents](../README.md) · [Appendix A. Glossary →](../glossary.md)

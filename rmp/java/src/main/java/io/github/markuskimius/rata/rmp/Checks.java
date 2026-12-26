@@ -18,8 +18,20 @@ public final class Checks {
         return this;
     }
 
+    /** A warning with a {@code detail}: any value {@link Json#write} takes. */
+    public Checks warn(String code, String message, Object detail) {
+        issues.add(Issue.warn(code, message, detail));
+        return this;
+    }
+
     public Checks error(String code, String message) {
         issues.add(Issue.error(code, message));
+        return this;
+    }
+
+    /** An error with a {@code detail}: any value {@link Json#write} takes. */
+    public Checks error(String code, String message, Object detail) {
+        issues.add(Issue.error(code, message, detail));
         return this;
     }
 

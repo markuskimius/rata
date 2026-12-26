@@ -8,7 +8,7 @@ description = "Start, stop, and monitor long-running services"
 repository = "https://github.com/markuskimius/rata"
 readme = "README.md"
 keywords = ["service", "process", "supervisor", "monitoring", "cli"]
-categories = ["command-line-utilities"]
+categories = ["command-line-utilities", "network-programming"]
 include = [
     "src/**",
     "tests/**",
@@ -20,6 +20,10 @@ include = [
     "CHANGELOG.md",
     "LICENSE-*",
 ]
+
+[package.metadata.docs.rs]
+all-features = true
+rustdoc-args = ["--cfg", "docsrs"]
 
 [features]
 default = ["cli"]
@@ -116,7 +120,6 @@ windows-sys = { version = "0.101", optional = true, features = [
 
 [dev-dependencies]
 assert_cmd = "2"
-ctrlc = { version = "3.4", features = ["termination"] }
 flate2 = "1"
 predicates = "3"
 rcgen = { version = "0.14", default-features = false, features = ["aws_lc_rs", "pem"] }

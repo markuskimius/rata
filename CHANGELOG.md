@@ -6,7 +6,72 @@ follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Added
+
+- RMP (Rust): `Client::connect_service`, `ClientOptions::for_service`, and
+  `ServerOptions::for_service` (and `_in` variants taking a `&Rata`)
+  connect or serve by name in one call, with one error type,
+  `rmp::Error` (code `invalid_argument` for a problem with the install or
+  its settings). `rmp::signal` (`catch_stop`, `wait_for_stop`,
+  `wait_for_stop_timeout`, `stop_requested`, `request_stop`) catches what
+  `rata stop` sends (SIGTERM, CTRL_BREAK) and ^C, with no extra crate.
+  Issue details: `Reply::error_with_detail`, `Checks::warn_with_detail`
+  and `error_with_detail`, `Issue::warn`, `Issue::with_detail`.
+  `auth::read_secret` and `read_secrets` read `.secret` files.
+  `msg::Level::as_str` and `parse`, `Display` for `msg::Level` and
+  `msg::Status`, `Debug` for `ClientOptions` (without the secret). docs.rs
+  shows which feature each item needs.
+- RMP libraries (C, C++): packaging. The release archives are an install
+  prefix: `include/`, `lib/` with `pkgconfig/rata_rmp.pc` (and
+  `rata_rmp_static.pc` for static linking) and a CMake package
+  (`find_package(rata_rmp)`, targets `rata_rmp::rata_rmp`,
+  `rata_rmp::static`, and `rata_rmp::cpp`), `bin/` for the Windows DLL,
+  and `share/doc/rata_rmp/`. The shared library is versioned: SONAME
+  `librata_rmp.so.1` on Linux, install name `@rpath/librata_rmp.1.dylib`
+  on macOS. `rmp_version()` and the `RATA_RMP_VERSION_*` macros give the
+  version. A Homebrew formula, `librata-rmp`, in the same tap as rata. New
+  functions: `rmp_server_options_program` (the name `info` reports),
+  `rmp_server_stop`, `rmp_status_name`, `rmp_level_name`; in C++,
+  `ServerOptions::program`, `Server::stop`, `name()`, and `version()`.
+- RMP libraries (Python): `AsyncClient` can have many requests in flight
+  on one connection (await several `request()` calls at once, as with
+  `asyncio.gather`); a timeout or a cancellation affects only its own
+  request, and when the connection ends every waiting request fails with
+  the same error. `AsyncClient` supports `async with`. `read_secrets(path)`
+  reads a `.secret` file. The package is typed (`py.typed`) and passes
+  `mypy --strict`; `Level`, `LEVELS`, `IssueLevel`, `Handler`, and
+  `StatusHandler` are exported for annotations.
+- RMP libraries (JavaScript): `readSecret(path)` and `readSecrets(path)`
+  read a `.secret` file. `package.json` gains `keywords`, `bugs`,
+  `sideEffects: false`, a top-level `types`, and `typesVersions`, so
+  TypeScript's `node` resolution finds `rata-rmp/browser`'s types.
+- RMP libraries (Java): the jar is a named module,
+  `io.github.markuskimius.rata.rmp`; its manifest has
+  `Implementation-Version`, and `Rmp.VERSION` gives the version at run
+  time. `ServerOptions.server(program)` sets the name `info` reports.
+  `Client.connectService(name, rata)`. `Reply.error`, `Checks.warn` and
+  `error`, and `Issue.warn` and `error` take an optional `detail`.
+  `Secrets.read(path)` and `Secrets.readFirst(path)` read a `.secret` file.
+- RMP releases: the librata_rmp archives come with `SHA256SUMS` and build
+  attestations (`gh attestation verify`), and npm publishing requires
+  provenance.
+
+### Changed
+
+- RMP libraries (C, Python, JavaScript, Java): a server's default program
+  name, which `info` reports, includes the library's version:
+  `rata-rmp X.Y.Z (c)`, `(python)`, `(node)`, `(java)`.
+- RMP libraries (C, C++): the archives no longer have `link-flags.txt`
+  (the `.pc` files and the CMake package give the flags), and on Windows
+  the static library is `rata_rmp_static.lib`, the DLL's import library
+  is `rata_rmp.lib`, and the DLL is in `bin/`. C++ `StatusResponse::set`
+  and `field` throw instead of ignoring a failure.
+
 ### Fixed
+
+- RMP libraries (C, C++): on macOS, `librata_rmp.dylib`'s install name was
+  a path on the build machine, so programs linked against it failed to
+  load it. It is now `@rpath/librata_rmp.1.dylib`.
 
 - A C or C++ program using librata_rmp on Linux could be killed by
   SIGPIPE when a TLS client closed its connection at the wrong moment:
@@ -38,7 +103,8 @@ follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   are sorted, and that the contents, chapter numbers, and navigation links
   follow the book's outline.
 - The JavaScript, Java, and Python package READMEs are now a tested quick
-  start and links to the guides.
+  start and links to the book. The JavaScript chapter says how CommonJS
+  code loads the package (`require()` on Node 22.12 and later).
 
 ## [0.10.1] - 2026-12-25
 

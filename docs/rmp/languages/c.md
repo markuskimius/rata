@@ -21,50 +21,109 @@ clocks, so they build on Linux and macOS as they are; on Windows, put a
 ## Install
 
 Each GitHub release tagged `rmp-vX.Y.Z` has an archive for each platform,
-`librata_rmp-X.Y.Z-TARGET.tar.gz` (`.zip` on Windows), holding
-`include/rata_rmp.h`, `lib/` (the static and the shared library), and
-`link-flags.txt`: the system libraries a program needs when it links the
-static library.
+`librata_rmp-X.Y.Z-TARGET.tar.gz` (`.zip` on Windows). It is an install
+prefix: unpack it anywhere, or copy its folders into one such as
+`/usr/local` or `/opt/rata_rmp`.
+
+```text
+librata_rmp-X.Y.Z-aarch64-apple-darwin/
+  include/rata_rmp.h, rata_rmp.hpp
+  lib/librata_rmp.a                          the static library
+  lib/librata_rmp.1.dylib                    the shared library (Linux: librata_rmp.so.1)
+  lib/librata_rmp.dylib -> librata_rmp.1.dylib   (Linux: librata_rmp.so -> librata_rmp.so.1)
+  lib/pkgconfig/rata_rmp.pc, rata_rmp_static.pc
+  lib/cmake/rata_rmp/rata_rmpConfig.cmake, rata_rmpConfigVersion.cmake
+  share/doc/rata_rmp/README.md, LICENSE-MIT, LICENSE-APACHE
+```
+
+The pkg-config and CMake files find the rest relative to themselves, so
+the folder works wherever it is. The macOS libraries support macOS 11 and
+later.
+
+### pkg-config
+
+Point `PKG_CONFIG_PATH` at the prefix's `lib/pkgconfig` (unless it is a
+prefix pkg-config already searches). `rata_rmp` links the shared
+library; `rata_rmp_static` links the static one, with the system
+libraries it needs:
 
 ```sh
+export PKG_CONFIG_PATH=/opt/rata_rmp/lib/pkgconfig
+# Shared: the program must find the library when it runs (see below).
+cc app.c $(pkg-config --cflags --libs rata_rmp) -Wl,-rpath,/opt/rata_rmp/lib -o app
 # Static: nothing to install next to the program.
-cc app.c -I include lib/librata_rmp.a $(cat link-flags.txt) -o app
-# Shared: the program must find the library when it runs.
-cc app.c -I include -L lib -lrata_rmp -Wl,-rpath,"$PWD/lib" -o app
+cc app.c $(pkg-config --cflags --libs rata_rmp_static) -o app
 ```
 
-On Windows, link `lib\rata_rmp.lib` and the libraries in
-`link-flags.txt`, or `lib\rata_rmp.dll.lib` and put `rata_rmp.dll` next to
-the program.
+`pkg-config --static --libs rata_rmp` lists the same system libraries
+(its `Libs.private`), for a prefix that holds only the static library:
+with both in one folder, the linker picks the shared one for
+`-lrata_rmp`, which is why `rata_rmp_static` names the archive itself.
 
-- **Link a service statically.** rata starts a service with its own
-  environment, so a shared library found through `LD_LIBRARY_PATH` or
-  `DYLD_LIBRARY_PATH` in your shell isn't found under rata. Static linking,
-  or an `-rpath`, avoids that.
-- **macOS, shared library:** in the 0.0.6 archives, `librata_rmp.dylib`
-  names itself by the path it was built at, so a program linked to it
-  can't load it ("Library not loaded: /Users/runner/…"). Before linking,
-  run `install_name_tool -id @rpath/librata_rmp.dylib lib/librata_rmp.dylib`,
-  and link with `-Wl,-rpath,…` as above. Or link statically.
-- The macOS libraries support macOS 11 and later.
+### CMake
 
-To build the library from source (Rust 1.89 or later, a C compiler, and
-on some platforms CMake, for the TLS library):
+```cmake
+find_package(rata_rmp X.Y.Z REQUIRED)   # with -DCMAKE_PREFIX_PATH=/opt/rata_rmp
+target_link_libraries(app PRIVATE rata_rmp::rata_rmp)   # the shared library
+# or: target_link_libraries(app PRIVATE rata_rmp::static)  # the static one
+```
+
+`rata_rmp::static` brings the system libraries with it, and CMake sets
+the rpath of a program it builds to the shared library's folder. Before
+1.0, a version is compatible as Cargo's are: `find_package(rata_rmp
+0.0.7)` accepts only 0.0.7, and `0.2.1` accepts 0.2.1 and later 0.2
+releases; from 1.0, the same major version.
+
+### Finding the shared library
+
+The shared library is named by its interface version, `RMP_ABI_VERSION`:
+`librata_rmp.so.1` is its SONAME on Linux, and `@rpath/librata_rmp.1.dylib`
+its install name on macOS. A program records that name when it links, and
+looks for it when it starts; a program built against version 1 runs with
+any library that keeps the name.
+
+- **Give the program an rpath** (`-Wl,-rpath,DIR`, DIR being the
+  prefix's `lib`), or install the library where the system looks. On
+  macOS, the `@rpath` name needs an rpath.
+- **Link a service statically**, or with an rpath: rata starts a service
+  with its own environment, so a library found through `LD_LIBRARY_PATH`
+  or `DYLD_LIBRARY_PATH` in your shell isn't found under rata.
+
+### Windows
+
+The `.zip` holds `bin\rata_rmp.dll`; `lib\rata_rmp.lib`, its import
+library; and `lib\rata_rmp_static.lib`, the static library. Link
+`rata_rmp.lib` and put `rata_rmp.dll` next to the program (or on `PATH`),
+or link `rata_rmp_static.lib` and the system libraries that
+`rata_rmp_static.pc` lists. CMake's targets do either.
+
+### Versions
+
+`rata_rmp.h` defines `RATA_RMP_VERSION_MAJOR`, `_MINOR`, `_PATCH`, and
+`RATA_RMP_VERSION_STRING` (such as `"X.Y.Z"`), the version it comes from;
+`rmp_version()` returns the library's. `rmp_abi_version()` returns the
+interface version, to compare with `RMP_ABI_VERSION`.
+
+### From source
+
+With Rust 1.89 or later, a C compiler, and on some platforms CMake (for
+the TLS library), `package.sh` builds the library and makes the same
+prefix as a release archive:
 
 ```sh
-cd rmp/c
-cargo build --release      # target/release/librata_rmp.{a,so,dylib}
-cargo rustc --release --lib --crate-type staticlib -- --print native-static-libs
-                           # the static library's link flags for this platform
+rmp/c/package.sh /opt/rata_rmp        # a release build for this machine
+rmp/c/package.sh --target x86_64-unknown-linux-gnu /tmp/rata_rmp
 ```
 
-The examples here need `-pthread`. To build them against a source build:
+Use the prefix rather than `rmp/c/target/release`: the libraries there
+have cargo's names, not the ones a program records. The examples here
+need `-pthread`. To build them:
 
 ```sh
 cd rmp/examples/c
-L=../../c/target/release
-cc -I ../../c/include prices.c prices_server.c -pthread -L $L -lrata_rmp -Wl,-rpath,$PWD/$L -o prices_server
-cc -I ../../c/include prices_client.c -L $L -lrata_rmp -Wl,-rpath,$PWD/$L -o prices_client
+export PKG_CONFIG_PATH=/opt/rata_rmp/lib/pkgconfig
+cc prices.c prices_server.c -pthread $(pkg-config --cflags --libs rata_rmp_static) -o prices_server
+cc prices_client.c $(pkg-config --cflags --libs rata_rmp_static) -o prices_client
 ```
 
 To connect to services by name, set `RATA` to the rata install (the
@@ -242,7 +301,7 @@ static void print_issues(const char *what, const rmp_reply *reply) {
     for (size_t i = 0; i < rmp_reply_issue_count(reply); i++) {
         rmp_issue issue;
         rmp_reply_issue(reply, i, &issue);
-        printf("%s: %s: %s (%s)\n", what, issue.level == RMP_LEVEL_WARN ? "warn" : "error", issue.message,
+        printf("%s: %s: %s (%s)\n", what, rmp_level_name(issue.level), issue.message,
                issue.code);
     }
 }
@@ -371,6 +430,11 @@ with a `user_data` pointer it passes along; here, the state:
 <!-- example: rmp/examples/c/prices.c#server -->
 ```c
 rmp_server *make_server(rmp_server_options *options, struct prices *p, rmp_error *err) {
+    /* What `info` reports as the program. */
+    if (rmp_server_options_program(options, "prices-example 1.0", err) != 0) {
+        rmp_server_options_free(options);
+        return NULL;
+    }
     rmp_server *server = rmp_server_new(options); /* takes over the options */
     if (rmp_server_topic(server, "price", price, p, 0, err) != 0 ||
         rmp_server_topic(server, "set", set_price, p, 0, err) != 0 ||
@@ -424,11 +488,15 @@ static void price(const rmp_request *req, rmp_response *res, void *user_data) {
   a handler crashes the service.
 
 `rmp_server_start` listens and returns; the server runs on its own
-threads until `rmp_server_free` stops it. Register every topic before
-starting (afterwards, it fails with `invalid_argument`).
+threads until `rmp_server_stop` or `rmp_server_free` stops it (stop
+leaves the server to free later; a stopped server can't start again).
+Register every topic before starting (afterwards, it fails with
+`invalid_argument`).
 
-`info` reports the program as `librata_rmp`: the C interface has no way
-to set it yet.
+`make_server` also sets what `info` reports as the program, with
+`rmp_server_options_program(options, "prices-example 1.0", err)`; by
+default it is `rata-rmp X.Y.Z (c)`, the library's version. It works on
+options from `rmp_server_options_for_service` too.
 
 ## Warnings and errors
 
@@ -583,7 +651,8 @@ the client `handler_failed`.
 (`rmp_service_status_level`, `_summary`, and `_fields`, a JSON object), to
 release with `rmp_service_status_free`; or NULL, with `unknown_topic` if
 the service has no `status` topic, `invalid_status` if its answer has no
-valid level.
+valid level. `rmp_status_name(level)` gives the level's name (`ok`,
+`warn`, or `error`), as `rmp_level_name` does an issue's.
 
 <!-- example: rmp/examples/c/prices_client.c#status -->
 ```c
@@ -594,7 +663,7 @@ static int show_status(rmp_client *client, rmp_error *err) {
         printf("PRICES has no status topic\n");
         return 0;
     }
-    printf("status: %s %s %s\n", status_name(rmp_service_status_level(st)), rmp_service_status_summary(st),
+    printf("status: %s %s %s\n", rmp_status_name(rmp_service_status_level(st)), rmp_service_status_summary(st),
            rmp_service_status_fields(st));
     rmp_service_status_free(st);
     return 0;
@@ -713,7 +782,7 @@ static void test_status(struct fixture *f) {
 
 ```sh
 cd rmp/examples/c
-cc -I ../../c/include prices.c test_prices.c -pthread -L $L -lrata_rmp -Wl,-rpath,$PWD/$L -o test_prices
+cc prices.c test_prices.c -pthread $(pkg-config --cflags --libs rata_rmp_static) -o test_prices
 ./test_prices
 ```
 
@@ -810,16 +879,18 @@ PRICES  running  20125
 | `rmp_client_close(c)` | Close and free |
 | `rmp_reply_status`, `_content`, `_issue_count`, `_issue`, `_id`, `_topic`, `rmp_reply_free` | A reply |
 | `rmp_client_options_new(host, port)`, `_trust_default`, `_trust_file`, `_plain`, `_secret`, `_timeouts`, `_partition`, `_free` | How to connect |
-| `rmp_server_new(opts)`, `rmp_server_start(s, err)`, `rmp_server_port(s, i)`, `rmp_server_free(s)` | Run a server; free stops it |
+| `rmp_server_new(opts)`, `rmp_server_start(s, err)`, `rmp_server_port(s, i)`, `rmp_server_stop(s, err)`, `rmp_server_free(s)` | Run a server; stop, or free, stops it |
 | `rmp_server_topic(s, name, handler, user_data, slow, err)` | Register a handler: `(req, res, user_data)` |
 | `rmp_server_status(s, handler, user_data, slow, err)` | Register the status handler: `(st, user_data)` |
-| `rmp_server_options_new(service)`, `_for_service(name, err)`, `_listen`, `_tls_files`, `_secret`, `_limits`, `_workers`, `_busy_poll`, `_handshake_timeout`, `_free` | How to serve |
+| `rmp_server_options_new(service)`, `_for_service(name, err)`, `_listen`, `_program`, `_tls_files`, `_secret`, `_limits`, `_workers`, `_busy_poll`, `_handshake_timeout`, `_free` | How to serve |
 | `rmp_request_content`, `_id`, `_topic`, `_secret`, `_ignored(req, code)` | The request, in a handler |
 | `rmp_response_warn(res, code, msg, detail)`, `_error(…)`, `_proceed(res)`, `_ok(res, json)` | Collect problems; answer |
 | `rmp_service_status_set(st, level, summary)`, `_field(st, name, json)`, `_fail(st, msg)` | A status, in its handler |
 | `rmp_service_status_level`, `_summary`, `_fields`, `_free` | A status a client got |
 | `rmp_error` (`code`, `message`) | Every failure |
 | `rmp_new_secret(buf, len)` | A new secret's text |
+| `rmp_status_name(status)`, `rmp_level_name(level)` | `"ok"`, `"warn"`, `"error"` |
+| `rmp_version()`, `RATA_RMP_VERSION_STRING`, `_MAJOR`, `_MINOR`, `_PATCH` | The library's version, and the header's |
 | `rmp_abi_version()`, `RMP_ABI_VERSION` | Check the library matches the header |
 
 <!-- nav -->

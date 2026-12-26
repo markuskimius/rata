@@ -42,7 +42,10 @@ export declare class Client {
 }
 
 export interface ServerOptions {
+  /** The service's name, which `info` reports; default "". */
   service?: string;
+  /** The program, which `info` reports as `server`, such as "prices 1.2";
+   * default this library's, such as "rata-rmp 0.0.6 (node)". */
   server?: string;
   /** Addresses such as "127.0.0.1:7767" or "[::1]:7767". */
   listen?: string[];
@@ -110,5 +113,11 @@ export declare class Server {
 
 export declare function newSecret(): string;
 export declare function proof(secret: string, nonce: string): string;
+/** Every secret in a .secret file (one per line; # comments ignored).
+ * Throws RmpError invalid_argument if the file can't be read, has a line
+ * that isn't a secret, or has none. */
+export declare function readSecrets(path: string): string[];
+/** The first secret in a .secret file: the one a client proves. */
+export declare function readSecret(path: string): string;
 export declare function clientOptionsForService(name: string, rata?: string): ClientOptions;
 export declare function serverOptionsForService(name: string, rata?: string): ServerOptions;

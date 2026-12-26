@@ -147,6 +147,7 @@ static void test_report_and_info(struct fixture *f) {
     CHECK(strcmp(body, "{\"count\":3,\"average\":242.25}") == 0);
     CHECK(ask(f, "info", NULL, NULL, code, body, sizeof body) == RMP_STATUS_OK);
     CHECK(strstr(body, "[\"info\",\"ping\",\"price\",\"report\",\"set\",\"status\"]") != NULL);
+    CHECK(strstr(body, "\"server\":\"prices-example 1.0\"") != NULL);
 }
 
 static void test_unknown_topic(struct fixture *f) {

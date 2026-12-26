@@ -13,10 +13,10 @@ import io.github.markuskimius.rata.rmp.Issue;
 import io.github.markuskimius.rata.rmp.Json;
 import io.github.markuskimius.rata.rmp.Reply;
 import io.github.markuskimius.rata.rmp.RmpException;
+import io.github.markuskimius.rata.rmp.Secrets;
 import io.github.markuskimius.rata.rmp.ServiceStatus;
 import java.io.IOException;
 import java.math.BigDecimal;
-import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
 import java.util.ArrayList;
@@ -45,18 +45,9 @@ public final class PricesClient {
         Path secretFile = rata.resolve("work").resolve("private").resolve("prices.secret");
         ClientOptions opts = new ClientOptions("localhost", port)
                 .trustDefault(rata.resolve("work").resolve("public")) // the JDK's authorities, plus this install's ca.crt
-                .secret(firstSecret(secretFile))
+                .secret(Secrets.readFirst(secretFile)) // a client proves the first secret in the file
                 .requestTimeout(Duration.ofSeconds(5));
         return Client.connect(opts);
-    }
-
-    /** A client proves the first secret in a .secret file. */
-    static String firstSecret(Path file) throws IOException {
-        return Files.readAllLines(file).stream()
-                .map(String::strip)
-                .filter(s -> !s.isEmpty() && !s.startsWith("#"))
-                .findFirst()
-                .orElseThrow(() -> new IOException(file + " has no secret"));
     }
     // [/doc]
 

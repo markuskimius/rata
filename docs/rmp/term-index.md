@@ -29,6 +29,7 @@ defined there too.
 - **Client**: [Connecting](concepts/connecting.md), [Sending requests](concepts/sending-requests.md), [glossary](glossary.md#client)
 - **Close codes**: [protocol](reference/protocol.md#close-codes)
 - **`closed`**: [Errors a client sees](reference/client-errors.md)
+- **CMake package**: [C](languages/c.md#cmake), [C++](languages/cpp.md#cmake), [glossary](glossary.md#cmake-package)
 - **Code**: [Errors a client sees](reference/client-errors.md), [protocol](reference/protocol.md#error-codes), [glossary](glossary.md#code)
 - **Conformance suite**: [protocol](reference/protocol.md#conformance), [glossary](glossary.md#conformance-suite)
 - **`connect_failed`**: [Errors a client sees](reference/client-errors.md)
@@ -54,8 +55,10 @@ defined there too.
 
 - **Id**: [Sending requests](concepts/sending-requests.md), [protocol](reference/protocol.md#matching-replies-to-requests), [glossary](glossary.md#id)
 - **`ignore`**: [Warnings and errors](concepts/warnings-and-errors.md), [protocol](reference/protocol.md#warnings-and-ignore), [glossary](glossary.md#ignore)
+- **Import library**: [C](languages/c.md#windows), [glossary](glossary.md#import-library)
 - **`info`**: [Introduction](concepts/introduction.md#requests-and-replies), [protocol](reference/protocol.md#built-in-topics)
 - **Install**: [Rust](languages/rust.md#install), [C](languages/c.md#install), [C++](languages/cpp.md#install), [Python](languages/python.md#install), [JavaScript](languages/js.md#install), [Java](languages/java.md#install)
+- **`invalid_argument`**: [Errors a client sees](reference/client-errors.md)
 - **`invalid_content`**: [Warnings and errors](concepts/warnings-and-errors.md), [protocol](reference/protocol.md#error-codes)
 - **`invalid_status`**: [Status](concepts/status.md), [Errors a client sees](reference/client-errors.md)
 - **Issue**: [Introduction](concepts/introduction.md#requests-and-replies), [protocol](reference/protocol.md#issues), [glossary](glossary.md#issue)
@@ -76,6 +79,7 @@ defined there too.
 ## P
 
 - **`ping`**: [Introduction](concepts/introduction.md#requests-and-replies), [protocol](reference/protocol.md#built-in-topics)
+- **pkg-config**: [C](languages/c.md#pkg-config), [C++](languages/cpp.md#pkg-config), [glossary](glossary.md#pkg-config)
 - **Ports**: [Running under rata](concepts/running-under-rata.md)
 - **PRICES**: [Introduction](concepts/introduction.md#requests-and-replies), [glossary](glossary.md#prices)
 - **`psline`**: [Running under rata](concepts/running-under-rata.md), [Python](languages/python.md#running-under-rata), [glossary](glossary.md#psline)
@@ -92,6 +96,7 @@ defined there too.
 - **Request**: [Sending requests](concepts/sending-requests.md), [protocol](reference/protocol.md#request), [glossary](glossary.md#request)
 - **`request_timeout`**: [Sending requests](concepts/sending-requests.md), [Errors a client sees](reference/client-errors.md)
 - **`rmp test`**: [Testing](concepts/testing.md)
+- **rpath**: [C](languages/c.md#finding-the-shared-library), [glossary](glossary.md#rpath)
 - **Running under rata**: [Running under rata](concepts/running-under-rata.md), [Rust](languages/rust.md#running-under-rata), [C](languages/c.md#running-under-rata), [C++](languages/cpp.md#running-under-rata), [Python](languages/python.md#running-under-rata), [JavaScript](languages/js.md#running-under-rata), [Java](languages/java.md#running-under-rata)
 
 ## S
@@ -104,7 +109,9 @@ defined there too.
 - **Serving topics**: [Serving topics](concepts/serving-topics.md), [Rust](languages/rust.md#serving-topics), [C](languages/c.md#serving-topics), [C++](languages/cpp.md#serving-topics), [Python](languages/python.md#serving-topics), [JavaScript](languages/js.md#serving-topics), [Java](languages/java.md#serving-topics)
 - **`shutdown`**: [Serving topics](concepts/serving-topics.md), [Errors a client sees](reference/client-errors.md)
 - **Slow handler**: [Slow work](concepts/slow-work.md), [Rust](languages/rust.md#slow-work), [C](languages/c.md#slow-work), [C++](languages/cpp.md#slow-work), [Python](languages/python.md#slow-work), [JavaScript](languages/js.md#slow-work), [Java](languages/java.md#slow-work), [glossary](glossary.md#slow-handler)
+- **SONAME**: [C](languages/c.md#finding-the-shared-library), [glossary](glossary.md#soname)
 - **Status**: [Status](concepts/status.md), [Rust](languages/rust.md#status), [C](languages/c.md#status), [C++](languages/cpp.md#status), [Python](languages/python.md#status), [JavaScript](languages/js.md#status), [Java](languages/java.md#status), [protocol](reference/protocol.md#the-status-topic), [glossary](glossary.md#status)
+- **Stop signal**: [Running under rata](concepts/running-under-rata.md), [Rust](languages/rust.md#running-under-rata), [Java](languages/java.md#running-under-rata), [glossary](glossary.md#stop-signal)
 - **Stopping a service**: [Serving topics](concepts/serving-topics.md), [Running under rata](concepts/running-under-rata.md)
 - **Summary**: [Status](concepts/status.md), [glossary](glossary.md#summary)
 
@@ -121,6 +128,10 @@ defined there too.
 
 - **`unknown_topic`**: [Status](concepts/status.md), [Errors a client sees](reference/client-errors.md)
 - **`untrusted_cert`**: [Errors a client sees](reference/client-errors.md)
+
+## V
+
+- **Versions**: [C](languages/c.md#versions)
 
 ## W
 

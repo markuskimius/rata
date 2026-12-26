@@ -8,6 +8,7 @@ import os
 import ssl
 from dataclasses import dataclass, field
 from pathlib import Path
+from typing import Any
 
 from . import _wire
 from .errors import RmpError
@@ -37,19 +38,20 @@ def server_tls(cert_file: str, key_file: str) -> ssl.SSLContext:
     return ctx
 
 
-def load(rata: str | None = None) -> dict:
+def load(rata: str | None = None) -> dict[str, Any]:
     """work/cfg/rmp.json of the rata install in `rata` (default: $RATA)."""
     root = rata or os.environ.get("RATA")
     if not root:
         raise RmpError("invalid_argument", "RATA is not set")
     path = Path(root, "work", "cfg", "rmp.json")
     try:
-        return json.loads(path.read_text())
+        cfg: dict[str, Any] = json.loads(path.read_text())
+        return cfg
     except OSError as e:
         raise RmpError("invalid_argument", f"{path}: {e.strerror} (run rata install)") from None
 
 
-def service(name: str, rata: str | None = None) -> tuple[dict, dict]:
+def service(name: str, rata: str | None = None) -> tuple[dict[str, Any], dict[str, Any]]:
     """(the whole rmp.json, one service's entry), the name matching exactly or,
     if only one does, ignoring case."""
     cfg = load(rata)
@@ -62,14 +64,28 @@ def service(name: str, rata: str | None = None) -> tuple[dict, dict]:
     raise RmpError("invalid_argument", f"no RMP service {name!r} in {cfg.get('root')} (configured: {', '.join(services) or 'none'})")
 
 
-def read_secret(private: str, file: str, first_only: bool = True) -> list[str]:
-    path = Path(private, file)
+def read_secrets(path: str | os.PathLike[str]) -> list[str]:
+    """The secrets in a .secret file (one per line; # comments and blank
+    lines ignored), in order. A client proves the first; a server accepts
+    any. Raises RmpError `invalid_argument` if the file can't be read, holds
+    no secret, or holds a line that isn't one."""
+    return _read_secrets(Path(path), str(path))
+
+
+def _read_secrets(path: Path, name: str) -> list[str]:
     try:
-        secrets = _wire.parse_secrets(file, path.read_text())
+        return _wire.parse_secrets(name, path.read_text(encoding="utf-8"))
     except OSError as e:
         raise RmpError("invalid_argument", f"{path}: {e.strerror}") from None
+    except UnicodeDecodeError:
+        raise RmpError("invalid_argument", f"{name}: not UTF-8 text") from None
     except ValueError as e:
         raise RmpError("invalid_argument", str(e)) from None
+
+
+def read_secret(private: str, file: str, first_only: bool = True) -> list[str]:
+    """The secrets in `file`, in the folder `private` (rmp.json names them so)."""
+    secrets = _read_secrets(Path(private, file), file)
     return secrets[:1] if first_only else secrets
 
 
@@ -120,12 +136,18 @@ class ClientOptions:
         )
 
 
+def _default_server() -> str:
+    from . import __version__  # here, once the package has loaded
+
+    return f"rata-rmp {__version__} (python)"
+
+
 @dataclass
 class ServerOptions:
     """How a server runs."""
 
     service: str = ""
-    server: str = "rata-rmp (python)"
+    server: str = field(default_factory=_default_server)  # what `info` reports
     listen: list[str] = field(default_factory=lambda: [f"127.0.0.1:{_wire.DEFAULT_PORT}"])
     tls: ssl.SSLContext | None = None
     secrets: list[tuple[str, str]] = field(default_factory=list)  # (name, secret)

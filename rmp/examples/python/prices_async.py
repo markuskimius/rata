@@ -12,25 +12,20 @@ from rata_rmp import AsyncClient, RmpError
 # [doc: async]
 async def main() -> int:
     try:
-        client = await AsyncClient.connect_service("PRICES")
+        async with await AsyncClient.connect_service("PRICES") as client:
+            reply = await client.request("price", "MSFT")
+            print("MSFT:", reply.content["price"])
+
+            # Several at once on the one connection: each reply goes to its own request.
+            symbols = ["AAPL", "MSFT", "NVDA"]
+            replies = await asyncio.gather(*(client.request("price", s) for s in symbols))
+            print(", ".join(f"{s} {r.content['price']}" for s, r in zip(symbols, replies)))
+
+            st = await client.status()
+            print(f"status: {st.level} {st.summary}")
     except RmpError as e:
         print(f"PRICES: {e.message} ({e.code})", file=sys.stderr)
         return 1
-    try:
-        reply = await client.request("price", "MSFT")
-        print("MSFT:", reply.content["price"])
-
-        # Several at once: send them all, then read the replies.
-        symbols = ["AAPL", "MSFT", "NVDA"]
-        for symbol in symbols:
-            await client.send("price", id=symbol, content=symbol)
-        replies = [await client.recv() for _ in symbols]
-        print(", ".join(f"{r.id} {r.content['price']}" for r in sorted(replies, key=lambda r: r.id)))
-
-        st = await client.status()
-        print(f"status: {st.level} {st.summary}")
-    finally:
-        await client.close()
     return 0
 # [/doc]
 

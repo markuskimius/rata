@@ -128,7 +128,27 @@ impl Checks<'_> {
         self.push(Issue::new(Level::Error, code, message))
     }
 
-    /// Add an issue with `detail`.
+    /// [`Checks::warn`] with `detail`, any JSON value ([`Issue::with_detail`]).
+    pub fn warn_with_detail(
+        &mut self,
+        code: &str,
+        message: impl Into<String>,
+        detail: impl Serialize,
+    ) -> &mut Self {
+        self.push(Issue::warn(code, message).with_detail(detail))
+    }
+
+    /// [`Checks::error`] with `detail`, any JSON value ([`Issue::with_detail`]).
+    pub fn error_with_detail(
+        &mut self,
+        code: &str,
+        message: impl Into<String>,
+        detail: impl Serialize,
+    ) -> &mut Self {
+        self.push(Issue::error(code, message).with_detail(detail))
+    }
+
+    /// Add an issue, such as one built with [`Issue::with_detail`].
     pub fn push(&mut self, issue: Issue) -> &mut Self {
         self.issues.push(issue);
         self
@@ -195,6 +215,16 @@ impl Reply {
     /// A reply with one error.
     pub fn error(code: &str, message: impl Into<String>) -> Reply {
         Reply::issues(vec![Issue::error(code, message)])
+    }
+
+    /// A reply with one error with `detail`, any JSON value
+    /// ([`Issue::with_detail`]).
+    pub fn error_with_detail(
+        code: &str,
+        message: impl Into<String>,
+        detail: impl Serialize,
+    ) -> Reply {
+        Reply::issues(vec![Issue::error(code, message).with_detail(detail)])
     }
 
     /// A reply with these issues; `ok` if there are none.
@@ -363,6 +393,28 @@ impl Default for ServerOptions {
             tuning: super::sock::Tuning::default(),
             reload: None,
         }
+    }
+}
+
+impl ServerOptions {
+    /// Options for serving the local service `name` (matched as `rata`
+    /// commands match names), with its settings from the rata install in
+    /// `$RATA`: where to listen, TLS, secrets, and limits. `server`, what
+    /// `info` reports as the program, keeps its default; set it with
+    /// `ServerOptions { server: "prices 1.0".into(), ..ServerOptions::for_service("PRICES")? }`.
+    ///
+    /// Fails with `invalid_argument` if `$RATA` isn't a rata install, or
+    /// the service isn't configured, is remote, or has no port.
+    pub fn for_service(name: &str) -> Result<ServerOptions, super::Error> {
+        super::setup::server_options_for(&super::setup::rata_from_env()?, name)
+    }
+
+    /// [`ServerOptions::for_service`] in the rata install `rata`.
+    pub fn for_service_in(
+        rata: &crate::env::Rata,
+        name: &str,
+    ) -> Result<ServerOptions, super::Error> {
+        super::setup::server_options_for(rata, name)
     }
 }
 

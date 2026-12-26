@@ -7,9 +7,8 @@
 //     node prices_client.mjs --yes          # also confirm warnings
 //     node prices_client.mjs --direct PORT  # build the options by hand
 
-import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { Client, RmpError } from 'rata-rmp';
+import { Client, RmpError, readSecret } from 'rata-rmp';
 
 // [doc: connect]
 /** Connect to PRICES with its settings from the rata install in $RATA:
@@ -28,15 +27,9 @@ function connectDirect(port) {
     port,
     tls: 'default', // Node's authorities, plus ca.crt in ownCaDir
     ownCaDir: join(rata, 'work', 'public'), // this install's own authority
-    secret: firstSecret(join(rata, 'work', 'private', 'prices.secret')),
+    secret: readSecret(join(rata, 'work', 'private', 'prices.secret')), // the file's first secret
     requestTimeout: 5000, // milliseconds
   });
-}
-
-/** A client proves the first secret in a .secret file. */
-function firstSecret(path) {
-  const lines = readFileSync(path, 'utf8').split(/\r?\n/).map((l) => l.trim());
-  return lines.find((l) => l && !l.startsWith('#'));
 }
 // [/doc]
 

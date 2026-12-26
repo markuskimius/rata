@@ -79,6 +79,14 @@ const SECTIONS: &[&str] = &[
 
 const MARKER: &str = "<!-- example: ";
 
+/// Held by every test that may rewrite pages (with `RATA_WRITE_DOCS`), so
+/// two of them never write the same page at once.
+static PAGES: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
+fn lock_pages() -> std::sync::MutexGuard<'static, ()> {
+    PAGES.lock().unwrap_or_else(|e| e.into_inner())
+}
+
 fn repo() -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR"))
 }
@@ -244,6 +252,7 @@ fn blocks(guide: &Path, lang: &str) -> Vec<Block> {
 
 #[test]
 fn example_blocks_match_the_examples() {
+    let _pages = lock_pages();
     let write = std::env::var_os("RATA_WRITE_DOCS").is_some();
     let mut failures = Vec::new();
     for (guide, lang, dir) in existing_guides() {
@@ -276,12 +285,9 @@ fn example_blocks_match_the_examples() {
                 ));
             }
         }
-        // Every region of every example in the folder is shown somewhere.
-        for entry in fs::read_dir(&dir).unwrap() {
-            let path = entry.unwrap().path();
-            if !path.is_file() {
-                continue;
-            }
+        // Every region of every example in the folder (and below it) is
+        // shown somewhere.
+        for path in example_files(&dir) {
             let rel = path
                 .strip_prefix(repo())
                 .unwrap()
@@ -644,6 +650,7 @@ fn generated() -> Vec<(String, String)> {
 
 #[test]
 fn book_follows_its_outline() {
+    let _pages = lock_pages();
     let write = std::env::var_os("RATA_WRITE_DOCS").is_some();
     let mut failures = Vec::new();
     for (file, want) in generated() {
@@ -730,4 +737,29 @@ fn glossary_and_index_are_in_order() {
             "term-index.md: the glossary's {t:?} is not in the index"
         );
     }
+}
+
+/// The files of an example folder, its subfolders included, but not
+/// installed packages or build output.
+fn example_files(dir: &Path) -> Vec<PathBuf> {
+    let mut out = Vec::new();
+    let mut entries: Vec<PathBuf> = fs::read_dir(dir)
+        .unwrap()
+        .map(|e| e.unwrap().path())
+        .collect();
+    entries.sort();
+    for p in entries {
+        let name = p.file_name().unwrap().to_string_lossy();
+        if p.is_dir() {
+            if !matches!(
+                name.as_ref(),
+                "node_modules" | "build" | "target" | "__pycache__"
+            ) {
+                out.extend(example_files(&p));
+            }
+        } else if p.is_file() {
+            out.push(p);
+        }
+    }
+    out
 }

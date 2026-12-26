@@ -27,6 +27,8 @@ public final class RmpTest {
     static final Path REPO = Paths.get(System.getProperty("rmp.repo", "../..")).toAbsolutePath().normalize();
     static int passed, failed, skipped;
 
+    private RmpTest() {}
+
     interface Body {
         void run() throws Exception;
     }
@@ -240,6 +242,63 @@ public final class RmpTest {
             eq("error", r.status());
             eq("e", r.error().get(0).code());
         });
+        test("issues with a detail", () -> {
+            Reply r = Reply.error("e", "no", Map.of("n", 1));
+            eq("error", r.status());
+            eq(Map.of("n", 1), r.error().get(0).detail());
+            eq(null, Reply.error("e", "no").error().get(0).detail());
+            eq("warn", Issue.warn("w", "x", List.of(1)).level());
+            Checks c = new Checks(List.of("w"));
+            c.warn("w", "ignored", "d").warn("w2", "kept", "d2");
+            Reply left = c.finish();
+            eq("warn", left.status());
+            eq(List.of("w2"), left.warningCodes());
+            eq("d2", left.error().get(0).detail());
+            c.error("e", "always", Map.of());
+            eq("error", c.finish().status());
+            eq(Map.of(), c.finish().error().get(0).detail());
+        });
+        test("the version matches pom.xml", () -> {
+            String pom = Files.readString(REPO.resolve("rmp/java/pom.xml"));
+            // The project's own <version> is the first one indented by two spaces (as rmp/set-version.sh finds it).
+            java.util.regex.Matcher m = java.util.regex.Pattern.compile("(?m)^  <version>([^<]+)</version>").matcher(pom);
+            check(m.find(), "no version in pom.xml");
+            eq(m.group(1), Rmp.VERSION);
+            eq("rata-rmp " + Rmp.VERSION + " (java)", new ServerOptions().server);
+        });
+        test("secret files", () -> {
+            Path tmp = Files.createTempFile("rmp-java-", ".secret");
+            try {
+                String other = Wire.newSecret();
+                Files.writeString(tmp, "# rata secret\r\n\n  " + SECRET + "  \r\n" + other + "\n");
+                eq(List.of(SECRET, other), Secrets.read(tmp));
+                eq(SECRET, Secrets.readFirst(tmp));
+                Files.writeString(tmp, "# none\n");
+                eq("invalid_argument", code(() -> {
+                    try {
+                        Secrets.readFirst(tmp);
+                    } catch (IOException e) {
+                        throw new UncheckedIOException(e);
+                    }
+                }));
+                Files.writeString(tmp, SECRET + "\nnot a secret\n");
+                eq("invalid_argument", code(() -> {
+                    try {
+                        Secrets.read(tmp);
+                    } catch (IOException e) {
+                        throw new UncheckedIOException(e);
+                    }
+                }));
+            } finally {
+                Files.delete(tmp);
+            }
+            try {
+                Secrets.readFirst(tmp);
+                throw new AssertionError("read a missing file");
+            } catch (IOException expected) {
+                // Good.
+            }
+        });
     }
 
     static void status(Path rmp) {
@@ -265,6 +324,7 @@ public final class RmpTest {
         test("status: server", () -> {
             int[] calls = {0};
             Server s = new Server(new ServerOptions().service("JAVASTATUS").listen("127.0.0.1:0"));
+            Server named = new Server(new ServerOptions().service("JAVANAMED").server("status-test 2.1").listen("127.0.0.1:0"));
             s.status(() -> ServiceStatus.error("db down").with("tries", ++calls[0]));
             check(refused(() -> s.status(() -> ServiceStatus.ok(""))), "a second status topic is refused");
             Server slow = new Server(new ServerOptions().service("JAVASLOW").listen("127.0.0.1:0"));
@@ -276,14 +336,21 @@ public final class RmpTest {
             bad.status(() -> null);
             Server broken = new Server(new ServerOptions().service("JAVABROKEN").listen("127.0.0.1:0"));
             broken.topic("status", req -> Map.of("summary", "no level"));
-            try (Server a = s.start(); Server b = slow.start(); Server c = bad.start(); Server d = broken.start()) {
+            try (Server a = s.start(); Server b = slow.start(); Server c = bad.start(); Server d = broken.start(); Server e = named.start()) {
+                try (Client cl = Client.connect(new ClientOptions("127.0.0.1", e.port(0)))) {
+                    Map<String, Object> info = Json.object(cl.request("info").content());
+                    eq("JAVANAMED", info.get("service"));
+                    eq("status-test 2.1", info.get("server"));
+                }
                 try (Client cl = Client.connect(new ClientOptions("127.0.0.1", a.port(0)))) {
                     ServiceStatus st = cl.status();
                     eq("error", st.level());
                     eq("db down", st.summary());
                     eq(Map.of("tries", 1L), st.fields());
                     eq("{\"level\":\"error\",\"summary\":\"db down\",\"tries\":2}", cl.request("status").contentJson());
-                    check(Json.write(Json.object(cl.request("info").content()).get("topics")).contains("\"status\""), "info lists status");
+                    Map<String, Object> info = Json.object(cl.request("info").content());
+                    check(Json.write(info.get("topics")).contains("\"status\""), "info lists status");
+                    eq("rata-rmp " + Rmp.VERSION + " (java)", info.get("server"));
                 }
                 try (Client cl = Client.connect(new ClientOptions("127.0.0.1", b.port(0)))) {
                     eq("later", cl.status().summary());
@@ -435,6 +502,9 @@ public final class RmpTest {
                     s.topic("echo", Request::content);
                     s.start();
                     try (Client c = Client.connect(ClientOptions.forService("RATA_MONITOR", root.toString()))) {
+                        eq("hi", c.request("echo", "hi").content());
+                    }
+                    try (Client c = Client.connectService("rata_monitor", root.toString())) {
                         eq("hi", c.request("echo", "hi").content());
                     }
                     Path ca = root.resolve("work").resolve("public").resolve("ca.crt");

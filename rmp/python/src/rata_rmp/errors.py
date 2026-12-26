@@ -4,7 +4,14 @@ from __future__ import annotations
 
 import json
 from dataclasses import dataclass, field
-from typing import Any
+from typing import Any, Literal
+
+Level = Literal["ok", "warn", "error"]
+"""A level: a reply's status, or a service's (ServiceStatus.level)."""
+LEVELS: tuple[Level, ...] = ("ok", "warn", "error")
+"""The levels, best first."""
+IssueLevel = Literal["warn", "error"]
+"""An issue's level."""
 
 
 class RmpError(Exception):
@@ -21,13 +28,13 @@ class RmpError(Exception):
 class Issue:
     """One entry of a reply's error list."""
 
-    level: str  # "warn" or "error"
+    level: IssueLevel
     code: str
     message: str
     detail: Any = None
 
-    def to_json(self) -> dict:
-        d = {"level": self.level, "code": self.code, "message": self.message}
+    def to_json(self) -> dict[str, Any]:
+        d: dict[str, Any] = {"level": self.level, "code": self.code, "message": self.message}
         if self.detail is not None:
             d["detail"] = self.detail
         return d
@@ -40,7 +47,7 @@ _MISSING = object()
 class Reply:
     """A reply. On a client, what came back; in a handler, what to send."""
 
-    status: str = "ok"
+    status: Level = "ok"
     topic: str | None = None
     id: str | None = None
     content_json: str | None = None
@@ -68,7 +75,9 @@ class Reply:
 
     @staticmethod
     def issues(issues: list[Issue]) -> "Reply":
+        """A reply with these issues: status `error` if any is an error,
+        else `warn` (`ok` if there are none)."""
         if not issues:
             return Reply.ok()
-        status = "error" if any(i.level == "error" for i in issues) else "warn"
+        status: Level = "error" if any(i.level == "error" for i in issues) else "warn"
         return Reply(status, error=list(issues))

@@ -16,10 +16,10 @@ import json
 from dataclasses import dataclass, field
 from typing import Any
 
-from .errors import RmpError
+from .errors import LEVELS, Level, RmpError
 
 TOPIC = "status"
-LEVELS = ("ok", "warn", "error")
+__all__ = ["LEVELS", "Level", "ServiceStatus", "TOPIC", "reply_status"]
 
 
 def _one_line(s: str) -> str:
@@ -31,7 +31,7 @@ class ServiceStatus:
     """A service's status: its level, a one-line summary, and its own
     fields (never `level` or `summary`)."""
 
-    level: str
+    level: Level
     summary: str = ""
     fields: dict[str, Any] = field(default_factory=dict)
 

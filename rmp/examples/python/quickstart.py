@@ -9,13 +9,13 @@ import sys
 PORT = int(sys.argv[1]) if len(sys.argv) > 1 else 7771
 
 # [doc: server]
-from rata_rmp import Server, ServerOptions
+from rata_rmp import Request, Server, ServerOptions
 
 server = Server(ServerOptions(service="HELLO", listen=[f"127.0.0.1:{PORT}"]))
 
 
 @server.topic("hello")
-def hello(req):
+def hello(req: Request) -> str:
     return f"hello, {req.content}"
 
 

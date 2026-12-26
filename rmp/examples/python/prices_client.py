@@ -13,7 +13,7 @@ from __future__ import annotations
 import os
 import sys
 
-from rata_rmp import Client, ClientOptions, Issue, RmpError
+from rata_rmp import Client, ClientOptions, Issue, RmpError, read_secrets
 
 
 # [doc: connect]
@@ -34,16 +34,10 @@ def connect_direct(port: int) -> Client:
         port,
         tls="default",  # the OS's authorities, plus ca.crt in own_ca_dir
         own_ca_dir=public,  # this install's own authority
-        secret=first_secret(secret_file),
+        secret=read_secrets(secret_file)[0],  # a client proves the first one
         request_timeout=5.0,
     )
     return Client.connect(opts)
-
-
-def first_secret(path: str) -> str:
-    """A client proves the first secret in a .secret file."""
-    with open(path, encoding="utf-8") as f:
-        return next(s for line in f if (s := line.strip()) and not s.startswith("#"))
 # [/doc]
 
 
@@ -86,7 +80,7 @@ def show_prices(client: Client, symbols: list[str]) -> None:
     in any order, so each request gets its own id."""
     for symbol in symbols:
         client.send("price", id=symbol, content=symbol)
-    prices = {}
+    prices: dict[str | None, float | None] = {}  # by id
     for _ in symbols:
         reply = client.recv()
         prices[reply.id] = reply.content["price"] if reply.status == "ok" else None

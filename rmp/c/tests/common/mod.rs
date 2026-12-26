@@ -26,10 +26,25 @@ pub fn lib_dir() -> PathBuf {
         }
     );
     let exe = std::env::current_exe().unwrap();
-    exe.ancestors()
+    let dir = exe
+        .ancestors()
         .find(|d| d.join(&name).is_file())
         .expect("librata_rmp not built")
-        .to_path_buf()
+        .to_path_buf();
+    // A program linked to the library looks for it by its SONAME or
+    // install name (build.rs), which cargo's output doesn't have.
+    let abi = rata_rmp::RMP_ABI_VERSION;
+    let versioned = if cfg!(target_os = "macos") {
+        format!("librata_rmp.{abi}.dylib")
+    } else {
+        format!("librata_rmp.so.{abi}")
+    };
+    match std::os::unix::fs::symlink(&name, dir.join(versioned)) {
+        Ok(()) => {}
+        Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => {}
+        Err(e) => panic!("cannot link the versioned library name: {e}"),
+    }
+    dir
 }
 
 /// Compile `sources` (relative to rmp/c) into one program named `name`,

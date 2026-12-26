@@ -13,7 +13,9 @@ import signal
 import threading
 import time
 
-from rata_rmp import Reply, Server, ServerOptions, ServiceStatus
+from typing import Any
+
+from rata_rmp import Reply, Request, Server, ServerOptions, ServiceStatus
 
 STALE_AFTER = 60.0  # seconds without a change before `status` warns
 
@@ -40,7 +42,7 @@ def make_server(options: ServerOptions, prices: Prices | None = None) -> Server:
 
     # [doc: price]
     @server.topic("price")
-    def price(req):
+    def price(req: Request) -> Reply | dict[str, Any]:
         symbol = req.content
         if not isinstance(symbol, str):
             return Reply.failure("invalid_content", 'send a symbol, such as "AAPL"')
@@ -53,7 +55,7 @@ def make_server(options: ServerOptions, prices: Prices | None = None) -> Server:
 
     # [doc: set]
     @server.topic("set")
-    def set_price(req):
+    def set_price(req: Request) -> Reply | dict[str, Any] | None:
         content = req.content if isinstance(req.content, dict) else {}
         symbol, value = content.get("symbol"), content.get("price")
         checks = req.checks()
@@ -75,7 +77,7 @@ def make_server(options: ServerOptions, prices: Prices | None = None) -> Server:
 
     # [doc: report]
     @server.topic("report", slow=True)
-    def report(req):
+    def report(req: Request) -> dict[str, Any]:
         time.sleep(0.2)  # stands for slow work: a database, a file, another service
         with prices.lock:
             values = list(prices.table.values())
@@ -84,7 +86,7 @@ def make_server(options: ServerOptions, prices: Prices | None = None) -> Server:
 
     # [doc: status]
     @server.status
-    def status():
+    def status() -> ServiceStatus:
         with prices.lock:
             count, age = len(prices.table), time.monotonic() - prices.changed
         if age > STALE_AFTER:

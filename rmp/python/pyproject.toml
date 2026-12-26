@@ -10,15 +10,38 @@ readme = "README.md"
 requires-python = ">=3.10"
 license = "MIT OR Apache-2.0"
 authors = [{ name = "Mark Kim" }]
+keywords = ["rata", "rmp", "messaging", "websocket", "rpc", "request-reply", "client", "server", "asyncio"]
 classifiers = [
-    "Programming Language :: Python :: 3",
+    "Development Status :: 3 - Alpha",
+    "Intended Audience :: Developers",
     "Operating System :: OS Independent",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3 :: Only",
+    "Programming Language :: Python :: 3.10",
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
+    "Topic :: Software Development :: Libraries",
     "Topic :: System :: Networking",
+    "Typing :: Typed",
 ]
 
 [project.urls]
 Homepage = "https://github.com/markuskimius/rata"
 Documentation = "https://github.com/markuskimius/rata/blob/main/docs/rmp/languages/python.md"
+Source = "https://github.com/markuskimius/rata/tree/main/rmp/python"
+Changelog = "https://github.com/markuskimius/rata/blob/main/CHANGELOG.md"
+Issues = "https://github.com/markuskimius/rata/issues"
 
 [tool.setuptools.packages.find]
 where = ["src"]
+
+[tool.setuptools.package-data]
+rata_rmp = ["py.typed"]
+
+# `python -m mypy` here checks the package and the examples the guide shows.
+[tool.mypy]
+strict = true
+python_version = "3.10"
+mypy_path = "src"
+files = ["src", "../examples/python"]

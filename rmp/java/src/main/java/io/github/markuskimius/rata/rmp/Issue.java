@@ -24,8 +24,18 @@ public final class Issue {
         return new Issue("warn", code, message, null);
     }
 
+    /** A warning with a {@code detail}: any value {@link Json#write} takes. */
+    public static Issue warn(String code, String message, Object detail) {
+        return new Issue("warn", code, message, detail);
+    }
+
     public static Issue error(String code, String message) {
         return new Issue("error", code, message, null);
+    }
+
+    /** An error with a {@code detail}: any value {@link Json#write} takes. */
+    public static Issue error(String code, String message, Object detail) {
+        return new Issue("error", code, message, detail);
     }
 
     /** {@code warn} or {@code error}. */

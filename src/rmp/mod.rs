@@ -8,6 +8,13 @@
 //! - [`msg`]: the messages; [`ws`]: WebSocket framing; [`auth`]: secrets
 //!   and the challenge/response; [`id`]: generated request ids.
 //! - [`status`]: the `status` topic convention (`level` and `summary`).
+//! - [`signal`]: waiting for `rata stop` (SIGTERM, CTRL_BREAK) or ^C.
+//! - [`setup`]: options from a rata install's configuration (also
+//!   [`ClientOptions::for_service`](client::ClientOptions::for_service),
+//!   [`ServerOptions::for_service`](server::ServerOptions::for_service), and
+//!   [`Client::connect_service`](client::Client::connect_service)).
+//! - [`Error`]: what the client and the by-name helpers fail with: a code
+//!   and a message.
 //!
 //! Status: the protocol is a draft and may change before release.
 
@@ -22,9 +29,12 @@ pub mod pki;
 pub mod sched;
 pub mod server;
 pub mod setup;
+pub mod signal;
 pub mod sock;
 pub mod status;
 pub mod ws;
+
+pub use client::Error;
 
 #[cfg(test)]
 mod tests;

@@ -139,6 +139,12 @@ public final class Client implements AutoCloseable {
         return connect(ClientOptions.forService(name));
     }
 
+    /** Connect to a service by name, with its settings from rmp.json in the
+     * rata install {@code rata} (null means {@code $RATA}). */
+    public static Client connectService(String name, String rata) {
+        return connect(ClientOptions.forService(name, rata));
+    }
+
     private static RmpException sslError(SSLHandshakeException e) {
         String all = "";
         for (Throwable t = e; t != null; t = t.getCause()) all += " " + t.getMessage();

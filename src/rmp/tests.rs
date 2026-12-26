@@ -786,3 +786,137 @@ fn status_topic_helper() {
     o.connect_timeout = Duration::from_secs(2);
     assert!(matches!(st::ask(o), Answer::Failed(why) if why.contains("does not answer on RMP")));
 }
+
+#[test]
+fn issues_with_detail() {
+    let mut t = Topics::new();
+    t.add("find", |req| {
+        let name: String = req.content().unwrap_or_default();
+        Reply::error_with_detail("not_found", format!("no {name}"), json!({"name": name}))
+    })
+    .unwrap();
+    t.add("check", |req| {
+        let mut checks = req.checks();
+        checks
+            .warn_with_detail("big", "a big change", json!({"pct": 33}))
+            .push(msg::Issue::warn("odd", "an odd change"));
+        if req.ignored("big") && req.ignored("odd") {
+            checks.error_with_detail("locked", "it is locked", [1, 2]);
+        }
+        match checks.finish() {
+            Ok(()) => Reply::ok(),
+            Err(r) => r,
+        }
+    })
+    .unwrap();
+    let o = ServerOptions {
+        service: "DETAIL".into(),
+        listen: local(),
+        ..ServerOptions::default()
+    };
+    let s = server::start(o, t).unwrap();
+    let mut c = connect(&s);
+    let r = c.request("find", Some("x")).unwrap();
+    assert_eq!(r.status, Status::Error);
+    assert_eq!(r.error[0].code, "not_found");
+    assert_eq!(r.error[0].detail, Some(json!({"name": "x"})));
+    let r = c.request::<()>("check", None).unwrap();
+    assert_eq!(r.status, Status::Warn);
+    assert_eq!(r.error.len(), 2);
+    assert_eq!(r.error[0].detail, Some(json!({"pct": 33})));
+    assert_eq!(r.error[1].detail, None);
+    let r = c.request_ignoring::<()>("check", &["big"], None).unwrap();
+    assert_eq!((r.status, r.error.len()), (Status::Warn, 1));
+    let r = c
+        .request_ignoring::<()>("check", &["big", "odd"], None)
+        .unwrap();
+    assert_eq!(r.status, Status::Error);
+    assert_eq!(r.error[0].level, Level::Error);
+    assert_eq!(r.error[0].detail, Some(json!([1, 2])));
+}
+
+#[test]
+fn options_by_service_name() {
+    use crate::env::Rata;
+
+    let tmp = tempfile::tempdir().unwrap();
+    let rata = Rata::from_path(tmp.path().canonicalize().unwrap()).unwrap();
+    let port = std::net::TcpListener::bind("127.0.0.1:0")
+        .unwrap()
+        .local_addr()
+        .unwrap()
+        .port();
+    let (private, _) = super::keys::paths(&rata);
+    std::fs::create_dir_all(&private).unwrap();
+    let secret = auth::new_secret();
+    std::fs::write(private.join("named.secret"), format!("{secret}\n")).unwrap();
+    std::fs::create_dir_all(rata.cfg_dir()).unwrap();
+    std::fs::write(
+        rata.config_path(),
+        format!(
+            "[[service]]\nname = \"NAMED\"\nstart = \"named\"\nport = {port}\n\
+             cert = false\nsecret = \"named.secret\"\n\n\
+             [[service]]\nname = \"PLAIN\"\nstart = \"plain\"\n\n\
+             [[service]]\nname = \"FAR\"\nhost = \"far.example.com\"\nport = 7000\ncert = false\n"
+        ),
+    )
+    .unwrap();
+
+    // The server's options, by name (case-insensitively, as rata matches).
+    let o = ServerOptions::for_service_in(&rata, "named").unwrap();
+    assert_eq!(o.service, "NAMED");
+    assert_eq!(o.server, ServerOptions::default().server);
+    assert!(o.tls.is_none());
+    assert_eq!(o.secrets.len(), 1);
+    assert!(o.listen.iter().all(|a| a.port() == port));
+    let o = ServerOptions {
+        server: "named-test 1.0".into(),
+        ..ServerOptions::for_service_in(&rata, "NAMED").unwrap()
+    };
+    let s = server::start(o, topics()).unwrap();
+
+    // The client's, and a connection that proves the secret.
+    let co = ClientOptions::for_service_in(&rata, "NAMED").unwrap();
+    assert_eq!((co.host.as_str(), co.port), ("localhost", port));
+    assert_eq!(co.secret.as_deref(), Some(secret.as_str()));
+    assert!(co.tls.is_none());
+    let mut c = Client::connect_service_in(&rata, "NAMED").unwrap();
+    assert!(c.challenged());
+    let info: serde_json::Value = c.request::<()>("info", None).unwrap().content().unwrap();
+    assert_eq!(info["server"], "named-test 1.0");
+    assert_eq!(info["service"], "NAMED");
+    c.close();
+    s.stop();
+
+    let far = ClientOptions::for_service_in(&rata, "FAR").unwrap();
+    assert_eq!((far.host.as_str(), far.port), ("far.example.com", 7000));
+
+    // Every failure is invalid_argument, with what is wrong.
+    let fails = [
+        ServerOptions::for_service_in(&rata, "NOPE").unwrap_err(),
+        ServerOptions::for_service_in(&rata, "PLAIN").unwrap_err(),
+        ServerOptions::for_service_in(&rata, "FAR").unwrap_err(),
+        ClientOptions::for_service_in(&rata, "NOPE").unwrap_err(),
+        ClientOptions::for_service_in(&rata, "PLAIN").unwrap_err(),
+        Client::connect_service_in(&rata, "NOPE").err().unwrap(),
+    ];
+    for e in &fails {
+        assert_eq!(e.code, code::INVALID_ARGUMENT, "{e}");
+    }
+    assert!(fails[0].message.contains("NOPE"), "{}", fails[0]);
+    assert!(fails[1].message.contains("no port"), "{}", fails[1]);
+    assert!(fails[4].message.contains("no port"), "{}", fails[4]);
+    std::fs::remove_file(rata.config_path()).unwrap();
+    let e = ClientOptions::for_service_in(&rata, "NAMED").unwrap_err();
+    assert_eq!(e.code, code::INVALID_ARGUMENT, "{e}");
+}
+
+#[test]
+fn client_options_debug_hides_the_secret() {
+    let mut o = ClientOptions::new("h", 1);
+    let secret = auth::new_secret();
+    o.secret = Some(secret.clone());
+    let shown = format!("{o:?}");
+    assert!(shown.contains("host: \"h\""), "{shown}");
+    assert!(!shown.contains(&secret), "{shown}");
+}

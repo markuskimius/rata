@@ -36,7 +36,8 @@ pub struct Error {
 }
 
 impl Error {
-    fn new(code: &str, message: impl Into<String>) -> Error {
+    /// An error with `code` and `message`.
+    pub fn new(code: &str, message: impl Into<String>) -> Error {
         Error {
             code: code.to_string(),
             message: message.into(),
@@ -79,6 +80,23 @@ pub struct ClientOptions {
     pub partition: Option<char>,
 }
 
+impl std::fmt::Debug for ClientOptions {
+    /// Every field but the secret's text.
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("ClientOptions")
+            .field("host", &self.host)
+            .field("port", &self.port)
+            .field("tls", &self.tls.is_some())
+            .field("secret", &self.secret.as_ref().map(|_| "…"))
+            .field("connect_timeout", &self.connect_timeout)
+            .field("request_timeout", &self.request_timeout)
+            .field("max_message", &self.max_message)
+            .field("tuning", &self.tuning)
+            .field("partition", &self.partition)
+            .finish()
+    }
+}
+
 impl ClientOptions {
     /// Defaults: no TLS, no secret, 5 s to connect, 10 s per request.
     pub fn new(host: &str, port: u16) -> ClientOptions {
@@ -93,6 +111,22 @@ impl ClientOptions {
             tuning: super::sock::Tuning::default(),
             partition: None,
         }
+    }
+
+    /// Options for connecting to the service `name` (matched as `rata`
+    /// commands match names), with its settings from the rata install in
+    /// `$RATA`: a remote service's host, or loopback for a local one; its
+    /// port, TLS, the secret to prove, and timeouts.
+    ///
+    /// Fails with `invalid_argument` if `$RATA` isn't a rata install, or
+    /// the service isn't configured or doesn't serve RMP.
+    pub fn for_service(name: &str) -> Result<ClientOptions, Error> {
+        super::setup::client_options_for(&super::setup::rata_from_env()?, name)
+    }
+
+    /// [`ClientOptions::for_service`] in the rata install `rata`.
+    pub fn for_service_in(rata: &crate::env::Rata, name: &str) -> Result<ClientOptions, Error> {
+        super::setup::client_options_for(rata, name)
     }
 }
 
@@ -304,6 +338,17 @@ impl Client {
         c.upgrade(deadline)?;
         c.set_timeout(c.opts.request_timeout)?;
         Ok(c)
+    }
+
+    /// Connect to the service `name`, with its settings from the rata
+    /// install in `$RATA` ([`ClientOptions::for_service`]).
+    pub fn connect_service(name: &str) -> Result<Client, Error> {
+        Client::connect(ClientOptions::for_service(name)?)
+    }
+
+    /// [`Client::connect_service`] in the rata install `rata`.
+    pub fn connect_service_in(rata: &crate::env::Rata, name: &str) -> Result<Client, Error> {
+        Client::connect(ClientOptions::for_service_in(rata, name)?)
     }
 
     fn set_timeout(&self, t: Duration) -> Result<(), Error> {

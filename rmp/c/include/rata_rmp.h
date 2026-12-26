@@ -10,9 +10,17 @@
 #include <stddef.h>
 #include <stdint.h>
 
+/* The version of librata_rmp this header comes from; rmp_version() is
+ * the library's. */
+#define RATA_RMP_VERSION_MAJOR 0
+#define RATA_RMP_VERSION_MINOR 0
+#define RATA_RMP_VERSION_PATCH 6
+#define RATA_RMP_VERSION_STRING "0.0.6"
+
 // The version of this interface. A program can compare it with
 // `rmp_abi_version()` to check that the library it loaded matches the
-// header it was built with.
+// header it was built with. It goes up when a change breaks programs
+// built against an older header, and names the shared library.
 #define RMP_ABI_VERSION 1
 
 // A reply's status.
@@ -94,6 +102,18 @@ extern "C" {
 
 // The version of the interface this library provides.
 uint32_t rmp_abi_version(void);
+
+// The library's version, such as "X.Y.Z": the release it comes from. The
+// header's RATA_RMP_VERSION_STRING is the version it comes from.
+const char *rmp_version(void);
+
+// The name of a reply's status, or of a service status's level: "ok",
+// "warn", or "error". `status` is an rmp_status; NULL if it isn't one.
+const char *rmp_status_name(int status);
+
+// The name of an issue's level: "warn" or "error". `level` is an
+// rmp_level; NULL if it isn't one.
+const char *rmp_level_name(int level);
 
 // The reply's topic, or NULL if the request had none.
 const char *rmp_reply_topic(const rmp_reply *r);
@@ -198,6 +218,11 @@ int rmp_server_options_tls_files(rmp_server_options *o,
                                  const char *key_file,
                                  rmp_error *err);
 
+// What `info` reports as the program: its name and version, such as
+// "prices 1.0" (by default, "rata-rmp X.Y.Z (c)", with this library's
+// version). Works on options from rmp_server_options_for_service too.
+int rmp_server_options_program(rmp_server_options *o, const char *program, rmp_error *err);
+
 // Accept this secret, reported to handlers under `name`.
 int rmp_server_options_secret(rmp_server_options *o,
                               const char *name,
@@ -275,8 +300,16 @@ int rmp_server_topic(rmp_server *s,
 // Start serving on a network thread of its own.
 int rmp_server_start(rmp_server *s, rmp_error *err);
 
-// The port of listen address number `index`, once started; 0 if none.
+// The port of listen address number `index`, once started; 0 if there is
+// none, or the server isn't running.
 uint16_t rmp_server_port(const rmp_server *s, size_t index);
+
+// Stop the server without releasing it: every client gets an abort
+// (`shutdown`), and this waits for the server's threads, so no handler
+// runs after it returns. A stopped server can't be started again. Returns
+// 0 (also if it was already stopped, or never started), or -1 if `s` is
+// NULL.
+int rmp_server_stop(rmp_server *s, rmp_error *err);
 
 // Stop the server (clients get an abort, shutdown) and release it.
 void rmp_server_free(rmp_server *s);
