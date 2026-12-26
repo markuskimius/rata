@@ -1,5 +1,5 @@
 // rata_rmp.hpp: a C++17 wrapper over rata_rmp.h, the C interface to RMP,
-// the rata messaging protocol (see docs/rmp.md).
+// the rata messaging protocol (see docs/rmp/reference/protocol.md).
 //
 //   rata::rmp::Client c = rata::rmp::Client::connect(
 //       rata::rmp::ClientOptions("localhost", 7767).trust_default());
@@ -27,7 +27,7 @@
 
 namespace rata::rmp {
 
-/// An error: a code from docs/rmp.md and a message.
+/// An error: a code from docs/rmp/reference/protocol.md and a message.
 class Error : public std::runtime_error {
 public:
     Error(std::string code, const std::string& message)

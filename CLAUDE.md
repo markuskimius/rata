@@ -77,7 +77,7 @@ sync with any behavior change.
   format is in `rmp/conformance/README.md`). `src/bin/rmp.rs`: the `rmp`
   command (`rmp test`, `rmp conformance`, `rmp conformance-server`). `testsvc --rmp NAME`
   serves RMP from the config for the end-to-end tests.
-  Protocol reference: `docs/rmp.md` (its HMAC test vector is tested in
+  Protocol reference: `docs/rmp/reference/protocol.md` (its HMAC test vector is tested in
   `auth.rs`); design: `docs/design/rmp.md`; end-to-end tests:
   `src/rmp/tests.rs`. `bench/rmp/` is a standalone benchmark prototype,
   run on Linux by `.github/workflows/bench.yml`.
@@ -112,14 +112,23 @@ sync with any behavior change.
   the first byte, then `createSocket(raw, consumed, true)` for TLS),
   `RmpJson`. Tests: `rmp/java/test.sh` (plain javac and java, no JUnit);
   `pom.xml` is for packaging (`-P release` signs and publishes).
-- RMP programming guides, `docs/rmp/`: `guide.md` (the ideas, for every
-  language) and one guide per language (`rust.md`, `c.md`, `cpp.md`,
-  `python.md`, `js.md`, `java.md`), all with the same `##`
-  sections (`SECTIONS` in `tests/docs.rs`). Every code block in a language
-  guide is a region (`[doc: NAME]` … `[/doc]` comments) of a program under
+- The RMP book, `docs/rmp/`: `README.md` (cover and contents),
+  `concepts/` (Part I, the ideas), `languages/` (Part II: `rust.md`,
+  `c.md`, `cpp.md`, `python.md`, `js.md`, `java.md`, all with the same
+  `##` sections, `SECTIONS`), `reference/` (Part III: `protocol.md`, the
+  wire format, and `client-errors.md`), `glossary.md`, `term-index.md`
+  (not `index.md`, which GitHub Pages would serve as the folder's page).
+  `BOOK` in `tests/docs.rs` is the outline: the contents, the chapter
+  numbers in each `# ` title, the `<!-- nav -->` blocks, and the
+  `<!-- in-code -->` lines of concept chapters are generated from it
+  (`RATA_WRITE_DOCS=1 cargo test --test docs`); the glossary and index must
+  stay sorted, and every glossary term must be in the index.
+  `docs/rmp.md` is a stub for old links. Every code block in a language
+  chapter is a region (`[doc: NAME]` … `[/doc]` comments) of a program under
   `rmp/examples/<lang>/`, marked `<!-- example: PATH#NAME -->`; every
-  region must be shown. `tests/docs.rs` checks blocks, sections, and links;
-  `RATA_WRITE_DOCS=1 cargo test --test docs` rewrites the blocks. The
+  region must be shown. `tests/docs.rs` checks blocks, sections, links,
+  and anchors; `RATA_WRITE_DOCS=1 cargo test --test docs` rewrites the
+  blocks. The
   examples build the PRICES service; each language's tests run them: its
   own tests, the quick start, and PRICES started by `rata start` in a
   scratch install with the clients run against it. Rust: cargo examples

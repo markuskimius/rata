@@ -2,7 +2,7 @@
 //!
 //! The secret never travels: the server sends a random `nonce`, and the
 //! client answers with `proof` = HMAC-SHA256 keyed with the secret's text,
-//! of the nonce's text, in base64url without padding. See `docs/rmp.md`.
+//! of the nonce's text, in base64url without padding. See `docs/rmp/reference/protocol.md`.
 
 use aws_lc_rs::{constant_time, hmac, rand};
 
@@ -144,7 +144,7 @@ pub fn verify<'a>(secrets: &'a [Secret], nonce: &str, proof_text: &str) -> Optio
 mod tests {
     use super::*;
 
-    // The test vector in docs/rmp.md.
+    // The test vector in docs/rmp/reference/protocol.md.
     const SECRET: &str = "rmp1_AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8";
     const NONCE: &str = "ZGVmZ2hpamtsbW5vcHFycw";
     const PROOF: &str = "yj2odqGAjsdLgKZfZRjqP9Wq8Hi4_op9yt6nxoWmO0Y";

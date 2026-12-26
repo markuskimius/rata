@@ -1,25 +1,67 @@
-//! The RMP programming guides (docs/rmp/): every code block in a language
-//! guide is a region of an example program under rmp/examples/, which CI
-//! runs; every language guide has the same sections; links resolve.
+//! The RMP book (docs/rmp/): every code block in a language chapter is a
+//! region of an example program under rmp/examples/, which CI runs; every
+//! language chapter has the same sections; links and anchors resolve; the
+//! glossary and index are in order; and the contents, chapter numbers,
+//! navigation lines, and "In code" lines follow `BOOK`.
 //!
 //! `RATA_WRITE_DOCS=1 cargo test --test docs` rewrites the code blocks
-//! from the examples instead of checking them.
+//! from the examples, and the generated parts from `BOOK`, instead of
+//! checking them.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
 use std::path::{Path, PathBuf};
 
-/// The language guides: file, code fence language, example folder.
-const GUIDES: &[(&str, &str, &str)] = &[
-    ("rust.md", "rust", "rust"),
-    ("c.md", "c", "c"),
-    ("cpp.md", "cpp", "cpp"),
-    ("python.md", "python", "python"),
-    ("js.md", "js", "js"),
-    ("java.md", "java", "java"),
+/// The book's outline: parts, and their chapters' files under docs/rmp.
+/// Chapters in the parts are numbered from 1; the appendices are lettered.
+const BOOK: &[(&str, &[&str])] = &[
+    (
+        "Part I: Concepts",
+        &[
+            "concepts/introduction.md",
+            "concepts/connecting.md",
+            "concepts/sending-requests.md",
+            "concepts/serving-topics.md",
+            "concepts/warnings-and-errors.md",
+            "concepts/slow-work.md",
+            "concepts/status.md",
+            "concepts/tls-and-secrets.md",
+            "concepts/testing.md",
+            "concepts/running-under-rata.md",
+        ],
+    ),
+    (
+        "Part II: Languages",
+        &[
+            "languages/rust.md",
+            "languages/c.md",
+            "languages/cpp.md",
+            "languages/python.md",
+            "languages/js.md",
+            "languages/java.md",
+        ],
+    ),
+    (
+        "Part III: Reference",
+        &["reference/protocol.md", "reference/client-errors.md"],
+    ),
+    ("Appendices", &["glossary.md", "term-index.md"]),
 ];
 
-/// The sections of every language guide, in order (docs/rmp/guide.md).
+/// The language chapters (under docs/rmp/languages): file, code fence
+/// language, example folder, and the name in "In code" lines.
+const GUIDES: &[(&str, &str, &str, &str)] = &[
+    ("rust.md", "rust", "rust", "Rust"),
+    ("c.md", "c", "c", "C"),
+    ("cpp.md", "cpp", "cpp", "C++"),
+    ("python.md", "python", "python", "Python"),
+    ("js.md", "js", "js", "JavaScript"),
+    ("java.md", "java", "java", "Java"),
+];
+
+/// The sections of every language chapter, in order. A concept chapter
+/// with one of these titles gets an "In code" line linking to the section
+/// in each language chapter.
 const SECTIONS: &[&str] = &[
     "Install",
     "Quick start",
@@ -48,7 +90,13 @@ fn docs() -> PathBuf {
 fn existing_guides() -> Vec<(PathBuf, &'static str, PathBuf)> {
     GUIDES
         .iter()
-        .map(|(f, lang, dir)| (docs().join(f), *lang, repo().join("rmp/examples").join(dir)))
+        .map(|(f, lang, dir, _)| {
+            (
+                docs().join("languages").join(f),
+                *lang,
+                repo().join("rmp/examples").join(dir),
+            )
+        })
         .filter(|(p, _, _)| p.exists())
         .collect()
 }
@@ -320,13 +368,9 @@ fn anchors(path: &Path) -> BTreeSet<String> {
 }
 
 #[test]
-fn guide_links_resolve() {
+fn book_links_resolve() {
     let mut failures = Vec::new();
-    for entry in fs::read_dir(docs()).unwrap() {
-        let page = entry.unwrap().path();
-        if page.extension().is_none_or(|e| e != "md") {
-            continue;
-        }
+    for page in pages() {
         let text = fs::read_to_string(&page).unwrap();
         let lines: Vec<&str> = text.lines().collect();
         let in_code: BTreeSet<usize> = fences(&lines)
@@ -352,7 +396,7 @@ fn guide_links_resolve() {
                 } else {
                     page.parent().unwrap().join(file)
                 };
-                let at = format!("{}:{}", page.file_name().unwrap().to_string_lossy(), n + 1);
+                let at = format!("{}:{}", rel(&page), n + 1);
                 if !dest.exists() {
                     failures.push(format!("{at}: {target}: no such file"));
                 } else if !anchor.is_empty() && !anchors(&dest).contains(anchor) {
@@ -383,4 +427,304 @@ fn regions_and_slugs() {
     assert_eq!(marker("  // [doc: a-b]"), Some(Some("a-b")));
     assert_eq!(marker("# [/doc]"), Some(None));
     assert_eq!(marker("# doc"), None);
+}
+
+/// Every page of the book, README.md first.
+fn pages() -> Vec<PathBuf> {
+    fn walk(dir: &Path, out: &mut Vec<PathBuf>) {
+        let mut entries: Vec<PathBuf> = fs::read_dir(dir)
+            .unwrap()
+            .map(|e| e.unwrap().path())
+            .collect();
+        entries.sort();
+        for p in entries {
+            if p.is_dir() {
+                walk(&p, out);
+            } else if p.extension().is_some_and(|e| e == "md") {
+                out.push(p);
+            }
+        }
+    }
+    let mut out = Vec::new();
+    walk(&docs(), &mut out);
+    out
+}
+
+/// A page's path under docs/rmp, with `/`.
+fn rel(page: &Path) -> String {
+    page.strip_prefix(docs())
+        .unwrap()
+        .to_string_lossy()
+        .replace('\\', "/")
+}
+
+/// The lines of `text` outside code blocks, by index.
+fn outside_code(lines: &[&str]) -> Vec<usize> {
+    let in_code: BTreeSet<usize> = fences(lines).iter().flat_map(|(a, _, b)| *a..=*b).collect();
+    (0..lines.len()).filter(|i| !in_code.contains(i)).collect()
+}
+
+/// A chapter in the book's order.
+struct Chapter {
+    file: &'static str,
+    /// "3." or "Appendix A."
+    label: String,
+    /// The title, without the label.
+    title: String,
+    /// The `## ` headings, outside code.
+    sections: Vec<String>,
+}
+
+fn strip_label(h1: &str) -> &str {
+    let t = h1.trim();
+    if let Some((_, title)) = t.strip_prefix("Appendix ").and_then(|r| r.split_once(". ")) {
+        return title;
+    }
+    match t.split_once(". ") {
+        Some((n, title)) if n.chars().all(|c| c.is_ascii_digit()) => title,
+        _ => t,
+    }
+}
+
+fn chapters() -> Vec<Chapter> {
+    let mut out = Vec::new();
+    let mut number = 0;
+    let mut letter = b'A';
+    for (part, files) in BOOK {
+        for file in *files {
+            let text =
+                fs::read_to_string(docs().join(file)).unwrap_or_else(|e| panic!("{file}: {e}"));
+            let lines: Vec<&str> = text.lines().collect();
+            let h1 = lines
+                .first()
+                .and_then(|l| l.strip_prefix("# "))
+                .unwrap_or_else(|| panic!("{file}: the first line must be its `# ` title"));
+            let label = if *part == "Appendices" {
+                let l = format!("Appendix {}.", letter as char);
+                letter += 1;
+                l
+            } else {
+                number += 1;
+                format!("{number}.")
+            };
+            let sections = outside_code(&lines)
+                .into_iter()
+                .filter_map(|i| lines[i].strip_prefix("## ").map(String::from))
+                .collect();
+            out.push(Chapter {
+                file,
+                label,
+                title: strip_label(h1).to_string(),
+                sections,
+            });
+        }
+    }
+    out
+}
+
+/// The relative link from page `from` to `to` (both under docs/rmp).
+fn link(from: &str, to: &str) -> String {
+    let (from_dir, _) = from.rsplit_once('/').unwrap_or(("", from));
+    if let Some(rest) = to
+        .strip_prefix(&format!("{from_dir}/"))
+        .filter(|_| !from_dir.is_empty())
+    {
+        return rest.to_string(); // the same folder
+    }
+    let depth = from.matches('/').count();
+    format!("{}{to}", "../".repeat(depth))
+}
+
+/// Replace what's between each `<!-- NAME -->` and `<!-- /NAME -->` line.
+fn fill(text: &str, name: &str, body: &str) -> (String, usize) {
+    let (open, close) = (format!("<!-- {name} -->"), format!("<!-- /{name} -->"));
+    let mut out = Vec::new();
+    let mut count = 0;
+    let mut lines = text.lines();
+    while let Some(line) = lines.next() {
+        out.push(line.to_string());
+        if line.trim() == open {
+            count += 1;
+            for l in lines.by_ref() {
+                if l.trim() == close {
+                    break;
+                }
+            }
+            if !body.is_empty() {
+                out.extend(body.lines().map(String::from));
+            }
+            out.push(close.clone());
+        }
+    }
+    (out.join("\n") + "\n", count)
+}
+
+/// What every page should be, from `BOOK`: (page, text).
+fn generated() -> Vec<(String, String)> {
+    let chs = chapters();
+    let mut out = Vec::new();
+    for (i, ch) in chs.iter().enumerate() {
+        let path = docs().join(ch.file);
+        let text = fs::read_to_string(&path).unwrap();
+        let rest = text.split_once('\n').map_or("", |(_, r)| r);
+        let mut text = format!("# {} {}\n{rest}", ch.label, ch.title);
+        let mut nav = Vec::new();
+        if let Some(p) = i.checked_sub(1).map(|j| &chs[j]) {
+            nav.push(format!(
+                "[← {} {}]({})",
+                p.label,
+                p.title,
+                link(ch.file, p.file)
+            ));
+        }
+        nav.push(format!("[Contents]({})", link(ch.file, "README.md")));
+        if let Some(n) = chs.get(i + 1) {
+            nav.push(format!(
+                "[{} {} →]({})",
+                n.label,
+                n.title,
+                link(ch.file, n.file)
+            ));
+        }
+        let (t, count) = fill(&text, "nav", &nav.join(" · "));
+        assert_eq!(
+            count, 2,
+            "{}: needs a nav block after its title and one at its end",
+            ch.file
+        );
+        text = t;
+        if ch.file.starts_with("concepts/") && SECTIONS.contains(&ch.title.as_str()) {
+            let anchor = slug(&ch.title);
+            let langs: Vec<String> = GUIDES
+                .iter()
+                .map(|(f, _, _, name)| {
+                    format!(
+                        "[{name}]({})",
+                        link(ch.file, &format!("languages/{f}#{anchor}"))
+                    )
+                })
+                .collect();
+            let (t, count) = fill(
+                &text,
+                "in-code",
+                &format!("**In code:** {}", langs.join(" · ")),
+            );
+            assert_eq!(count, 1, "{}: needs one in-code block", ch.file);
+            text = t;
+        }
+        out.push((ch.file.to_string(), text));
+    }
+    // The contents, in README.md.
+    let mut toc = Vec::new();
+    let mut k = 0;
+    for (part, files) in BOOK {
+        toc.push(format!("\n### {part}\n"));
+        for _ in *files {
+            let ch = &chs[k];
+            k += 1;
+            toc.push(format!("- [{} {}]({})", ch.label, ch.title, ch.file));
+            if *part != "Appendices" && !ch.sections.is_empty() {
+                let links: Vec<String> = ch
+                    .sections
+                    .iter()
+                    .map(|s| format!("[{s}]({}#{})", ch.file, slug(s)))
+                    .collect();
+                toc.push(format!("  <br>{}", links.join(" · ")));
+            }
+        }
+    }
+    let readme = fs::read_to_string(docs().join("README.md")).unwrap();
+    let (t, count) = fill(&readme, "toc", toc.join("\n").trim_start());
+    assert_eq!(count, 1, "README.md: needs one toc block");
+    out.push(("README.md".into(), t));
+    out
+}
+
+#[test]
+fn book_follows_its_outline() {
+    let write = std::env::var_os("RATA_WRITE_DOCS").is_some();
+    let mut failures = Vec::new();
+    for (file, want) in generated() {
+        let path = docs().join(&file);
+        if fs::read_to_string(&path).unwrap() != want {
+            if write {
+                fs::write(&path, want).unwrap();
+            } else {
+                failures.push(file);
+            }
+        }
+    }
+    // Every page is in the outline.
+    let listed: BTreeSet<&str> = BOOK.iter().flat_map(|(_, f)| f.iter().copied()).collect();
+    for page in pages() {
+        let r = rel(&page);
+        if r != "README.md" && !listed.contains(r.as_str()) {
+            failures.push(format!("{r} is not in BOOK (tests/docs.rs)"));
+        }
+    }
+    assert!(
+        failures.is_empty(),
+        "\nnot as BOOK makes them: {}\n(RATA_WRITE_DOCS=1 cargo test --test docs rewrites them)",
+        failures.join(", ")
+    );
+}
+
+/// A glossary or index term, for sorting: no backticks, lower case.
+fn sort_key(term: &str) -> String {
+    term.replace('`', "").to_lowercase()
+}
+
+#[test]
+fn glossary_and_index_are_in_order() {
+    let glossary = fs::read_to_string(docs().join("glossary.md")).unwrap();
+    let terms: Vec<String> = glossary
+        .lines()
+        .filter_map(|l| l.strip_prefix("### "))
+        .map(sort_key)
+        .collect();
+    assert!(terms.len() > 10);
+    for w in terms.windows(2) {
+        assert!(
+            w[0] < w[1],
+            "glossary.md: {:?} should come after {:?}",
+            w[0],
+            w[1]
+        );
+    }
+    let index = fs::read_to_string(docs().join("term-index.md")).unwrap();
+    let mut letter = None;
+    let mut entries = Vec::new();
+    for line in index.lines() {
+        if let Some(l) = line.strip_prefix("## ") {
+            letter = Some(l.to_string());
+        } else if let Some(rest) = line.strip_prefix("- **") {
+            let term = sort_key(rest.split_once("**").expect("- **term**: links").0);
+            let first = term
+                .chars()
+                .find(|c| c.is_alphanumeric())
+                .unwrap()
+                .to_uppercase()
+                .to_string();
+            assert_eq!(
+                letter.as_deref(),
+                Some(first.as_str()),
+                "term-index.md: {term} is under the wrong letter"
+            );
+            entries.push(term);
+        }
+    }
+    for w in entries.windows(2) {
+        assert!(
+            w[0] < w[1],
+            "term-index.md: {:?} should come after {:?}",
+            w[0],
+            w[1]
+        );
+    }
+    for t in &terms {
+        assert!(
+            entries.contains(t),
+            "term-index.md: the glossary's {t:?} is not in the index"
+        );
+    }
 }

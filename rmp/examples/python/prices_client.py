@@ -1,6 +1,6 @@
 """Ask the example PRICES service for prices, change one, and read its status.
 
-docs/rmp/python.md walks through it. RATA must name the rata install that
+docs/rmp/languages/python.md walks through it. RATA must name the rata install that
 runs PRICES.
 
     python prices_client.py              # connect by name, from $RATA

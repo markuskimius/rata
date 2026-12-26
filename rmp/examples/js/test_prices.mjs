@@ -1,5 +1,5 @@
 // Tests for the example PRICES service, run in-process with no rata install.
-// docs/rmp/js.md shows them under "Testing".
+// docs/rmp/languages/js.md shows them under "Testing".
 //
 //     node --test test_prices.mjs
 

@@ -948,8 +948,8 @@ RMP, the rata messaging protocol, carries JSON requests and replies over
 WebSocket, with TLS by default. A service that sets a `port` serves RMP; a
 `[[service]]` without `start` is a remote service, reached over RMP and never
 started by rata. To write programs that use RMP, see
-[the programming guide](docs/rmp/guide.md); the wire format is in
-[docs/rmp.md](docs/rmp.md), a draft that may change.
+[the RMP book](docs/rmp/README.md), which also has
+[the protocol](docs/rmp/reference/protocol.md) (a draft that may change).
 
 rata's services serve their status this way: `rmp test RATA_MONITOR
 status` returns the same document as `rata mon --json`, and `rmp test
@@ -973,7 +973,7 @@ health by answering it:
 
 Every RMP library has a helper for it (a `ServiceStatus` type, a way to
 register the handler, and a client `status()`); see each library's README
-and [docs/rmp.md](docs/rmp.md#the-status-topic). In Rust:
+and [the protocol](docs/rmp/reference/protocol.md#the-status-topic). In Rust:
 
 ```rust
 use rata::rmp::status::ServiceStatus;

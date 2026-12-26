@@ -1,4 +1,4 @@
-"""The examples in rmp/examples/python, which docs/rmp/python.md shows:
+"""The examples in rmp/examples/python, which docs/rmp/languages/python.md shows:
 their own tests, then the PRICES service run by rata in a scratch install,
 with the clients run against it as programs."""
 
@@ -67,7 +67,7 @@ class UnderRataTests(unittest.TestCase):
         shutil.copy(EXAMPLES / "prices_server.py", Path(cls.root, "bin", "prices_server.py"))
         cls.rata("secret", os.path.join(cls.root, "core", "private", "prices.secret"))
         cfg = Path(cls.root, "core", "cfg", "service.toml")
-        # The service.toml entry from docs/rmp/python.md, with this Python and a free port.
+        # The service.toml entry from docs/rmp/languages/python.md, with this Python and a free port.
         start = f'[{json.dumps(sys.executable)}, "${{RATA}}/bin/prices_server.py"]'
         # A macOS framework build of Python runs as .../Python.app/Contents/MacOS/Python.
         psline = '\npsline = ["Python", "${RATA}/bin/prices_server.py"]' if sysconfig.get_config_var("PYTHONFRAMEWORK") else ""

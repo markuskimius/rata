@@ -143,7 +143,7 @@ stop markers.
 
 A service that serves RMP (it has a `port`) judges its own health better
 than the monitor can from outside. By a rata convention, its `status` topic
-returns an object with `level` and `summary` (see `docs/rmp.md`). The
+returns an object with `level` and `summary` (see `docs/rmp/reference/protocol.md`). The
 monitor asks every local service with a port, other than itself, at each
 sample, on threads that run while the sample is taken (at most a third of
 the interval, and 5 s). The item's level is the `level` answered; its

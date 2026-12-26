@@ -31,7 +31,7 @@ Exit codes:
   3  The request couldn't be made: connecting, TLS, the secret, a timeout,
      or the server aborted
 
-See docs/rmp.md for the protocol, and docs/rmp/guide.md for writing
+See the RMP book, docs/rmp/README.md, for the protocol and for writing
 programs that use it.";
 
 #[derive(Parser)]
@@ -57,7 +57,8 @@ Exit codes: 0 every case passed, 2 a case failed, 3 the cases couldn't run.";
 const SERVER_HELP: &str = "\
 Serves the conformance topics on two ports of this machine: PORT accepts no
 secret, and PORT+1 requires the conformance secret (the test vector in
-docs/rmp.md). Client libraries are tested against it. Runs until stopped.";
+docs/rmp/reference/protocol.md). Client libraries are tested against it.
+Runs until stopped.";
 
 #[derive(Subcommand)]
 enum Cmd {

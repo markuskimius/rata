@@ -2,9 +2,9 @@
 
 RMP, the rata messaging protocol, for Python 3.10 and later: a client
 (blocking and asyncio) and a server. Standard library only.
-[The Python guide](https://github.com/markuskimius/rata/blob/main/docs/rmp/python.md)
+[The Python guide](https://github.com/markuskimius/rata/blob/main/docs/rmp/languages/python.md)
 walks through a complete example service and its clients; the protocol is
-described in [docs/rmp.md](https://github.com/markuskimius/rata/blob/main/docs/rmp.md).
+described in [the RMP book](https://github.com/markuskimius/rata/blob/main/docs/rmp/README.md).
 
 ```sh
 pip install rata-rmp
@@ -36,12 +36,12 @@ In a rata install, clients and servers take their settings by name from
 
 ## Documentation
 
-- [The Python guide](https://github.com/markuskimius/rata/blob/main/docs/rmp/python.md): connecting, sending requests,
+- [The Python guide](https://github.com/markuskimius/rata/blob/main/docs/rmp/languages/python.md): connecting, sending requests,
   serving topics, warnings and `ignore`, slow handlers, the `status`
   topic, TLS and secrets, testing, running under rata, and an API summary,
   with a complete example service.
-- [The RMP guide](https://github.com/markuskimius/rata/blob/main/docs/rmp/guide.md): the ideas, for every language.
-- [The protocol](https://github.com/markuskimius/rata/blob/main/docs/rmp.md): the wire format.
+- [The RMP book](https://github.com/markuskimius/rata/blob/main/docs/rmp/README.md): the ideas, for every language, with a glossary and an index.
+- [The protocol](https://github.com/markuskimius/rata/blob/main/docs/rmp/reference/protocol.md): the wire format.
 
 ## Tests
 

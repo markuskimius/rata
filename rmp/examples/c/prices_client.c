@@ -1,6 +1,6 @@
 /*
  * Ask the example PRICES service for prices, change one, and read its
- * status. docs/rmp/c.md walks through it. RATA must name the rata install
+ * status. docs/rmp/languages/c.md walks through it. RATA must name the rata install
  * that runs PRICES.
  *
  *     ./prices_client                  connect by name, from $RATA

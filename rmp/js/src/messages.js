@@ -1,9 +1,9 @@
-// RMP messages and secrets, shared by Node and browsers (docs/rmp.md).
+// RMP messages and secrets, shared by Node and browsers (docs/rmp/reference/protocol.md).
 
 export const SUBPROTOCOL = 'rmp.1+json';
 export const DEFAULT_PORT = 7767;
 
-/** An error with a code from docs/rmp.md and a message for people. */
+/** An error with a code from docs/rmp/reference/protocol.md and a message for people. */
 export class RmpError extends Error {
   constructor(code, message) {
     super(`${message} (${code})`);

@@ -16,7 +16,7 @@ async function hmacProof(secret, nonce) {
   return b64url(new Uint8Array(await crypto.subtle.sign('HMAC', key, enc.encode(nonce))));
 }
 
-/** HMAC-SHA256 proof of a secret for a nonce (docs/rmp.md). */
+/** HMAC-SHA256 proof of a secret for a nonce (docs/rmp/reference/protocol.md). */
 export const proof = hmacProof;
 
 /** A connection to an RMP service from a browser. */

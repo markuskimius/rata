@@ -1,13 +1,17 @@
-# RMP in C
+# 12. C
+
+<!-- nav -->
+[← 11. Rust](rust.md) · [Contents](../README.md) · [13. C++ →](cpp.md)
+<!-- /nav -->
 
 `librata_rmp`: a blocking client and a server for C, with the same
 implementation, TLS, and secrets as rata itself (it wraps the Rust
-library). This guide builds the PRICES example service and its client;
-[the RMP guide](guide.md) explains the ideas behind each section, and
-every section here links to its part there. For C++, see
-[cpp.md](cpp.md).
+library). This chapter builds the PRICES example service and its client;
+[Part I](../README.md#part-i-concepts) explains the ideas behind each section, and
+each section here links to its chapter there. For C++, see
+[the C++ chapter](cpp.md).
 
-The complete programs are in [rmp/examples/c](../../rmp/examples/c):
+The complete programs are in [rmp/examples/c](../../../rmp/examples/c):
 `quickstart.c`, `prices.c` (the service's topics), `prices_server.c`,
 `prices_client.c`, and `test_prices.c`. They use POSIX threads and
 clocks, so they build on Linux and macOS as they are; on Windows, put a
@@ -127,7 +131,7 @@ Content is **JSON text**, both ways: the client sends `"\"world\""`, a
 JSON string, and the reply's content is `"hello, world"`, quotes and all.
 librata_rmp checks that it is valid JSON, and leaves reading and writing
 it to you, with whatever JSON library you like. The PRICES examples carry
-a small reader, [json_lite.h](../../rmp/examples/c/json_lite.h), so they
+a small reader, [json_lite.h](../../../rmp/examples/c/json_lite.h), so they
 need nothing else; it is not part of the library.
 
 The conventions, for every call:
@@ -136,16 +140,16 @@ The conventions, for every call:
   function; NULL is fine to release.
 - **Errors:** a call that can fail returns -1 or NULL and fills in an
   `rmp_error` (`code`, one of the codes in [the
-  guide](guide.md#errors-a-client-sees) or `invalid_argument`, and
+  guide](../reference/client-errors.md) or `invalid_argument`, and
   `message`). The `rmp_error *` may be NULL.
 - **Strings** are UTF-8 and NUL-terminated. Those an object returns stay
   valid until it is freed; the library copies the ones you pass it.
 
-The rest of this guide builds something closer to a real service.
+The rest of this chapter builds something closer to a real service.
 
 ## Connecting
 
-([The ideas](guide.md#connecting).) By name, with the settings `rata
+([The ideas](../concepts/connecting.md).) By name, with the settings `rata
 install` wrote for PRICES:
 
 <!-- example: rmp/examples/c/prices_client.c#connect -->
@@ -227,7 +231,7 @@ client from one thread at a time.
 
 ## Sending requests
 
-([The ideas](guide.md#sending-requests).) `rmp_client_request(c, topic,
+([The ideas](../concepts/sending-requests.md).) `rmp_client_request(c, topic,
 content, ignore, n_ignore, err)` sends a request and waits for its reply.
 `content` is JSON text, or NULL to send none; `ignore` is an array of
 `n_ignore` warning codes (NULL and 0 for none).
@@ -303,7 +307,7 @@ static int show_prices(rmp_client *client, const char *const *symbols, size_t n,
 
 Anything that keeps a request from getting a reply (no connection, a
 wrong secret, a timeout, the service stopping) returns NULL (or -1) with
-the error's code in `err`; see [the guide](guide.md#errors-a-client-sees).
+the error's code in `err`; see [Errors a client sees](../reference/client-errors.md).
 Replies with status `warn` or `error` are not failures: they are answers.
 The client's `main`:
 
@@ -338,7 +342,7 @@ int main(int argc, char **argv) {
 
 ## Serving topics
 
-([The ideas](guide.md#serving-topics).) The service's state, which every
+([The ideas](../concepts/serving-topics.md).) The service's state, which every
 handler shares, has its own lock, because handlers run on several threads
 at once:
 
@@ -428,7 +432,7 @@ to set it yet.
 
 ## Warnings and errors
 
-([The ideas](guide.md#warnings-and-errors).) The `rmp_response` is the
+([The ideas](../concepts/warnings-and-errors.md).) The `rmp_response` is the
 checks helper: add each problem with `rmp_response_warn` or
 `rmp_response_error`, then go ahead only if `rmp_response_proceed`
 returns 1 (no errors, and the client ignored every warning). The library
@@ -514,7 +518,7 @@ static int set_price(rmp_client *client, const char *symbol, double price, int c
 
 ## Slow work
 
-([The ideas](guide.md#slow-work).) One network thread reads every
+([The ideas](../concepts/slow-work.md).) One network thread reads every
 connection, and runs a handler there unless it is registered slow (`slow`
 = 1 in `rmp_server_topic`); slow handlers run on a pool of worker threads
 (2 by default, `rmp_server_options_workers` to change it). A fast handler
@@ -542,7 +546,7 @@ static void report(const rmp_request *req, rmp_response *res, void *user_data) {
 
 ## Status
 
-([The ideas](guide.md#status).) `rmp_server_status(server, handler,
+([The ideas](../concepts/status.md).) `rmp_server_status(server, handler,
 user_data, slow, err)` registers the status handler. It gets an
 `rmp_service_status`, which starts at `RMP_STATUS_OK` with an empty
 summary: `rmp_service_status_set(st, level, summary)` sets both, and
@@ -599,7 +603,7 @@ static int show_status(rmp_client *client, rmp_error *err) {
 
 ## TLS and secrets
 
-([The ideas](guide.md#tls-and-secrets).) By name, both come from `rata
+([The ideas](../concepts/tls-and-secrets.md).) By name, both come from `rata
 install`'s settings, on both ends. Written out:
 
 - Client: `rmp_client_options_trust_default(o, own_dir, err)` trusts the
@@ -617,7 +621,7 @@ install`'s settings, on both ends. Written out:
 
 ## Testing
 
-([The ideas](guide.md#testing).) `test_prices.c` starts the server for
+([The ideas](../concepts/testing.md).) `test_prices.c` starts the server for
 each test, on a free port with no TLS or secret, and checks each topic
 through a client:
 
@@ -720,7 +724,7 @@ can free its state right after.
 
 ## Running under rata
 
-([The ideas](guide.md#running-under-rata).) The program takes its settings
+([The ideas](../concepts/running-under-rata.md).) The program takes its settings
 by name, starts the server, and waits for `rata stop`:
 
 <!-- example: rmp/examples/c/prices_server.c#main -->
@@ -817,3 +821,7 @@ PRICES  running  20125
 | `rmp_error` (`code`, `message`) | Every failure |
 | `rmp_new_secret(buf, len)` | A new secret's text |
 | `rmp_abi_version()`, `RMP_ABI_VERSION` | Check the library matches the header |
+
+<!-- nav -->
+[← 11. Rust](rust.md) · [Contents](../README.md) · [13. C++ →](cpp.md)
+<!-- /nav -->

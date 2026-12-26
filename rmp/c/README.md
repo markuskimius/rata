@@ -1,12 +1,14 @@
 # librata_rmp: RMP for C and C++
 
 The C interface to RMP, the rata messaging protocol
-([docs/rmp.md](../../docs/rmp.md)), and a header-only C++17 wrapper. It
+([the protocol](../../docs/rmp/reference/protocol.md)), and a header-only
+C++17 wrapper. It
 wraps the Rust implementation in `rata::rmp`, so C and C++ programs get the
 same client and server, TLS, and secrets as rata itself.
 
-The programming guides, [RMP in C](../../docs/rmp/c.md) and [RMP in
-C++](../../docs/rmp/cpp.md), build an example service and its client
+The [C](../../docs/rmp/languages/c.md) and
+[C++](../../docs/rmp/languages/cpp.md) chapters of
+[the RMP book](../../docs/rmp/README.md) build an example service and its client
 step by step; the programs are in [rmp/examples/c](../examples/c) and
 [rmp/examples/cpp](../examples/cpp).
 
@@ -93,7 +95,7 @@ rmp_server_free(s);                             /* stops it */
 
 The `status` topic (a rata convention, not a built-in topic: a `level`
 and a one-line `summary`, next to fields of the service's own; rata-monitor
-asks every local service with a port for it, see docs/rmp.md):
+asks every local service with a port for it, see docs/rmp/reference/protocol.md):
 
 ```c
 static void status(rmp_service_status *st, void *user) {
@@ -124,7 +126,7 @@ Conventions:
 - **Objects** are opaque pointers, released by their `_free` or `_close`
   function (NULL is fine).
 - **Errors:** functions that can fail return -1 or NULL and fill in an
-  `rmp_error` (its `code` is one of the codes in docs/rmp.md, or
+  `rmp_error` (its `code` is one of the codes in docs/rmp/reference/protocol.md, or
   `invalid_argument` or `internal`). The `rmp_error *` may be NULL.
 - **Strings** are UTF-8 and NUL-terminated; those returned by an object
   stay valid until it is freed.

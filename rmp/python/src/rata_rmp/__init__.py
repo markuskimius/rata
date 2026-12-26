@@ -1,6 +1,6 @@
 """RMP, the rata messaging protocol: a client and a server.
 
-The protocol is described in docs/rmp.md in the rata repository, and
+The protocol is described in docs/rmp/reference/protocol.md in the rata repository, and
 this package in its README.md.
 """
 

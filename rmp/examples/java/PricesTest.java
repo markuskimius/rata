@@ -1,5 +1,5 @@
 // Tests for the example PRICES service, run in-process with no rata install.
-// docs/rmp/java.md shows them under "Testing". Plain java, no test framework:
+// docs/rmp/languages/java.md shows them under "Testing". Plain java, no test framework:
 //
 //     java -cp rata-rmp.jar:. PricesTest
 

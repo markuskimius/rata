@@ -18,7 +18,7 @@ classifiers = [
 
 [project.urls]
 Homepage = "https://github.com/markuskimius/rata"
-Documentation = "https://github.com/markuskimius/rata/blob/main/docs/rmp/python.md"
+Documentation = "https://github.com/markuskimius/rata/blob/main/docs/rmp/languages/python.md"
 
 [tool.setuptools.packages.find]
 where = ["src"]

@@ -1,6 +1,6 @@
 /*
  * Tests for the example PRICES service, run in-process with no rata
- * install. docs/rmp/c.md shows them under "Testing".
+ * install. docs/rmp/languages/c.md shows them under "Testing".
  *
  *     ./test_prices
  */

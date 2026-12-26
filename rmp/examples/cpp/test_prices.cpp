@@ -1,5 +1,5 @@
 // Tests for the example PRICES service, run in-process with no rata
-// install. docs/rmp/cpp.md shows them under "Testing".
+// install. docs/rmp/languages/cpp.md shows them under "Testing".
 //
 //     ./test_prices
 #include "prices.hpp"

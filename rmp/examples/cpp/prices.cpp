@@ -1,5 +1,5 @@
 // PRICES: an example RMP service that keeps a table of prices. Its topics;
-// prices_server.cpp runs them. docs/rmp/cpp.md walks through it.
+// prices_server.cpp runs them. docs/rmp/languages/cpp.md walks through it.
 #include "prices.hpp"
 
 #include "json_lite.hpp"

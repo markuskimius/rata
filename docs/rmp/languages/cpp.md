@@ -1,13 +1,17 @@
-# RMP in C++
+# 13. C++
+
+<!-- nav -->
+[← 12. C](c.md) · [Contents](../README.md) · [14. Python →](python.md)
+<!-- /nav -->
 
 `rata_rmp.hpp`: a header-only C++17 wrapper over `librata_rmp`, the C
-library ([c.md](c.md)), with RAII objects, lambdas for handlers, and
+library ([the C chapter](c.md)), with RAII objects, lambdas for handlers, and
 exceptions for errors. It has the same client and server, TLS, and
-secrets as rata itself. This guide builds the PRICES example service and
-its client; [the RMP guide](guide.md) explains the ideas behind each
-section, and every section here links to its part there.
+secrets as rata itself. This chapter builds the PRICES example service and
+its client; [Part I](../README.md#part-i-concepts) explains the ideas behind each
+section, and each section here links to its chapter there.
 
-The complete programs are in [rmp/examples/cpp](../../rmp/examples/cpp):
+The complete programs are in [rmp/examples/cpp](../../../rmp/examples/cpp):
 `quickstart.cpp`, `prices.cpp` (the service's topics),
 `prices_server.cpp`, `prices_client.cpp`, and `test_prices.cpp`.
 
@@ -103,21 +107,21 @@ Content is **JSON text**, both ways: the client sends `"\"world\""`, a
 JSON string, and the reply's content is `"hello, world"`, quotes and all.
 The library checks that it is valid JSON, and leaves reading and writing
 it to you, with whatever JSON library you like. The PRICES examples carry
-a small reader, [json_lite.hpp](../../rmp/examples/cpp/json_lite.hpp), so
+a small reader, [json_lite.hpp](../../../rmp/examples/cpp/json_lite.hpp), so
 they need nothing else; it is not part of the library.
 
 Everything is in `namespace rata::rmp`. A call that fails throws
 `rata::rmp::Error`, with `code()` (one of the codes in [the
-guide](guide.md#errors-a-client-sees), or `invalid_argument`) and
+guide](../reference/client-errors.md), or `invalid_argument`) and
 `message()`. `try_connect`, `try_request`, and `try_status` return a
 `Result` instead (`value` or `error`, and `true` if it has a value), for
 code that avoids exceptions.
 
-The rest of this guide builds something closer to a real service.
+The rest of this chapter builds something closer to a real service.
 
 ## Connecting
 
-([The ideas](guide.md#connecting).) By name, with the settings `rata
+([The ideas](../concepts/connecting.md).) By name, with the settings `rata
 install` wrote for PRICES:
 
 <!-- example: rmp/examples/cpp/prices_client.cpp#connect -->
@@ -171,7 +175,7 @@ not copied. Use a client from one thread at a time.
 
 ## Sending requests
 
-([The ideas](guide.md#sending-requests).) `request(topic, content,
+([The ideas](../concepts/sending-requests.md).) `request(topic, content,
 ignore)` sends a request and waits for its reply. `content` is JSON text
 (leave it out to send none); `ignore` is a list of warning codes.
 
@@ -223,7 +227,7 @@ void show_prices(Client& client, const std::vector<std::string>& symbols) {
 
 Anything that keeps a request from getting a reply (no connection, a
 wrong secret, a timeout, the service stopping) throws `Error`, whose
-`code()` is one of those in [the guide](guide.md#errors-a-client-sees).
+`code()` is one of those in [Errors a client sees](../reference/client-errors.md).
 Replies with status `warn` or `error` are not exceptions: they are
 answers. The client's `main`:
 
@@ -255,7 +259,7 @@ int main(int argc, char** argv) {
 
 ## Serving topics
 
-([The ideas](guide.md#serving-topics).) The service's state, which every
+([The ideas](../concepts/serving-topics.md).) The service's state, which every
 handler shares, has its own lock, because handlers run on several threads
 at once:
 
@@ -324,7 +328,7 @@ it yet.
 
 ## Warnings and errors
 
-([The ideas](guide.md#warnings-and-errors).) The `Response` is the checks
+([The ideas](../concepts/warnings-and-errors.md).) The `Response` is the checks
 helper: add each problem with `res.warn(code, message)` or
 `res.error(code, message)`, then go ahead only if `res.proceed()` (no
 errors, and the client ignored every warning). The library replies with
@@ -384,7 +388,7 @@ bool set_price(Client& client, const std::string& symbol, double price, bool con
 
 ## Slow work
 
-([The ideas](guide.md#slow-work).) One network thread reads every
+([The ideas](../concepts/slow-work.md).) One network thread reads every
 connection, and runs a handler there unless it is registered slow
 (`server.topic(name, handler, true)`); slow handlers run on a pool of
 worker threads (2 by default; `ServerOptions::workers(n)` to change it).
@@ -412,7 +416,7 @@ server.topic(
 
 ## Status
 
-([The ideas](guide.md#status).) `server.status(handler, slow)` registers
+([The ideas](../concepts/status.md).) `server.status(handler, slow)` registers
 the status handler. It gets a `StatusResponse&`, which starts at
 `Status::Ok` with an empty summary: `set(level, summary)` sets both, and
 `field(name, json)` adds a field of the service's own, as JSON text. Both
@@ -465,7 +469,7 @@ void show_status(Client& client) {
 
 ## TLS and secrets
 
-([The ideas](guide.md#tls-and-secrets).) By name, both come from `rata
+([The ideas](../concepts/tls-and-secrets.md).) By name, both come from `rata
 install`'s settings, on both ends. Written out:
 
 - Client: `ClientOptions::trust_default(own_dir)` trusts the system's
@@ -481,7 +485,7 @@ install`'s settings, on both ends. Written out:
 
 ## Testing
 
-([The ideas](guide.md#testing).) `test_prices.cpp` starts the server for
+([The ideas](../concepts/testing.md).) `test_prices.cpp` starts the server for
 each test, on a free port with no TLS or secret, and checks each topic
 through a client:
 
@@ -556,7 +560,7 @@ which is what lets the tests run it with their own options and state. A
 
 ## Running under rata
 
-([The ideas](guide.md#running-under-rata).) The program takes its settings
+([The ideas](../concepts/running-under-rata.md).) The program takes its settings
 by name, starts the server, and waits for `rata stop`:
 
 <!-- example: rmp/examples/cpp/prices_server.cpp#main -->
@@ -640,3 +644,7 @@ PRICES  running  20125
 | `st.set(level, summary)`, `st.field(name, json)` | A status, in its handler |
 | `ServiceStatus` (`level`, `summary`, `fields_json`) | A status a client got |
 | `Error` (`code()`, `message()`), `Result<T>` (`value`, `error`) | Every failure |
+
+<!-- nav -->
+[← 12. C](c.md) · [Contents](../README.md) · [14. Python →](python.md)
+<!-- /nav -->

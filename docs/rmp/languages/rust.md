@@ -1,13 +1,17 @@
-# RMP in Rust
+# 11. Rust
+
+<!-- nav -->
+[← 10. Running under rata](../concepts/running-under-rata.md) · [Contents](../README.md) · [12. C →](c.md)
+<!-- /nav -->
 
 The `rata` crate's `rmp` module (`rata::rmp`): a blocking client and a
-server whose network thread serves every connection. This guide builds the
-PRICES example service and its client; [the RMP guide](guide.md) explains
-the ideas behind each section, and every section here links to its part
+server whose network thread serves every connection. This chapter builds the
+PRICES example service and its client; [Part I](../README.md#part-i-concepts) explains
+the ideas behind each section, and each section here links to its chapter
 there.
 
 The complete programs are in
-[rmp/examples/rust](../../rmp/examples/rust): `quickstart.rs`, `prices.rs`
+[rmp/examples/rust](../../../rmp/examples/rust): `quickstart.rs`, `prices.rs`
 (the service's state, topics, and tests), `prices_server.rs`, and
 `prices_client.rs`. In this repository, they are the examples
 `rmp-quickstart`, `prices-server`, and `prices-client`
@@ -60,11 +64,11 @@ println!("{} {}", reply.status.as_str(), reply.content::<String>()?); // ok hell
 client.close();
 ```
 
-The rest of this guide builds something closer to a real service.
+The rest of this chapter builds something closer to a real service.
 
 ## Connecting
 
-([The ideas](guide.md#connecting).) By name, with the settings `rata
+([The ideas](../concepts/connecting.md).) By name, with the settings `rata
 install` wrote for PRICES:
 
 <!-- example: rmp/examples/rust/prices_client.rs#connect -->
@@ -125,7 +129,7 @@ client is used from one thread at a time; to share one, put it in a
 
 ## Sending requests
 
-([The ideas](guide.md#sending-requests).) `client.request(topic,
+([The ideas](../concepts/sending-requests.md).) `client.request(topic,
 content)` sends a request and waits for its reply. The content is
 `Option<&T>` for any `T: Serialize`: `Some("AAPL")`, `Some(&json!({...}))`,
 or `None::<&()>` for none (or `request::<()>(topic, None)`).
@@ -203,7 +207,7 @@ fn show_prices(client: &mut Client, symbols: &[&str]) -> Result<(), Box<dyn Erro
 Anything that keeps a request from getting a reply (no connection, a
 wrong secret, a timeout, the service stopping) returns
 `Err(client::Error)`, whose `code` is one of those in
-[the guide](guide.md#errors-a-client-sees) and whose `Display` is
+[Errors a client sees](../reference/client-errors.md) and whose `Display` is
 "message (code)". Replies with status `warn` or `error` are `Ok`: they are
 answers. The client's `main`:
 
@@ -251,7 +255,7 @@ thread.
 
 ## Serving topics
 
-([The ideas](guide.md#serving-topics).) The service's state, which every
+([The ideas](../concepts/serving-topics.md).) The service's state, which every
 handler shares, is behind a lock, because handlers run on several threads
 at once:
 
@@ -328,7 +332,7 @@ thread until `handle.stop()`, or until the handle is dropped.
 
 ## Warnings and errors
 
-([The ideas](guide.md#warnings-and-errors).) `req.checks()` collects
+([The ideas](../concepts/warnings-and-errors.md).) `req.checks()` collects
 problems with `warn(code, message)`, `error(code, message)`, and
 `push(issue)` (for one with `detail`); `finish()` returns `Ok(())` if the
 request may go ahead, or `Err(reply)` with the reply to return: every
@@ -404,7 +408,7 @@ fn set_price(
 
 ## Slow work
 
-([The ideas](guide.md#slow-work).) One network thread reads every
+([The ideas](../concepts/slow-work.md).) One network thread reads every
 connection and runs the handlers added with `add` there, so while one
 runs, no other client is served: those must be quick. `add_slow` runs a
 handler on a pool of `workers` threads (2 by default) instead, so a slow
@@ -426,7 +430,7 @@ topics.add_slow("report", move |_req| {
 
 ## Status
 
-([The ideas](guide.md#status).) `topics.add_status(f)` registers the
+([The ideas](../concepts/status.md).) `topics.add_status(f)` registers the
 status handler: `f` takes no arguments and returns a `ServiceStatus`.
 `ServiceStatus::ok`, `warn`, and `error` take the summary; `.field(name,
 value)` adds the service's own fields:
@@ -474,7 +478,7 @@ fn show_status(client: &mut Client) -> Result<(), Box<dyn Error>> {
 
 ## TLS and secrets
 
-([The ideas](guide.md#tls-and-secrets).) By name, both come from `rata
+([The ideas](../concepts/tls-and-secrets.md).) By name, both come from `rata
 install`'s settings, on both ends. Written out:
 
 - Client: `opts.tls = Some(setup::client_tls(Trust::Default(&public))?)`
@@ -492,7 +496,7 @@ install`'s settings, on both ends. Written out:
 
 ## Testing
 
-([The ideas](guide.md#testing).) The tests, at the end of `prices.rs`,
+([The ideas](../concepts/testing.md).) The tests, at the end of `prices.rs`,
 start the server in each test on a free port with no TLS or secret, and
 check each topic through a client:
 
@@ -586,7 +590,7 @@ it.
 
 ## Running under rata
 
-([The ideas](guide.md#running-under-rata).) The program takes its settings
+([The ideas](../concepts/running-under-rata.md).) The program takes its settings
 by name, starts the server, and waits for `rata stop`:
 
 <!-- example: rmp/examples/rust/prices_server.rs#main -->
@@ -671,3 +675,7 @@ changed them, so a new secret needs no restart.
 | `client::Error` (`code`, `message`) | Every failure a client returns |
 | `setup::client_tls(Trust::Default(&dir) / Trust::File(&path))`, `setup::server_tls_files(cert, key)` | rustls configurations |
 | `auth::new_secret()`, `auth::parse_secrets(name, &text)` | Secrets |
+
+<!-- nav -->
+[← 10. Running under rata](../concepts/running-under-rata.md) · [Contents](../README.md) · [12. C →](c.md)
+<!-- /nav -->

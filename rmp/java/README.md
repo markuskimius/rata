@@ -2,9 +2,9 @@
 
 RMP, the rata messaging protocol, for Java 17 and later: a client and a
 server, with no dependencies.
-[The Java guide](https://github.com/markuskimius/rata/blob/main/docs/rmp/java.md)
+[The Java guide](https://github.com/markuskimius/rata/blob/main/docs/rmp/languages/java.md)
 walks through a complete example service and its clients; the protocol is
-described in [docs/rmp.md](https://github.com/markuskimius/rata/blob/main/docs/rmp.md).
+described in [the RMP book](https://github.com/markuskimius/rata/blob/main/docs/rmp/README.md).
 
 ```xml
 <dependency>
@@ -42,13 +42,13 @@ In a rata install, clients and servers take their settings by name from
 
 ## Documentation
 
-- [The Java guide](https://github.com/markuskimius/rata/blob/main/docs/rmp/java.md): connecting, sending requests
+- [The Java guide](https://github.com/markuskimius/rata/blob/main/docs/rmp/languages/java.md): connecting, sending requests
   (and futures), serving topics, warnings and `ignore`, slow handlers, the
   `status` topic, TLS and secrets, testing, running under rata (and
   `rata stop` on Windows), and an API summary, with a complete example
   service.
-- [The RMP guide](https://github.com/markuskimius/rata/blob/main/docs/rmp/guide.md): the ideas, for every language.
-- [The protocol](https://github.com/markuskimius/rata/blob/main/docs/rmp.md): the wire format.
+- [The RMP book](https://github.com/markuskimius/rata/blob/main/docs/rmp/README.md): the ideas, for every language, with a glossary and an index.
+- [The protocol](https://github.com/markuskimius/rata/blob/main/docs/rmp/reference/protocol.md): the wire format.
 
 ## Tests
 

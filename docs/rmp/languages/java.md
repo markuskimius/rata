@@ -1,12 +1,16 @@
-# RMP in Java
+# 16. Java
+
+<!-- nav -->
+[← 15. JavaScript](js.md) · [Contents](../README.md) · [17. The protocol →](../reference/protocol.md)
+<!-- /nav -->
 
 The `rata-rmp` library: a client and a server, for Java 17 and later, with
 no dependencies (its own small JSON reader and writer, and the JDK's TLS).
-This guide builds the PRICES example service and its client; [the RMP
-guide](guide.md) explains the ideas behind each section, and every section
-here links to its part there.
+This chapter builds the PRICES example service and its client; [Part
+I](../README.md#part-i-concepts) explains the ideas behind each section, and each section
+here links to its chapter there.
 
-The complete programs are in [rmp/examples/java](../../rmp/examples/java):
+The complete programs are in [rmp/examples/java](../../../rmp/examples/java):
 `PricesServer.java`, `PricesClient.java`, `PricesTest.java`, and
 `Quickstart.java`.
 
@@ -57,11 +61,11 @@ try (Client client = Client.connect(new ClientOptions("127.0.0.1", port))) {
 }
 ```
 
-The rest of this guide builds something closer to a real service.
+The rest of this chapter builds something closer to a real service.
 
 ## Connecting
 
-([The ideas](guide.md#connecting).) By name, with the settings `rata
+([The ideas](../concepts/connecting.md).) By name, with the settings `rata
 install` wrote for PRICES:
 
 <!-- example: rmp/examples/java/PricesClient.java#connect -->
@@ -116,7 +120,7 @@ a reader thread of its own hands each reply to the request it answers.
 
 ## Sending requests
 
-([The ideas](guide.md#sending-requests).) `request(topic, content,
+([The ideas](../concepts/sending-requests.md).) `request(topic, content,
 ignore)` sends a request and waits for its reply; `request(topic,
 content)` and `request(topic)` leave out the ignore list and the content.
 
@@ -188,7 +192,7 @@ each request an id of your own, and `recv` returns the replies no
 Anything that keeps a request from getting a reply (no connection, a
 wrong secret, a timeout, the service stopping) throws `RmpException`,
 whose `code()` is one of those in [the
-guide](guide.md#errors-a-client-sees); its message ends with the code. A
+guide](../reference/client-errors.md); its message ends with the code. A
 future fails with it instead. Replies with status `warn` or `error` are
 not exceptions: they are answers. The client's `main`:
 
@@ -213,7 +217,7 @@ public static void main(String[] args) throws IOException {
 
 ## Serving topics
 
-([The ideas](guide.md#serving-topics).) The service's state, which every
+([The ideas](../concepts/serving-topics.md).) The service's state, which every
 handler shares, is guarded by a lock, because handlers run on several
 threads at once. Prices are `BigDecimal`s, so `187.5` stays `187.5`:
 
@@ -273,7 +277,7 @@ address, useful with port 0.
 
 ## Warnings and errors
 
-([The ideas](guide.md#warnings-and-errors).) `req.checks()` collects
+([The ideas](../concepts/warnings-and-errors.md).) `req.checks()` collects
 problems; `finish()` returns null if the request may go ahead, or the
 `Reply` to return: every error, and every warning the client didn't
 ignore.
@@ -340,7 +344,7 @@ static boolean setPrice(Client client, String symbol, BigDecimal price, boolean 
 
 ## Slow work
 
-([The ideas](guide.md#slow-work).) The server reads each connection on its
+([The ideas](../concepts/slow-work.md).) The server reads each connection on its
 own thread, and runs a `topic` handler there; `slowTopic` handlers run on
 a pool of `workers` threads (2 by default), so a slow `report` doesn't
 hold up the next request on the same connection.
@@ -363,7 +367,7 @@ server.slowTopic("report", req -> {
 
 ## Status
 
-([The ideas](guide.md#status).) `server.status(handler)` registers the
+([The ideas](../concepts/status.md).) `server.status(handler)` registers the
 status handler, which takes no arguments and returns a `ServiceStatus`.
 `ServiceStatus.ok`, `.warn`, and `.error` take the summary; `with(name,
 value)` returns a copy with one more field of the service's own:
@@ -411,7 +415,7 @@ static void showStatus(Client client) {
 
 ## TLS and secrets
 
-([The ideas](guide.md#tls-and-secrets).) By name, both come from `rata
+([The ideas](../concepts/tls-and-secrets.md).) By name, both come from `rata
 install`'s settings, on both ends. Written out:
 
 - Client: `trustDefault(ownCaDir)` trusts the JDK's authorities and
@@ -426,7 +430,7 @@ install`'s settings, on both ends. Written out:
 
 ## Testing
 
-([The ideas](guide.md#testing).) `PricesTest.java` starts the server in
+([The ideas](../concepts/testing.md).) `PricesTest.java` starts the server in
 each test, on a free port with no TLS or secret, and checks each topic
 through a client. It uses no test framework (a JUnit test would do the
 same in `@BeforeEach` and `@AfterEach`):
@@ -506,7 +510,7 @@ which is what lets the tests run it with their own options and state.
 
 ## Running under rata
 
-([The ideas](guide.md#running-under-rata).) The program takes its settings
+([The ideas](../concepts/running-under-rata.md).) The program takes its settings
 by name, starts the server, and waits for `rata stop`:
 
 <!-- example: rmp/examples/java/PricesServer.java#main -->
@@ -592,3 +596,7 @@ show its status.
 | `RmpException` (`code()`, `getMessage()`) | Every failure a client throws |
 | `Json.parse(text)`, `Json.write(value)`, `Json.object(value)`, `Json.NULL` | JSON values |
 | `Tls.server(cert, key)`, `Tls.clientTrusting(ca)`, `Tls.clientDefault(dir)` | `SSLContext`s from PEM files |
+
+<!-- nav -->
+[← 15. JavaScript](js.md) · [Contents](../README.md) · [17. The protocol →](../reference/protocol.md)
+<!-- /nav -->

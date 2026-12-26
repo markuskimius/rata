@@ -3,9 +3,9 @@
 RMP, the rata messaging protocol, for JavaScript: a client and a server for
 Node 22 and later, and a client for browsers. No dependencies; TypeScript
 declarations included.
-[The JavaScript guide](https://github.com/markuskimius/rata/blob/main/docs/rmp/js.md)
+[The JavaScript guide](https://github.com/markuskimius/rata/blob/main/docs/rmp/languages/js.md)
 walks through a complete example service and its clients; the protocol is
-described in [docs/rmp.md](https://github.com/markuskimius/rata/blob/main/docs/rmp.md).
+described in [the RMP book](https://github.com/markuskimius/rata/blob/main/docs/rmp/README.md).
 
 ```sh
 npm install rata-rmp
@@ -38,12 +38,12 @@ the browser or the operating system first.
 
 ## Documentation
 
-- [The JavaScript guide](https://github.com/markuskimius/rata/blob/main/docs/rmp/js.md): connecting, sending requests,
+- [The JavaScript guide](https://github.com/markuskimius/rata/blob/main/docs/rmp/languages/js.md): connecting, sending requests,
   serving topics, warnings and `ignore`, slow handlers, the `status`
   topic, TLS and secrets, browsers, testing, running under rata, and an
   API summary, with a complete example service.
-- [The RMP guide](https://github.com/markuskimius/rata/blob/main/docs/rmp/guide.md): the ideas, for every language.
-- [The protocol](https://github.com/markuskimius/rata/blob/main/docs/rmp.md): the wire format.
+- [The RMP book](https://github.com/markuskimius/rata/blob/main/docs/rmp/README.md): the ideas, for every language, with a glossary and an index.
+- [The protocol](https://github.com/markuskimius/rata/blob/main/docs/rmp/reference/protocol.md): the wire format.
 
 ## Tests
 

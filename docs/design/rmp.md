@@ -1,7 +1,9 @@
 # RMP design notes
 
 Why RMP is shaped the way it is. The protocol itself is in
-[`docs/rmp.md`](../rmp.md). Status: designed, not implemented.
+[the RMP book's protocol chapter](../rmp/reference/protocol.md), and
+programming with it in [the RMP book](../rmp/README.md). Status:
+implemented in rata and the RMP libraries; the protocol is a draft.
 
 ## Goals
 
@@ -112,7 +114,7 @@ Why RMP is shaped the way it is. The protocol itself is in
   `librata_rmp` and headers in the GitHub release, `rata-rmp` on PyPI and
   npm (`rmp` and `rata` are taken there), and `rata-rmp` on Maven Central
   (under the owner's `io.github` group).
-- **Consistency**: `docs/rmp.md` is the authority; a conformance suite
+- **Consistency**: `docs/rmp/reference/protocol.md` is the authority; a conformance suite
   (`rmp/conformance/`, scripted frames and expected answers) runs against
   every server, every client runs against the Rust server, and a CI job
   pairs each language's client with each server.
