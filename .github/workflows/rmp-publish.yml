@@ -1,6 +1,7 @@
 # Build and publish the RMP libraries for other languages:
 #
-# - librata_rmp (C and C++): archives for 6 targets on a GitHub Release
+# - rata-dev for C and C++ (librata, from dev/c): archives for 8 targets
+#   on a GitHub Release, and the Homebrew formula rata-dev
 # - rata-rmp on PyPI (Python)
 # - rata-rmp on npm (JavaScript)
 # - rata-rmp on Maven Central (Java)
@@ -43,7 +44,7 @@ jobs:
           py=$(sed -n 's/^version = "\(.*\)"/\1/p' rmp/python/pyproject.toml)
           js=$(node -p "require('./rmp/js/package.json').version")
           java=$(sed -n 's|^  <version>\(.*\)</version>|\1|p' rmp/java/pom.xml | head -1)
-          c=$(sed -n 's/^version = "\(.*\)"/\1/p' rmp/c/Cargo.toml)
+          c=$(sed -n 's/^version = "\(.*\)"/\1/p' dev/c/Cargo.toml)
           echo "python $py, javascript $js, java $java, c $c"
           if [ "$py" != "$js" ] || [ "$py" != "$java" ] || [ "$py" != "$c" ]; then
             echo "::error::the RMP packages' versions differ; run rmp/set-version.sh"
@@ -56,7 +57,7 @@ jobs:
           echo "version=$py" >> "$GITHUB_OUTPUT"
 
   c-build:
-    name: librata_rmp (${{ matrix.target }})
+    name: rata-dev C (${{ matrix.target }})
     needs: version
     strategy:
       fail-fast: false
@@ -64,6 +65,9 @@ jobs:
         include:
           - { target: x86_64-unknown-linux-gnu, runner: ubuntu-22.04 }
           - { target: aarch64-unknown-linux-gnu, runner: ubuntu-22.04-arm }
+          # musl: built natively in an Alpine container (see Package).
+          - { target: x86_64-unknown-linux-musl, runner: ubuntu-24.04, alpine: true }
+          - { target: aarch64-unknown-linux-musl, runner: ubuntu-24.04-arm, alpine: true }
           - { target: x86_64-apple-darwin, runner: macos-15-intel }
           - { target: aarch64-apple-darwin, runner: macos-latest }
           - { target: x86_64-pc-windows-msvc, runner: windows-latest }
@@ -74,21 +78,42 @@ jobs:
         shell: bash
     steps:
       - uses: actions/checkout@v7
-      - uses: dtolnay/rust-toolchain@stable
+      - if: ${{ !matrix.alpine }}
+        uses: dtolnay/rust-toolchain@stable
         with:
           targets: ${{ matrix.target }}
       # Builds the library and lays the archive out as an install prefix
-      # (include, lib with pkgconfig and cmake/rata_rmp, bin on Windows,
-      # share/doc/rata_rmp); the tests in rmp/c check the same tree.
+      # (include, lib with pkgconfig and cmake/rata, bin on Windows,
+      # share/doc/rata-dev); the tests in dev/c check the same tree.
+      #
+      # musl: in Alpine (rust:alpine, the runner's own architecture, so the
+      # build is native and aws-lc's C code is compiled by Alpine's gcc,
+      # against musl), started with `docker run` rather than as the job's
+      # container, because GitHub's JavaScript actions don't run in Alpine
+      # on ARM runners. package.sh builds musl with
+      # -C target-feature=-crt-static, so the archive has a shared library
+      # too, for programs on musl systems. The quick start is then built
+      # against the archive, statically and shared, and run.
       - name: Package
         env:
           # Runners set CARGO_TERM_COLOR=always; package.sh reads cargo's notes.
           CARGO_TERM_COLOR: never
         run: |
-          name=librata_rmp-${{ needs.version.outputs.version }}-${{ matrix.target }}
-          rmp/c/package.sh --target ${{ matrix.target }} "dist/$name"
+          name=rata-dev-${{ needs.version.outputs.version }}-${{ matrix.target }}
+          if [ "${{ matrix.alpine }}" = true ]; then
+            docker run --rm -v "$PWD:/w" -w /w -e CARGO_TERM_COLOR=never rust:1-alpine sh -euc "
+              apk add --no-cache build-base cmake perl pkgconf
+              dev/c/package.sh --target ${{ matrix.target }} dist/$name
+              export PKG_CONFIG_PATH=/w/dist/$name/lib/pkgconfig
+              cc -pthread rmp/examples/c/quickstart.c \$(pkg-config --cflags --libs rata_static) -o /tmp/qs-static
+              cc -pthread rmp/examples/c/quickstart.c \$(pkg-config --cflags --libs rata) -Wl,-rpath,/w/dist/$name/lib -o /tmp/qs-shared
+              /tmp/qs-static 47911 && /tmp/qs-shared 47912
+              chown -R $(id -u):$(id -g) dist dev/c/target"
+          else
+            dev/c/package.sh --target ${{ matrix.target }} "dist/$name"
+          fi
           find "dist/$name" | sort
-          cat "dist/$name/lib/pkgconfig/rata_rmp.pc"
+          cat "dist/$name/lib/pkgconfig/rata.pc"
           cd dist
           if [[ "${{ matrix.target }}" == *windows* ]]; then
             7z a -tzip "$name.zip" "$name" > /dev/null
@@ -166,7 +191,7 @@ jobs:
   # workflow can be re-run after a partial failure.
 
   c-release:
-    name: GitHub Release (librata_rmp)
+    name: GitHub Release (rata-dev C)
     if: startsWith(github.ref, 'refs/tags/rmp-v')
     needs: [version, c-build]
     runs-on: ubuntu-latest
@@ -183,10 +208,10 @@ jobs:
           path: dist
       - name: Checksums
         working-directory: dist
-        run: sha256sum librata_rmp-* > SHA256SUMS && cat SHA256SUMS
+        run: sha256sum rata-dev-* > SHA256SUMS && cat SHA256SUMS
       - uses: actions/attest-build-provenance@v4.2.2
         with:
-          subject-path: dist/librata_rmp-*
+          subject-path: dist/rata-dev-*
       - env:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ github.ref_name }}
@@ -199,10 +224,10 @@ jobs:
           # the README's installer links download from releases/latest.
           gh release create "$TAG" dist/* --repo "$GITHUB_REPOSITORY" --latest=false \
             --title "RMP libraries ${TAG#rmp-v}" \
-            --notes "librata_rmp (C and C++) for 6 targets: each archive an install prefix with the static and shared library, rata_rmp.h and rata_rmp.hpp, and pkg-config and CMake files. The same version is on PyPI, npm, and Maven Central as rata-rmp."
+            --notes "rata-dev for C and C++ (librata) for 8 targets: each archive an install prefix with the static and shared library, rata.h and rata.hpp, and pkg-config and CMake files. The same version is on PyPI, npm, and Maven Central as rata-rmp."
 
   homebrew:
-    name: Homebrew formula (librata-rmp)
+    name: Homebrew formula (rata-dev)
     if: startsWith(github.ref, 'refs/tags/rmp-v')
     needs: [version, c-release]
     runs-on: ubuntu-latest
@@ -226,14 +251,14 @@ jobs:
           REPO: ${{ github.repository }}
         run: |
           mkdir -p tap/Formula
-          rata/rmp/c/homebrew-formula.sh "$VERSION" dist "$REPO" > tap/Formula/librata-rmp.rb
-          cat tap/Formula/librata-rmp.rb
+          rata/dev/c/homebrew-formula.sh "$VERSION" dist "$REPO" > tap/Formula/rata-dev.rb
+          cat tap/Formula/rata-dev.rb
           cd tap
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add Formula/librata-rmp.rb
+          git add Formula/rata-dev.rb
           if git diff --cached --quiet; then exit 0; fi
-          git commit -m "librata-rmp $VERSION"
+          git commit -m "rata-dev $VERSION"
           git push
 
   pypi:

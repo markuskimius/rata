@@ -13,8 +13,8 @@ to start.
 | Language | Package | Install | Needs |
 |---|---|---|---|
 | Rust | `rata` on crates.io | `cargo add rata` | Rust 1.89; a C compiler and CMake for RMP |
-| C | `librata_rmp` | GitHub release archives, or build from source | A C99 compiler |
-| C++ | `librata_rmp`, with `rata_rmp.hpp` | The same as C | A C++17 compiler |
+| C | `librata` (rata-dev), with `rata.h` | GitHub release archives, Homebrew `rata-dev`, or build from source | A C99 compiler |
+| C++ | `librata` (rata-dev), with `rata.hpp` | The same as C | A C++17 compiler |
 | Python | `rata-rmp` on PyPI | `pip install rata-rmp` | Python 3.10 |
 | JavaScript | `rata-rmp` on npm | `npm install rata-rmp` | Node 22; or a browser, for the client |
 | Java | `io.github.markuskimius:rata-rmp` on Maven Central | Maven or Gradle | Java 17 |
@@ -25,17 +25,19 @@ setting up a project, and a first program.
 ## What each one offers
 
 The Rust library is rata itself: the same code as the `rata` command, the
-monitor, and the scheduler. The other languages' libraries offer RMP
-today.
+monitor, and the scheduler. The C library, rata-dev's `librata`, is a C
+interface over that code, so C and C++ offer what Rust does. The Python,
+JavaScript, and Java libraries offer RMP today.
 
-| | Rust | C, C++, Python, JavaScript, Java |
-|---|---|---|
-| RMP: clients, services, the `status` topic | Yes | Yes |
-| A rata install: its folders and settings | Yes ([the rata crate](rust/crate.md)) | Through RMP's connecting by name |
-| Services: finding, starting, and stopping them | Yes | — |
-| The monitor's data and health checks | Yes | Through the monitor's `status` topic |
-| Scheduled jobs | Yes | Through the scheduler's `status` topic |
-| Evaluating REX | Yes ([embedding REX](rust/embedding-rex.md)) | — |
+| | Rust | C, C++ | Python, JavaScript, Java |
+|---|---|---|---|
+| RMP: clients, services, the `status` topic | Yes | Yes | Yes |
+| A rata install: its folders and settings | Yes ([the rata crate](rust/crate.md)) | Yes ([C](c/install-and-services.md), [C++](cpp/install-and-services.md)) | Through RMP's connecting by name |
+| Services: finding, starting, and stopping them | Yes | Yes | — |
+| The monitor's data and health checks | Yes | The system's level and `rata mon --json` ([C](c/monitor-and-jobs.md), [C++](cpp/monitor-and-jobs.md)) | Through the monitor's `status` topic |
+| Scheduled jobs | Yes | `rata job --json`; starting and stopping jobs | Through the scheduler's `status` topic |
+| Evaluating REX | Yes ([embedding REX](rust/embedding-rex.md)) | Yes ([C](c/rex.md), [C++](cpp/rex.md)) | — |
+| The rata datetime format | Yes | Yes | — |
 
 The monitor (RATA_MONITOR) and the scheduler (RATA_CRON) answer RMP's
 [`status` topic](../rmp/status.md) with the same documents as `rata mon
@@ -64,7 +66,10 @@ a port, a certificate, and a secret.
 - Writing a service, or a client of one: your language's RMP chapter,
   then [RMP in depth](rmp/prices.md) for the ideas behind each section.
 - Working with an install from Rust: [the rata crate](rust/crate.md).
-- Evaluating REX in your own program: [embedding REX](rust/embedding-rex.md).
+- Working with an install from C or C++: [the install and its
+  services](c/install-and-services.md) ([C++](cpp/install-and-services.md)).
+- Evaluating REX in your own program: [embedding REX](rust/embedding-rex.md),
+  or [in C](c/rex.md) and [C++](cpp/rex.md).
 
 <!-- nav -->
 [← Part IV. Developing with Rata](README.md) · [Contents](../README.md) · [32. Getting started with Rust →](rust/getting-started.md)

@@ -56,16 +56,23 @@ which feature each item needs.
 - **`service`** (feature `service`): `start`, `stop`, `restart`,
   `status`, and `check`, each returning typed reports, as the commands
   print them; `current_logs` lists the log files running services may
-  still write. **`process`** scans processes and signals them, and
-  **`lock`** is the lock that keeps two commands from changing services
-  at once.
+  still write. With `rmp` too, `status_json` is the document `rata
+  status --json` prints, asking each running service with a port for its
+  RMP `status` (`rmp::status::ask_all`). **`process`** scans processes
+  and signals them, and **`lock`** is the lock that keeps two commands
+  from changing services at once.
 - **`monitor`** (feature `monitor`): `latest` reads the newest sample,
   and its modules read and write the [CSV
   files](../../monitoring/csv-files.md), parse `monitor.toml`, and evaluate
   health checks. `live_files` lists the files the monitor is still
-  writing.
+  writing. `status_json` is the document `rata mon --json` prints, with
+  the system's `level`.
 - **`cron`** (feature `cron`): `cron.toml`, schedules (`next_after`),
-  and the run files.
+  and the run files. `status_json` is the document `rata job --json`
+  prints. `control::start` starts a job's run, as `rata job start` does,
+  `control::wait` waits for its end (its exit code), and `control::stop`
+  stops it; a program other than `rata` finds the runner, `rata-cron`,
+  next to itself or on `PATH`.
 - **`archive`** (feature `archive`): `archive.toml` and the decision for
   each file. `protected_files` lists the files that may still be written
   to (from `monitor::live_files` and `service::current_logs`), which
@@ -74,6 +81,16 @@ which feature each item needs.
   TOML templates (see [Embedding REX](embedding-rex.md)), and what `rata
   install` does.
 - **`rmp`** (feature `rmp`): RMP servers and clients; see below.
+
+## Errors
+
+Every function that can fail returns a
+[`rata::Error`](https://docs.rs/rata/latest/rata/error/enum.Error.html).
+Its message is for people; `Error::code()` is a short code for programs,
+such as `unknown_service`, `config_invalid`, or `lock_busy` (the same
+codes the [C library](../c/install-and-services.md#opening-an-install)
+reports), and `Error::line_column()` says where in a config file the
+error is.
 
 ## An example
 

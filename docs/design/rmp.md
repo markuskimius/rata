@@ -116,15 +116,17 @@ implemented in rata and the RMP libraries; the protocol is a draft.
   store (no per-service `cert`), and carry a small SHA-256 for pages not
   served over HTTPS, where `crypto.subtle` is unavailable.
 - **Packages**: `rata` with feature `rmp` (crates.io `rmp` is taken),
-  `librata_rmp` and headers in the GitHub release, `rata-rmp` on PyPI and
+  `librata` (rata-dev, which grew from `librata_rmp`) and headers in the
+  GitHub release, `rata-rmp` on PyPI and
   npm (`rmp` and `rata` are taken there), and `rata-rmp` on Maven Central
   (under the owner's `io.github` group).
 - **Consistency**: `docs/reference/rmp-protocol.md` is the authority; a conformance suite
   (`rmp/conformance/`, scripted frames and expected answers) runs against
   every server, every client runs against the Rust server, and a CI job
   pairs each language's client with each server.
-- **C and C++** are in `rmp/c/` (see its README): opaque handles, JSON as
-  strings, errors in `rmp_error`, handlers called from any thread.
+- **C and C++** are in `dev/c/` (see its README; it was `rmp/c/`):
+  opaque handles, JSON as strings, errors in `rmp_error`, handlers called
+  from any thread.
 - **Order**: configuration and tools (`rata cert`, `rata secret`,
   `rmp test`), the conformance suite, C and C++, Python, JavaScript, Java,
   then publishing for each registry.

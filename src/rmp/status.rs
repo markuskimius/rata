@@ -168,6 +168,62 @@ pub fn ask(opts: super::client::ClientOptions) -> Answer {
     }
 }
 
+impl Answer {
+    /// The answer as `rata status --json` shows it (`rmp_status`):
+    /// `{"result": "answered", "level", "summary", "fields"}`, `{"result":
+    /// "none"}` (no status topic), or `{"result": "failed", "message"}`.
+    pub fn to_json(&self) -> Value {
+        match self {
+            Answer::Status(s) => serde_json::json!({
+                "result": "answered",
+                "level": s.level.as_str(),
+                "summary": s.summary,
+                "fields": s.fields,
+            }),
+            Answer::NotOffered => serde_json::json!({ "result": "none" }),
+            Answer::Failed(why) => serde_json::json!({ "result": "failed", "message": why }),
+        }
+    }
+}
+
+/// How long [`ask_all`] waits for each service by default, as `rata status
+/// -v` and `rata status --json` do.
+pub const ASK_WAIT: std::time::Duration = std::time::Duration::from_secs(3);
+
+/// Ask each of `names` (local or remote services of the install) for its
+/// `status`, all at once, waiting at most `wait` to connect and for each
+/// answer. A name the install can't reach is a [`Answer::Failed`].
+pub fn ask_all(
+    rata: &crate::env::Rata,
+    config: &crate::config::Config,
+    names: &[&str],
+    wait: std::time::Duration,
+) -> std::collections::BTreeMap<String, Answer> {
+    let asks: Vec<_> = names
+        .iter()
+        .map(|&name| {
+            let opts = super::setup::client_options(rata, config, name);
+            let handle = std::thread::spawn(move || match opts {
+                Ok(mut o) => {
+                    o.connect_timeout = o.connect_timeout.min(wait);
+                    o.request_timeout = o.request_timeout.min(wait);
+                    ask(o)
+                }
+                Err(e) => Answer::Failed(format!("cannot ask for status: {e}")),
+            });
+            (name.to_string(), handle)
+        })
+        .collect();
+    asks.into_iter()
+        .map(|(name, h)| {
+            let a = h
+                .join()
+                .unwrap_or_else(|_| Answer::Failed("asking for status failed".into()));
+            (name, a)
+        })
+        .collect()
+}
+
 /// `s` on one line: line breaks and tabs become spaces, ends trimmed.
 fn one_line(s: &str) -> String {
     s.split(['\n', '\r', '\t'])
@@ -202,6 +258,19 @@ mod tests {
             json!({"level": "ok", "summary": "fine"})
         );
         assert_eq!(ServiceStatus::error("down").level, Level::Error);
+    }
+
+    #[test]
+    fn answers_as_json() {
+        assert_eq!(
+            Answer::Status(ServiceStatus::warn("slow").field("lag", 3)).to_json(),
+            json!({"result": "answered", "level": "warn", "summary": "slow", "fields": {"lag": 3}})
+        );
+        assert_eq!(Answer::NotOffered.to_json(), json!({"result": "none"}));
+        assert_eq!(
+            Answer::Failed("does not answer on RMP: x".into()).to_json(),
+            json!({"result": "failed", "message": "does not answer on RMP: x"})
+        );
     }
 
     #[test]

@@ -1,0 +1,26 @@
+# librata, rata for C and C++ (part of rata-dev): the static and shared
+# library and include/rata.h, plus include/rata.hpp for C++. It wraps the
+# rata crate, so C and C++ get the same implementation as Rust.
+[package]
+name = "rata-dev-c"
+version = "0.0.6"
+edition = "2024"
+rust-version = "1.89"
+license = "MIT OR Apache-2.0"
+publish = false
+
+[workspace]
+
+[lib]
+name = "rata"
+crate-type = ["staticlib", "cdylib", "rlib"]
+
+[dependencies]
+# The rata crate, under another name: this library's own name is rata.
+rata_rs = { package = "rata", path = "../..", default-features = false, features = ["service", "monitor", "cron", "rex", "rmp"] }
+jiff = "1"
+serde_json = { version = "1", features = ["raw_value"] }
+
+[dev-dependencies]
+# Only to check that include/rata.h matches the code; never linked in.
+cbindgen = { version = "0.29", default-features = false }

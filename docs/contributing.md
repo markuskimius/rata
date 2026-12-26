@@ -26,12 +26,14 @@ service used by the end-to-end tests, not a usage example. Some
 end-to-end tests also need the examples built first (`cargo build
 --examples`).
 
-The RMP libraries for other languages have their own tests, which use the
-`rata` and `rmp` binaries (`cargo build --bin rata --bin rmp` first):
+The libraries for other languages have their own tests, which use the
+`rata` and `rmp` binaries (`cargo build --bin rata --bin rmp` first; the
+C and C++ tests also use `rata-cron`, `rata-monitor`, and the `testsvc`
+example, and build them if they are missing):
 
 | Library | Tests |
 |---|---|
-| C and C++ (`rmp/c`) | `cargo test` in `rmp/c` |
+| C and C++ (`dev/c`) | `cargo test` in `dev/c` |
 | Python (`rmp/python`) | `python -m unittest discover -s rmp/python/tests` |
 | JavaScript (`rmp/js`) | `npm test` in `rmp/js` |
 | Java (`rmp/java`) | `rmp/java/test.sh` |

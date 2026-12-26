@@ -1,7 +1,7 @@
-# 60. Files and directories
+# 66. Files and directories
 
 <!-- nav -->
-[← 59. archive.toml](archive-toml.md) · [Contents](../README.md) · [61. Environment variables →](environment.md)
+[← 65. archive.toml](archive-toml.md) · [Contents](../README.md) · [67. Environment variables →](environment.md)
 <!-- /nav -->
 
 Everything rata reads and writes is under the install's root, `$RATA`.
@@ -320,5 +320,5 @@ and unique even when clocks go back. File names use local time without
 the offset.
 
 <!-- nav -->
-[← 59. archive.toml](archive-toml.md) · [Contents](../README.md) · [61. Environment variables →](environment.md)
+[← 65. archive.toml](archive-toml.md) · [Contents](../README.md) · [67. Environment variables →](environment.md)
 <!-- /nav -->

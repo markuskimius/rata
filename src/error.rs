@@ -171,11 +171,83 @@ pub enum Error {
 }
 
 impl Error {
+    /// A short, stable code for the kind of error, for programs to test
+    /// (the message is for people and may be reworded): `rata_not_set`,
+    /// `rata_invalid` (RATA is relative, not Unicode, missing, or not a
+    /// folder), `init_invalid`, `config_not_found`, `config_read`,
+    /// `config_invalid` (a parse error or a value that is not allowed),
+    /// `install_failed`, `unknown_service`, `ambiguous_service`,
+    /// `remote_service`, `rmp_failed`, `unknown_job`, `ambiguous_job`,
+    /// `lock_busy`, `archive_busy`, or `io`.
+    pub fn code(&self) -> &'static str {
+        match self {
+            Error::RataNotSet => "rata_not_set",
+            Error::RataNotAbsolute(_)
+            | Error::RataNotUnicode(_)
+            | Error::RataMissing(_)
+            | Error::RataNotDir(_) => "rata_invalid",
+            Error::InitNoDir
+            | Error::InitNotAbsolute { .. }
+            | Error::InitNotDir(_)
+            | Error::InitNotEmpty { .. } => "init_invalid",
+            Error::ConfigNotFound(_) => "config_not_found",
+            Error::ConfigRead { .. } => "config_read",
+            Error::ConfigParse { .. } | Error::ConfigInvalid { .. } => "config_invalid",
+            Error::Install(_) => "install_failed",
+            Error::UnknownService { .. } => "unknown_service",
+            Error::AmbiguousService { .. } => "ambiguous_service",
+            Error::RemoteService(_) => "remote_service",
+            Error::Rmp(_) => "rmp_failed",
+            Error::UnknownJob { .. } => "unknown_job",
+            Error::AmbiguousJob { .. } => "ambiguous_job",
+            Error::LockBusy(_) => "lock_busy",
+            Error::ArchiveBusy(_) => "archive_busy",
+            Error::Io { .. } => "io",
+        }
+    }
+
+    /// Where in a config file the error is, as a 1-based line and
+    /// column, when it is known.
+    pub fn line_column(&self) -> Option<(usize, usize)> {
+        match self {
+            Error::ConfigInvalid { line, column, .. } => Some((*line, *column)),
+            _ => None,
+        }
+    }
+
     /// Wrap an I/O error with a description of what rata was doing.
     pub fn io(context: impl Into<String>, source: io::Error) -> Self {
         Error::Io {
             context: context.into(),
             source,
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn codes_and_positions() {
+        assert_eq!(Error::RataNotSet.code(), "rata_not_set");
+        assert_eq!(Error::RataMissing("/x".into()).code(), "rata_invalid");
+        let e = Error::UnknownService {
+            name: "X".into(),
+            configured: vec![],
+        };
+        assert_eq!(e.code(), "unknown_service");
+        assert_eq!(e.line_column(), None);
+        let e = Error::ConfigInvalid {
+            path: "service.toml".into(),
+            line: 3,
+            column: 9,
+            message: "bad".into(),
+        };
+        assert_eq!(e.code(), "config_invalid");
+        assert_eq!(e.line_column(), Some((3, 9)));
+        assert_eq!(Error::LockBusy("/l".into()).code(), "lock_busy");
+        let io = Error::io("reading", io::Error::other("x"));
+        assert_eq!(io.code(), "io");
     }
 }

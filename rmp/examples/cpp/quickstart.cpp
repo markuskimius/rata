@@ -7,7 +7,7 @@
 #include <string>
 
 // [doc: server]
-#include "rata_rmp.hpp"
+#include "rata.hpp"
 using namespace rata::rmp;
 
 // Content is JSON text. A name arrives as a string, "world" with its

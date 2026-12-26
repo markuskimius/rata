@@ -1,12 +1,12 @@
-# 37. RMP in C
+# 40. RMP in C
 
 <!-- nav -->
-[← 36. Getting started with C](getting-started.md) · [Contents](../../README.md) · [38. Getting started with C++ →](../cpp/getting-started.md)
+[← 39. Evaluating REX](rex.md) · [Contents](../../README.md) · [41. Getting started with C++ →](../cpp/getting-started.md)
 <!-- /nav -->
 
-RMP is the first of `librata_rmp`'s features: a blocking client and a
-server for C, with the same implementation, TLS, and secrets as rata
-itself. [Getting started with C](getting-started.md) installs the
+RMP, the rata messaging protocol, is one of librata's features: a
+blocking client and a server for C, with the same implementation, TLS,
+and secrets as rata itself. [Getting started with C](getting-started.md) installs the
 library and builds a first program with it. This chapter builds the
 PRICES example service and its client; the chapters of [Programming with
 RMP](../rmp/prices.md) explain the ideas behind each section, and each
@@ -23,9 +23,9 @@ shows, with `-pthread`:
 
 ```sh
 cd rmp/examples/c
-export PKG_CONFIG_PATH=/opt/rata_rmp/lib/pkgconfig
-cc prices.c prices_server.c -pthread $(pkg-config --cflags --libs rata_rmp_static) -o prices_server
-cc prices_client.c $(pkg-config --cflags --libs rata_rmp_static) -o prices_client
+export PKG_CONFIG_PATH=/opt/rata-dev/lib/pkgconfig
+cc prices.c prices_server.c -pthread $(pkg-config --cflags --libs rata_static) -o prices_server
+cc prices_client.c $(pkg-config --cflags --libs rata_static) -o prices_client
 ```
 
 ## A first service
@@ -34,7 +34,7 @@ A service with one topic, run by hand:
 
 <!-- example: rmp/examples/c/quickstart.c#server -->
 ```c
-#include "rata_rmp.h"
+#include "rata.h"
 
 /* Content is JSON text. A name arrives as a string, "world" with its
  * quotes, so the reply goes inside them: "hello, world". */
@@ -87,7 +87,7 @@ rmp_client_close(client);
 
 Content is **JSON text**, both ways: the client sends `"\"world\""`, a
 JSON string, and the reply's content is `"hello, world"`, quotes and all.
-librata_rmp checks that it is valid JSON, and leaves reading and writing
+librata checks that it is valid JSON, and leaves reading and writing
 it to you, with whatever JSON library you like. The PRICES examples carry
 a small reader, [json_lite.h](../../../rmp/examples/c/json_lite.h), so they
 need nothing else; it is not part of the library.
@@ -97,9 +97,10 @@ The conventions, for every call:
 - **Objects** are opaque pointers, released by their `_free` or `_close`
   function; NULL is fine to release.
 - **Errors:** a call that can fail returns -1 or NULL and fills in an
-  `rmp_error` (`code`, one of the codes in [the
-  guide](../../reference/rmp-errors.md) or `invalid_argument`, and
-  `message`). The `rmp_error *` may be NULL.
+  `rmp_error` (`code`, one of the codes in [RMP error
+  codes](../../reference/rmp-errors.md) or `invalid_argument`, and
+  `message`). The `rmp_error *` may be NULL. `rmp_error` is RMP's name
+  for `rata_error`, the error of every librata call.
 - **Strings** are UTF-8 and NUL-terminated. Those an object returns stay
   valid until it is freed; the library copies the ones you pass it.
 
@@ -394,7 +395,7 @@ Register every topic before starting (afterwards, it fails with
 
 `make_server` also sets what `info` reports as the program, with
 `rmp_server_options_program(options, "prices-example 1.0", err)`; by
-default it is `rata-rmp X.Y.Z (c)`, the library's version. It works on
+default it is `rata-dev X.Y.Z (c)`, the library's version. It works on
 options from `rmp_server_options_for_service` too.
 
 ## Warnings and errors
@@ -681,7 +682,7 @@ static void test_status(struct fixture *f) {
 
 ```sh
 cd rmp/examples/c
-cc prices.c test_prices.c -pthread $(pkg-config --cflags --libs rata_rmp_static) -o test_prices
+cc prices.c test_prices.c -pthread $(pkg-config --cflags --libs rata_static) -o test_prices
 ./test_prices
 ```
 
@@ -786,12 +787,12 @@ PRICES  running  20125
 | `rmp_response_warn(res, code, msg, detail)`, `_error(…)`, `_proceed(res)`, `_ok(res, json)` | Collect problems; answer |
 | `rmp_service_status_set(st, level, summary)`, `_field(st, name, json)`, `_fail(st, msg)` | A status, in its handler |
 | `rmp_service_status_level`, `_summary`, `_fields`, `_free` | A status a client got |
-| `rmp_error` (`code`, `message`) | Every failure |
+| `rmp_error` (`code`, `message`), the same type as `rata_error` | Every failure |
 | `rmp_new_secret(buf, len)` | A new secret's text |
 | `rmp_status_name(status)`, `rmp_level_name(level)` | `"ok"`, `"warn"`, `"error"` |
-| `rmp_version()`, `RATA_RMP_VERSION_STRING`, `_MAJOR`, `_MINOR`, `_PATCH` | The library's version, and the header's |
-| `rmp_abi_version()`, `RMP_ABI_VERSION` | Check the library matches the header |
+| `rata_version()`, `RATA_VERSION_STRING`, `_MAJOR`, `_MINOR`, `_PATCH` | The library's version, and the header's |
+| `rata_abi_version()`, `RATA_ABI_VERSION` | Check the library matches the header |
 
 <!-- nav -->
-[← 36. Getting started with C](getting-started.md) · [Contents](../../README.md) · [38. Getting started with C++ →](../cpp/getting-started.md)
+[← 39. Evaluating REX](rex.md) · [Contents](../../README.md) · [41. Getting started with C++ →](../cpp/getting-started.md)
 <!-- /nav -->

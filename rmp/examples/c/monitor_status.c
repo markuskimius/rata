@@ -12,14 +12,14 @@
 #include <stdio.h>
 #include <string.h>
 
-#include "rata_rmp.h"
+#include "rata.h"
 
 int main(int argc, char **argv) {
     const char *service = argc > 1 ? argv[1] : "RATA_MONITOR";
     if (strcmp(service, "--version") == 0) {
         /* The header's version, which the program was built with, and the
          * library's, which it runs with. */
-        printf("built with %s, running %s\n", RATA_RMP_VERSION_STRING, rmp_version());
+        printf("built with %s, running %s\n", RATA_VERSION_STRING, rata_version());
         return 0;
     }
 

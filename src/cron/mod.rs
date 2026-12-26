@@ -21,7 +21,8 @@ pub mod runs;
 pub mod schedule;
 #[cfg(feature = "rmp")]
 mod serve;
-#[cfg(any(feature = "cli", feature = "rmp"))]
+// Without the CLI or RMP, only `status_json` is used.
+#[cfg_attr(not(any(feature = "cli", feature = "rmp")), allow(dead_code))]
 pub(crate) mod view;
 
 use std::fs;
@@ -30,6 +31,7 @@ use std::thread;
 use std::time::{Duration, SystemTime};
 
 pub use config::{CronConfig, Job};
+pub use view::status_json;
 
 use crate::datetime::RataTime;
 use crate::env::Rata;

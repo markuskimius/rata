@@ -7,7 +7,7 @@
  *     ./prices_client --yes            also confirm warnings
  *     ./prices_client --direct PORT    build the options by hand
  */
-#include "rata_rmp.h"
+#include "rata.h"
 
 #include "json_lite.h"
 

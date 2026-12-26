@@ -1,11 +1,13 @@
-//! Stopping a job's run by hand (`rata job stop`).
+//! Starting and stopping a job's run by hand (`rata job start` and `rata
+//! job stop`).
 
 use std::fs;
 use std::thread;
 use std::time::{Duration, Instant};
 
 use super::config::Job;
-use super::runner;
+use super::launch;
+use super::runner::{self, Ready};
 use super::runs::{self, Event, RunRow};
 use crate::datetime::RataTime;
 use crate::env::Rata;
@@ -15,6 +17,70 @@ use crate::process::{self, Graceful};
 /// Extra time `stop` allows, beyond the job's `stop_timeout`, for the
 /// runner to notice the request, kill the job, and record its end.
 const STOP_SLACK: Duration = Duration::from_secs(10);
+
+/// How long [`start`] waits for the runner to report back.
+pub const START_WAIT: Duration = Duration::from_secs(10);
+
+/// What happened when starting a job.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum StartOutcome {
+    /// The run started.
+    Started {
+        /// The run id: its log file's name without `.log`.
+        run: String,
+        /// The job's PID.
+        pid: u32,
+    },
+    /// A run was already going, so none was started.
+    AlreadyRunning {
+        /// Its PID, if known.
+        pid: Option<u32>,
+    },
+    /// The run could not be started: why.
+    Failed(String),
+}
+
+/// Start a run of `job`, as `rata job start` does: through a runner (the
+/// `rata-cron` program next to this one, or on `PATH`), with the trigger
+/// `manual`, waiting up to [`START_WAIT`] for it to report back.
+pub fn start(rata: &Rata, job: &Job) -> StartOutcome {
+    match launch::launch(rata, &job.name, runner::MANUAL, Some(START_WAIT)) {
+        Ok(Some(Ready::Started { run, pid })) => StartOutcome::Started { run, pid },
+        Ok(Some(Ready::Running { pid, .. })) => StartOutcome::AlreadyRunning { pid },
+        Ok(Some(Ready::Failed(why))) => StartOutcome::Failed(why),
+        Ok(None) => StartOutcome::Failed("the runner did not report back".into()),
+        Err(e) => StartOutcome::Failed(e),
+    }
+}
+
+/// Wait until run `run` of `job` ends, calling `poll` about five times a
+/// second meanwhile (and once more at the end), and return the run as
+/// recorded, with its exit code and outcome. `Err` if it ended without
+/// recording its end (its runner was killed).
+pub fn wait(rata: &Rata, job: &str, run: &str, mut poll: impl FnMut()) -> Result<RunState, String> {
+    loop {
+        poll();
+        let ended = || {
+            jobs::read(rata, job)
+                .and_then(|s| s.last_end)
+                .filter(|e| e.run == run)
+        };
+        if let Some(end) = ended() {
+            poll();
+            return Ok(end);
+        }
+        let gone = jobs::read(rata, job)
+            .and_then(|s| s.run)
+            .is_none_or(|r| r.run != run || !r.alive());
+        if gone {
+            poll();
+            // It may have recorded its end just before it went.
+            return ended()
+                .ok_or_else(|| format!("{job}: the run ended without recording its exit code"));
+        }
+        thread::sleep(Duration::from_millis(200));
+    }
+}
 
 /// What happened when stopping a job.
 #[derive(Debug, Clone, PartialEq)]

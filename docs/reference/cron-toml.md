@@ -1,7 +1,7 @@
-# 58. cron.toml
+# 64. cron.toml
 
 <!-- nav -->
-[← 57. monitor.toml](monitor-toml.md) · [Contents](../README.md) · [59. archive.toml →](archive-toml.md)
+[← 63. monitor.toml](monitor-toml.md) · [Contents](../README.md) · [65. archive.toml →](archive-toml.md)
 <!-- /nav -->
 
 `$RATA/work/cfg/cron.toml` lists the jobs that `rata-cron`, the
@@ -127,5 +127,5 @@ can't be split, an invalid schedule entry, a duration that is invalid or
 `0s`, a `stop_timeout` over an hour, or an empty `ok_exit`.
 
 <!-- nav -->
-[← 57. monitor.toml](monitor-toml.md) · [Contents](../README.md) · [59. archive.toml →](archive-toml.md)
+[← 63. monitor.toml](monitor-toml.md) · [Contents](../README.md) · [65. archive.toml →](archive-toml.md)
 <!-- /nav -->

@@ -58,9 +58,9 @@ A program that connects to a service and sends it requests.
 
 ### CMake package
 
-The files that let a CMake project use librata_rmp with
-`find_package(rata_rmp)` and the targets `rata_rmp::rata_rmp`,
-`rata_rmp::static`, and `rata_rmp::cpp`. See [C](develop/c/getting-started.md#cmake).
+The files that let a CMake project use librata with
+`find_package(rata)` and the targets `rata::rata`, `rata::static`, and
+`rata::cpp`. See [C](develop/c/getting-started.md#cmake).
 
 ### Code
 
@@ -94,6 +94,13 @@ The payload of a request or a reply: any JSON value, or none.
 ### Destructuring
 
 Taking an array or object apart with a pattern, in `const`, a parameter, or `for`. See [Functions](rex/functions.md#destructuring).
+
+### Document
+
+The JSON a `--json` command prints (`rata status`, `rata mon`, `rata
+job`), which the libraries also return, and RATA_MONITOR and RATA_CRON
+serve on their `status` topic. See [The monitor and jobs
+(C)](develop/c/monitor-and-jobs.md).
 
 ### Error
 
@@ -138,8 +145,8 @@ those warnings. See [Warnings and errors](develop/rmp/warnings-and-errors.md).
 ### Import library
 
 On Windows, the small `.lib` a program links against to use a DLL:
-`rata_rmp.lib` for `rata_rmp.dll` (the static library is
-`rata_rmp_static.lib`). See [C](develop/c/getting-started.md#windows).
+`rata.lib` for `rata.dll` (the static library is `rata_static.lib`).
+See [C](develop/c/getting-started.md#windows).
 
 ### Include
 
@@ -167,10 +174,13 @@ A command in `cron.toml`, run on a schedule or by hand. See [Schedules](jobs/sch
 
 How serious something is: `ok`, `warn`, or `error`, the only levels rata uses. A check gives each item a level; an RMP issue and a service's status have one too. See [Conventions](intro/conventions.md#levels).
 
-### librata_rmp
+### librata
 
-The C library (and, with `rata_rmp.hpp`, the C++ one), built from the Rust
-library. See [C](develop/c/rmp.md) and [C++](develop/cpp/rmp.md).
+The C library of rata-dev (and, with `rata.hpp`, the C++ one): a C
+interface, `rata.h`, over the Rust library, offering installs, services,
+the monitor, jobs, REX, and RMP. It was `librata_rmp`, with RMP only, up
+to 0.0.6. See [C](develop/c/getting-started.md) and
+[C++](develop/cpp/getting-started.md).
 
 ### Line marker
 
@@ -218,7 +228,7 @@ A folder directly under `$RATA` (`core`, or an add-on) with `cfg/`, `include/`, 
 ### pkg-config
 
 The tool (also `pkgconf`) that gives a C or C++ build the compiler and
-linker flags for librata_rmp, from `rata_rmp.pc`. See
+linker flags for librata, from `rata.pc` (or `rata_static.pc`). See
 [C](develop/c/getting-started.md#pkg-config).
 
 ### Predefined names
@@ -249,6 +259,13 @@ The environment variable naming the install's root folder; `${RATA}` in a config
 
 How rata writes times: local time with nanoseconds, the UTC offset, and a mark for daylight saving time. See [Conventions](intro/conventions.md#the-rata-datetime-format).
 
+### rata-dev
+
+rata's libraries for developers. For C and C++ it is librata (`rata.h`,
+`rata.hpp`), with release archives `rata-dev-X.Y.Z-TARGET` and the
+Homebrew formula `rata-dev`; Rust programs use the `rata` crate. See
+[Developing with rata](develop/overview.md).
+
 ### Remote service
 
 A service in `service.toml` without `start`: rata doesn't run it, but
@@ -260,6 +277,13 @@ clients connect to it by name. See
 What a service sends back for each request: a status, and content or a
 list of issues. See
 [What RMP is](rmp/what-is-rmp.md#requests-and-replies).
+
+### Report
+
+What starting, stopping, or restarting services from a library returns:
+an entry per service and action, with what happened, as `rata start`
+says it. See [The install and its services
+(C)](develop/c/install-and-services.md#starting-and-stopping).
 
 ### Request
 
@@ -289,7 +313,7 @@ holds no secret. See [Files and directories](reference/files.md#rmpjson).
 ### rpath
 
 A path recorded in a program where the system looks for its shared
-libraries: librata_rmp is found through `@rpath` on macOS and the SONAME
+libraries: librata is found through `@rpath` on macOS and the SONAME
 on Linux. See [C](develop/c/getting-started.md#finding-the-shared-library).
 
 ### Runner
@@ -328,7 +352,7 @@ runs on a worker thread instead of holding up other requests. See
 
 ### SONAME
 
-The name a Linux shared library records for itself, `librata_rmp.so.1`,
+The name a Linux shared library records for itself, `librata.so.1`,
 whose number is the library's ABI version; programs load the library by
 it. See [C](develop/c/getting-started.md#finding-the-shared-library).
 

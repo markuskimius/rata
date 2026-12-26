@@ -149,6 +149,19 @@ impl View {
     }
 }
 
+/// The `rata mon --json` document, which the monitor also serves on its
+/// RMP `status` topic: the system's level and summary, the check items,
+/// the newest sample, and the jobs. `names` limits it to those services
+/// (matched as [`Config::select`] does), as `rata mon NAME...` does;
+/// empty, it covers everything. Reads `monitor.toml` and the monitor's
+/// files in `work/monitor`.
+pub fn status_json(rata: &Rata, config: &Config, names: &[String]) -> crate::Result<Value> {
+    let services = config.select(names)?;
+    let mcfg = MonitorConfig::load(rata)?;
+    let view = build(rata, config, &services, &mcfg, names.is_empty());
+    Ok(to_json(&view))
+}
+
 pub(crate) fn build(
     rata: &Rata,
     config: &Config,

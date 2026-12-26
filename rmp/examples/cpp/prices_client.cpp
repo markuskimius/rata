@@ -5,7 +5,7 @@
 //     ./prices_client                  connect by name, from $RATA
 //     ./prices_client --yes            also confirm warnings
 //     ./prices_client --direct PORT    build the options by hand
-#include "rata_rmp.hpp"
+#include "rata.hpp"
 
 #include "json_lite.hpp"
 

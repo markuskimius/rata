@@ -90,7 +90,7 @@ jobs:
     runs-on: ${{ matrix.os }}
     defaults:
       run:
-        working-directory: rmp/c
+        working-directory: dev/c
     steps:
       - uses: actions/checkout@v7
       - uses: dtolnay/rust-toolchain@stable
@@ -100,13 +100,13 @@ jobs:
         with:
           workspaces: |
             .
-            rmp/c
+            dev/c
       - run: cargo fmt --check
       - run: cargo clippy --locked --all-targets -- -D warnings
-      # The examples' tests (Unix) run PRICES under rata.
-      - if: runner.os != 'Windows'
-        working-directory: .
-        run: cargo build --locked --bin rata --bin rmp
+      # The library's tests run services and jobs under rata (the testsvc
+      # example), and the examples' tests (Unix) run PRICES.
+      - working-directory: .
+        run: cargo build --locked --bin rata --bin rmp --bin rata-cron --bin rata-monitor --example testsvc
       # The packaging tests build programs with pkg-config and CMake, and
       # read the library's SONAME and exported symbols.
       - if: runner.os == 'Linux'
@@ -227,12 +227,13 @@ jobs:
         with:
           workspaces: |
             .
-            rmp/c
-      # The Python, Node, and Java tests use the rata and rmp binaries.
-      - run: cargo build --locked --bin rata --bin rmp
+            dev/c
+      # The Python, Node, and Java tests use the rata and rmp binaries; the C
+      # and C++ tests also rata-cron, rata-monitor, and testsvc.
+      - run: cargo build --locked --bin rata --bin rmp --bin rata-cron --bin rata-monitor --example testsvc
       - name: C and C++
         if: success() || failure()
-        working-directory: rmp/c
+        working-directory: dev/c
         env:
           RMP_REQUIRE_TOOLS: "1"
         run: |
@@ -245,20 +246,20 @@ jobs:
       - name: Homebrew formula
         if: success() || failure()
         run: |
-          v=$(sed -n 's/^version = "\(.*\)"/\1/p' rmp/c/Cargo.toml)
+          v=$(sed -n 's/^version = "\(.*\)"/\1/p' dev/c/Cargo.toml)
           d=$RUNNER_TEMP/brewdist
           mkdir -p "$d"
-          rmp/c/package.sh --debug "$d/librata_rmp-$v-x86_64-apple-darwin"
-          (cd "$d" && tar czf "librata_rmp-$v-x86_64-apple-darwin.tar.gz" "librata_rmp-$v-x86_64-apple-darwin")
+          dev/c/package.sh --debug "$d/rata-dev-$v-x86_64-apple-darwin"
+          (cd "$d" && tar czf "rata-dev-$v-x86_64-apple-darwin.tar.gz" "rata-dev-$v-x86_64-apple-darwin")
           for t in aarch64-apple-darwin aarch64-unknown-linux-gnu x86_64-unknown-linux-gnu; do
-            cp "$d/librata_rmp-$v-x86_64-apple-darwin.tar.gz" "$d/librata_rmp-$v-$t.tar.gz"
+            cp "$d/rata-dev-$v-x86_64-apple-darwin.tar.gz" "$d/rata-dev-$v-$t.tar.gz"
           done
           brew tap-new --no-git local/rmptest
           tap=$(brew --repository)/Library/Taps/local/homebrew-rmptest
-          RMP_FORMULA_BASE_URL="file://$d" rmp/c/homebrew-formula.sh "$v" "$d" > "$tap/Formula/librata-rmp.rb"
-          brew trust --formula local/rmptest/librata-rmp || true
-          HOMEBREW_NO_INSTALL_FROM_API=1 brew install local/rmptest/librata-rmp
-          brew test local/rmptest/librata-rmp
+          RMP_FORMULA_BASE_URL="file://$d" dev/c/homebrew-formula.sh "$v" "$d" > "$tap/Formula/rata-dev.rb"
+          brew trust --formula local/rmptest/rata-dev || true
+          HOMEBREW_NO_INSTALL_FROM_API=1 brew install local/rmptest/rata-dev
+          brew test local/rmptest/rata-dev
       - name: Python
         if: success() || failure()
         run: |

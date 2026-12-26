@@ -4,12 +4,8 @@ use std::fmt::Write as _;
 use std::fs::File;
 use std::io::{self, Read, Seek, SeekFrom, Write};
 use std::path::PathBuf;
-use std::thread;
-use std::time::Duration;
 
 use crate::cron::control::{self, StopOutcome};
-use crate::cron::launch;
-use crate::cron::runner::{MANUAL, Ready};
 use crate::cron::view::{self, Row};
 use crate::cron::{CronConfig, Job};
 use crate::datetime::RataTime;
@@ -20,9 +16,6 @@ use crate::monitor::format::duration;
 use crate::monitor::jobs::{self, Fact, Phase};
 
 use super::{EXIT_ERROR, EXIT_FAILED, EXIT_OK, EXIT_WARN};
-
-/// How long `rata job start` waits for the runner to report back.
-const START_WAIT: Duration = Duration::from_secs(10);
 
 /// What `rata job` was asked to do.
 pub(super) enum Action {
@@ -128,8 +121,8 @@ fn log_path(rata: &Rata, run: &str) -> PathBuf {
 
 /// Start one job. Returns the run id when it started.
 fn start(rata: &Rata, job: &Job, w: usize, quiet: bool) -> Option<String> {
-    match launch::launch(rata, &job.name, MANUAL, Some(START_WAIT)) {
-        Ok(Some(Ready::Started { run, pid })) => {
+    match control::start(rata, job) {
+        control::StartOutcome::Started { run, pid } => {
             out!(
                 quiet,
                 "{}",
@@ -145,7 +138,7 @@ fn start(rata: &Rata, job: &Job, w: usize, quiet: bool) -> Option<String> {
             );
             Some(run)
         }
-        Ok(Some(Ready::Running { pid, .. })) => {
+        control::StartOutcome::AlreadyRunning { pid } => {
             err!(
                 "{}",
                 line(
@@ -157,13 +150,8 @@ fn start(rata: &Rata, job: &Job, w: usize, quiet: bool) -> Option<String> {
             );
             None
         }
-        Ok(Some(Ready::Failed(why))) => {
+        control::StartOutcome::Failed(why) => {
             err!("{}", line(w, &job.name, "FAILED", &why));
-            None
-        }
-        Ok(None) => None,
-        Err(e) => {
-            err!("{}", line(w, &job.name, "FAILED", &e));
             None
         }
     }
@@ -197,29 +185,14 @@ fn stop(rata: &Rata, job: &Job, w: usize, quiet: bool) -> bool {
 fn follow_run(rata: &Rata, job: &Job, run: &str, quiet: bool) -> u8 {
     let path = log_path(rata, run);
     let mut pos = 0u64;
-    loop {
-        pos = copy_new(&path, pos, quiet);
-        let end = jobs::read(rata, &job.name)
-            .and_then(|s| s.last_end)
-            .filter(|e| e.run == run);
-        let gone = jobs::read(rata, &job.name)
-            .and_then(|s| s.run)
-            .is_none_or(|r| r.run != run || !r.alive());
-        if let Some(end) = end {
-            copy_new(&path, pos, quiet);
-            return end.exit_code.map_or(EXIT_FAILED, |c| {
-                u8::try_from(c & 0xff).unwrap_or(EXIT_FAILED)
-            });
+    match control::wait(rata, &job.name, run, || pos = copy_new(&path, pos, quiet)) {
+        Ok(end) => end.exit_code.map_or(EXIT_FAILED, |c| {
+            u8::try_from(c & 0xff).unwrap_or(EXIT_FAILED)
+        }),
+        Err(why) => {
+            err!("error: {why}");
+            EXIT_FAILED
         }
-        if gone {
-            copy_new(&path, pos, quiet);
-            err!(
-                "error: {}: the run ended without recording its exit code",
-                job.name
-            );
-            return EXIT_FAILED;
-        }
-        thread::sleep(Duration::from_millis(200));
     }
 }
 

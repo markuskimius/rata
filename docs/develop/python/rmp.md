@@ -1,7 +1,7 @@
-# 41. RMP in Python
+# 47. RMP in Python
 
 <!-- nav -->
-[← 40. Getting started with Python](getting-started.md) · [Contents](../../README.md) · [42. Getting started with JavaScript →](../js/getting-started.md)
+[← 46. Getting started with Python](getting-started.md) · [Contents](../../README.md) · [48. Getting started with JavaScript →](../js/getting-started.md)
 <!-- /nav -->
 
 RMP is one feature of rata's Python library, the `rata-rmp` package: a
@@ -509,5 +509,5 @@ show its status.
 | `new_secret()` | A new secret's text |
 
 <!-- nav -->
-[← 40. Getting started with Python](getting-started.md) · [Contents](../../README.md) · [42. Getting started with JavaScript →](../js/getting-started.md)
+[← 46. Getting started with Python](getting-started.md) · [Contents](../../README.md) · [48. Getting started with JavaScript →](../js/getting-started.md)
 <!-- /nav -->

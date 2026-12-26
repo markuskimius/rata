@@ -5,7 +5,7 @@
 #ifndef PRICES_H
 #define PRICES_H
 
-#include "rata_rmp.h"
+#include "rata.h"
 
 #include <pthread.h>
 

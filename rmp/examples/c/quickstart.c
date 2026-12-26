@@ -9,7 +9,7 @@
 #include <string.h>
 
 // [doc: server]
-#include "rata_rmp.h"
+#include "rata.h"
 
 /* Content is JSON text. A name arrives as a string, "world" with its
  * quotes, so the reply goes inside them: "hello, world". */

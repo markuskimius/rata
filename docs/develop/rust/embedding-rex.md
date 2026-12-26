@@ -118,7 +118,10 @@ A [`Value`](https://docs.rs/rata/latest/rata/rex/value/enum.Value.html) is
 change, so cloning one is cheap, and clones can be shared between
 threads. `Value::str`, `Value::array`, and `Value::object` build them;
 an `Object` keeps its keys in insertion order. `Display` writes a value as
-REX source, so a string prints with its quotes.
+REX source, so a string prints with its quotes. `to_json()` writes a value
+as compact JSON (a function can't be written: `rex.value.json`), and
+`Value::from_json(text, max_depth)` reads JSON, as the functions
+`to_json` and `from_json` do.
 
 ## Templates
 

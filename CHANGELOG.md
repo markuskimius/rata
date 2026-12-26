@@ -21,18 +21,53 @@ follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   `msg::Level::as_str` and `parse`, `Display` for `msg::Level` and
   `msg::Status`, `Debug` for `ClientOptions` (without the secret). docs.rs
   shows which feature each item needs.
-- RMP libraries (C, C++): packaging. The release archives are an install
-  prefix: `include/`, `lib/` with `pkgconfig/rata_rmp.pc` (and
-  `rata_rmp_static.pc` for static linking) and a CMake package
-  (`find_package(rata_rmp)`, targets `rata_rmp::rata_rmp`,
-  `rata_rmp::static`, and `rata_rmp::cpp`), `bin/` for the Windows DLL,
-  and `share/doc/rata_rmp/`. The shared library is versioned: SONAME
-  `librata_rmp.so.1` on Linux, install name `@rpath/librata_rmp.1.dylib`
-  on macOS. `rmp_version()` and the `RATA_RMP_VERSION_*` macros give the
-  version. A Homebrew formula, `librata-rmp`, in the same tap as rata. New
-  functions: `rmp_server_options_program` (the name `info` reports),
+- rata-dev for C and C++: the C library, `librata` (`rata.h`, and the C++17
+  wrapper `rata.hpp`), now offers what the rata crate does, not only RMP
+  (book: Part IV, the C and C++ chapters):
+  - a rata install (`rata_install_open`, `rata_install_path`) and its
+    `service.toml`: services rata runs (`rata_service_*`: name,
+    description, start command, port, `explicit_start`/`explicit_stop`)
+    and remote ones (`rata_remote_*`), found by name as rata's commands
+    find them;
+  - services' status (`rata_status_get`: state, PIDs, uptime, log; and
+    `rata_status_document`, what `rata status --json` prints), and
+    `rata_start`, `rata_stop`, and `rata_restart`, which take the rata
+    lock and skip `explicit_start`/`explicit_stop` services as the
+    commands do, with a report per service;
+  - `rata_mon_document` and `rata_mon_level` (`rata mon --json` and the
+    system level), `rata_job_document` (`rata job --json`),
+    `rata_job_start` (optionally waiting for the run's exit code) and
+    `rata_job_stop`;
+  - REX: `rata_rex_eval` (a value as JSON), `rata_rex_render` (a TOML
+    template), names from JSON, definitions, a file root, limits, and
+    errors with their code, source, line, and column;
+  - the rata datetime format: `rata_datetime_now`, `_format`, `_parse`;
+  - `rata_version()`, `rata_abi_version()`, and the `RATA_VERSION_*` and
+    `RATA_ABI_VERSION` macros; `rata_error`, the error of every call
+    (`rmp_error` is the same type).
+  In C++: `rata::Install`, `rata::rex::Env`, `rata::datetime`, and
+  `rata::Error` (with `source()`, `line()`, and `column()`), next to
+  `rata::rmp`. Packaging: the release archives
+  (`rata-dev-X.Y.Z-TARGET`) are an install prefix: `include/`, `lib/`
+  with `pkgconfig/rata.pc` (and `rata_static.pc` for static linking) and
+  a CMake package (`find_package(rata)`, targets `rata::rata`,
+  `rata::static`, and `rata::cpp`), `bin/` for the Windows DLL, and
+  `share/doc/rata-dev/`. The shared library is versioned: SONAME
+  `librata.so.1` on Linux, install name `@rpath/librata.1.dylib` on
+  macOS. Archives for Linux with musl (`x86_64-unknown-linux-musl`,
+  `aarch64-unknown-linux-musl`), built on Alpine. A Homebrew formula,
+  `rata-dev`, in the same tap as rata. New RMP functions:
+  `rmp_server_options_program` (the name `info` reports),
   `rmp_server_stop`, `rmp_status_name`, `rmp_level_name`; in C++,
-  `ServerOptions::program`, `Server::stop`, `name()`, and `version()`.
+  `ServerOptions::program`, `Server::stop`, and `name()`.
+- Rust: what the CLI's `--json` commands print, as library functions:
+  `service::status_json` (and `status_document`), `monitor::status_json`,
+  and `cron::status_json`; `rmp::status::ask_all` and `Answer::to_json`.
+  `cron::control::start` and `wait` start a job's run and wait for its
+  end, as `rata job start --wait` does; a program other than `rata` finds
+  the runner, `rata-cron`, on `PATH`. `Error::code` (such as
+  `unknown_service` or `config_invalid`) and `Error::line_column`.
+  `rex::Value::to_json` and `from_json`.
 - RMP libraries (Python): `AsyncClient` can have many requests in flight
   on one connection (await several `request()` calls at once, as with
   `asyncio.gather`); a timeout or a cancellation affects only its own
@@ -52,7 +87,7 @@ follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   `Client.connectService(name, rata)`. `Reply.error`, `Checks.warn` and
   `error`, and `Issue.warn` and `error` take an optional `detail`.
   `Secrets.read(path)` and `Secrets.readFirst(path)` read a `.secret` file.
-- RMP releases: the librata_rmp archives come with `SHA256SUMS` and build
+- RMP releases: the rata-dev C and C++ archives come with `SHA256SUMS` and build
   attestations (`gh attestation verify`), and npm publishing requires
   provenance.
 
@@ -60,12 +95,24 @@ follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 - RMP libraries (C, Python, JavaScript, Java): a server's default program
   name, which `info` reports, includes the library's version:
-  `rata-rmp X.Y.Z (c)`, `(python)`, `(node)`, `(java)`.
-- RMP libraries (C, C++): the archives no longer have `link-flags.txt`
-  (the `.pc` files and the CMake package give the flags), and on Windows
-  the static library is `rata_rmp_static.lib`, the DLL's import library
-  is `rata_rmp.lib`, and the DLL is in `bin/`. C++ `StatusResponse::set`
-  and `field` throw instead of ignoring a failure.
+  `rata-dev X.Y.Z (c)`, `rata-rmp X.Y.Z (python)`, `(node)`, `(java)`.
+- The C and C++ library is renamed for rata-dev: `librata_rmp` is now
+  `librata` (`-lrata`), `rata_rmp.h` and `rata_rmp.hpp` are `rata.h` and
+  `rata.hpp`, the pkg-config packages are `rata` and `rata_static`, the
+  CMake package is `rata`, the archives are `rata-dev-X.Y.Z-TARGET`, and
+  the Homebrew formula is `rata-dev`. `rmp_version()` and
+  `rmp_abi_version()` are now `rata_version()` and `rata_abi_version()`,
+  the macros `RATA_VERSION_*` and `RATA_ABI_VERSION`; `rmp_error` is now
+  `rata_error` (it keeps its name in RMP's functions), with room for
+  longer codes and messages and a source, line, and column. In C++,
+  errors are `rata::Error` (`rata::rmp::Error` is the same class), and
+  `version()` is `rata::version()`. A C server's default program name in
+  `info` is `rata-dev X.Y.Z (c)`. The RMP functions keep their names. The
+  source moved from `rmp/c` to `dev/c`. On Windows the static library is
+  `rata_static.lib`, the DLL's import library `rata.lib`, and the DLL is
+  in `bin/`; the archives no longer have `link-flags.txt` (the `.pc`
+  files and the CMake package give the flags). C++
+  `StatusResponse::set` and `field` throw instead of ignoring a failure.
 
 ### Fixed
 
@@ -77,15 +124,16 @@ follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   addresses, such as `localhost`, gave `connect_failed` with an empty
   reason; it now gives each address's reason.
 
-- RMP libraries (C, C++): on macOS, `librata_rmp.dylib`'s install name was
-  a path on the build machine, so programs linked against it failed to
-  load it. It is now `@rpath/librata_rmp.1.dylib`.
+- C and C++ library: on macOS, `librata_rmp.dylib`'s install name was a
+  path on the build machine, so programs linked against it failed to
+  load it. The library (now `librata`) has the install name
+  `@rpath/librata.1.dylib`.
 
-- A C or C++ program using librata_rmp on Linux could be killed by
-  SIGPIPE when a TLS client closed its connection at the wrong moment:
-  rustls writes with `writev`, which can't suppress the signal. TLS writes
-  now go through plain `send` calls with `MSG_NOSIGNAL` (and sockets on
-  Apple systems set `SO_NOSIGPIPE`). Rust and Python programs ignore
+- A C or C++ program using librata_rmp (now librata) on Linux could be
+  killed by SIGPIPE when a TLS client closed its connection at the wrong
+  moment: rustls writes with `writev`, which can't suppress the signal.
+  TLS writes now go through plain `send` calls with `MSG_NOSIGNAL` (and
+  sockets on Apple systems set `SO_NOSIGPIPE`). Rust and Python programs ignore
   SIGPIPE and weren't affected. Found by the C++ example's test.
 
 - The Python RMP client raises `RmpError` `invalid_message`, not

@@ -1,7 +1,7 @@
-# 42. Getting started with JavaScript
+# 48. Getting started with JavaScript
 
 <!-- nav -->
-[← 41. RMP in Python](../python/rmp.md) · [Contents](../../README.md) · [43. RMP in JavaScript →](rmp.md)
+[← 47. RMP in Python](../python/rmp.md) · [Contents](../../README.md) · [49. RMP in JavaScript →](rmp.md)
 <!-- /nav -->
 
 `rata-rmp` is rata's library for JavaScript. Today it offers RMP: a
@@ -296,5 +296,5 @@ service in a scratch install, needs `RATA` set for the program.
 - [What is RMP?](../../rmp/what-is-rmp.md): the protocol's ideas.
 
 <!-- nav -->
-[← 41. RMP in Python](../python/rmp.md) · [Contents](../../README.md) · [43. RMP in JavaScript →](rmp.md)
+[← 47. RMP in Python](../python/rmp.md) · [Contents](../../README.md) · [49. RMP in JavaScript →](rmp.md)
 <!-- /nav -->

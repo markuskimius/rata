@@ -1,7 +1,7 @@
 # Appendix A. Upgrading
 
 <!-- nav -->
-[← 66. RMP errors a client sees](reference/rmp-errors.md) · [Contents](README.md) · [Appendix B. Design: health checks, system status, and alerts →](design/alerts.md)
+[← 72. RMP errors a client sees](reference/rmp-errors.md) · [Contents](README.md) · [Appendix B. Design: health checks, system status, and alerts →](design/alerts.md)
 <!-- /nav -->
 
 To upgrade rata, install the new version the way you installed the old
@@ -25,6 +25,30 @@ install](intro/install-layout.md)); the steps for older versions are
 written that way too, so on an install older than 0.7, do the
 [0.7 step](#upgrading-to-rata-07) first. Every change is also in the
 [CHANGELOG](../CHANGELOG.md).
+
+## Upgrading C and C++ programs to rata-dev
+
+The C and C++ library `librata_rmp` (up to 0.0.6) is now `librata`, part
+of rata-dev, and offers all of rata, not only RMP ([Getting started with
+C](develop/c/getting-started.md)). A program that used it needs these
+changes, and nothing else; RMP's functions keep their names:
+
+| Before | Now |
+|---|---|
+| `#include "rata_rmp.h"`, `"rata_rmp.hpp"` | `#include "rata.h"`, `"rata.hpp"` |
+| `-lrata_rmp`; pkg-config `rata_rmp`, `rata_rmp_static` | `-lrata`; pkg-config `rata`, `rata_static` |
+| CMake `find_package(rata_rmp)`, `rata_rmp::rata_rmp`, `rata_rmp::static`, `rata_rmp::cpp` | `find_package(rata)`, `rata::rata`, `rata::static`, `rata::cpp` |
+| `librata_rmp.so.1`, `librata_rmp.1.dylib`, `rata_rmp.dll` | `librata.so.1`, `librata.1.dylib`, `rata.dll` |
+| `rmp_version()`, `rmp_abi_version()` | `rata_version()`, `rata_abi_version()` |
+| `RATA_RMP_VERSION_*`, `RMP_ABI_VERSION` | `RATA_VERSION_*`, `RATA_ABI_VERSION` |
+| C++ `rata::rmp::version()` | `rata::version()` |
+| Homebrew `librata-rmp`; archives `librata_rmp-X.Y.Z-TARGET` | `rata-dev`; `rata-dev-X.Y.Z-TARGET` |
+
+`rmp_error` is now another name for `rata_error`, which has the same
+`code` and `message` fields (longer), plus `source`, `line`, and
+`column`; in C++, `rata::rmp::Error` is `rata::Error`. Rebuild the
+program: the new library has another name, so a program built against
+the old one keeps using the old one until it is rebuilt.
 
 ## Upgrading to rata 0.10
 
@@ -206,5 +230,5 @@ but a job that runs `rata` itself (such as `rata archive`) keeps `rata.exe`
 in use while it runs. Linux and macOS need nothing like this.
 
 <!-- nav -->
-[← 66. RMP errors a client sees](reference/rmp-errors.md) · [Contents](README.md) · [Appendix B. Design: health checks, system status, and alerts →](design/alerts.md)
+[← 72. RMP errors a client sees](reference/rmp-errors.md) · [Contents](README.md) · [Appendix B. Design: health checks, system status, and alerts →](design/alerts.md)
 <!-- /nav -->

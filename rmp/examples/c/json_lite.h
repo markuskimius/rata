@@ -1,6 +1,6 @@
 /*
  * json_lite.h: just enough JSON for the PRICES examples, so they need no
- * other library. librata_rmp passes content as JSON text; a real program
+ * other library. librata passes content as JSON text; a real program
  * would read and write it with a JSON library of its choice (such as
  * cJSON, jansson, or yyjson).
  *

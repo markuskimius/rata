@@ -5,8 +5,8 @@ for other languages, all with one version:
 
 | Package | Where |
 |---|---|
-| librata_rmp (C, C++) | archives for 6 targets on a GitHub Release `rmp-vX.Y.Z`, with `SHA256SUMS` and build attestations |
-| `librata-rmp` (C, C++) | a Homebrew formula in the tap, for the macOS and Linux archives |
+| rata-dev for C and C++ (`librata`, from `dev/c`) | archives `rata-dev-X.Y.Z-TARGET` for 8 targets (Linux with glibc and with musl, macOS, Windows) on a GitHub Release `rmp-vX.Y.Z`, with `SHA256SUMS` and build attestations; the musl ones are built in Alpine with `docker run` |
+| `rata-dev` (C, C++) | a Homebrew formula in the tap, for the macOS and Linux (glibc) archives |
 | `rata-rmp` (Python) | PyPI |
 | `rata-rmp` (JavaScript) | npm |
 | `rata-rmp` (Java), group `io.github.OWNER` | Maven Central |
@@ -103,9 +103,9 @@ Anyone can check an archive came from this workflow with
 `gh attestation verify FILE --repo OWNER/rata`.
 
 **Homebrew.** Nothing more to set up: the `homebrew` job pushes
-`Formula/librata-rmp.rb` to `OWNER/homebrew-tap` with the repository
+`Formula/rata-dev.rb` to `OWNER/homebrew-tap` with the repository
 secret `HOMEBREW_TAP_TOKEN`, the same one rata's own release uses (a
 fine-grained token with write access to the tap's contents; if it
-expires, this job fails). `rmp/c/homebrew-formula.sh` writes the formula;
+expires, this job fails). `dev/c/homebrew-formula.sh` writes the formula;
 CI's macOS libraries job installs it with brew from a local tap and runs
 its test.

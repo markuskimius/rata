@@ -1,11 +1,11 @@
-# 39. RMP in C++
+# 45. RMP in C++
 
 <!-- nav -->
-[← 38. Getting started with C++](getting-started.md) · [Contents](../../README.md) · [40. Getting started with Python →](../python/getting-started.md)
+[← 44. Evaluating REX](rex.md) · [Contents](../../README.md) · [46. Getting started with Python →](../python/getting-started.md)
 <!-- /nav -->
 
-RMP is the first of `librata_rmp`'s features, and `rata_rmp.hpp` gives
-it to C++: a header-only C++17 wrapper over the C library ([the C
+RMP, the rata messaging protocol, is one of librata's features, and
+`rata.hpp` gives it to C++, in `namespace rata::rmp`: a header-only C++17 wrapper over the C library ([the C
 chapter](../c/rmp.md)), with RAII objects, lambdas for handlers, and
 exceptions for errors. It has the same client and server, TLS, and
 secrets as rata itself. [Getting started with C++](getting-started.md)
@@ -22,9 +22,9 @@ build them, as [Getting started](getting-started.md#building) shows, with
 
 ```sh
 cd rmp/examples/cpp
-export PKG_CONFIG_PATH=/opt/rata_rmp/lib/pkgconfig
-c++ -std=c++17 prices.cpp prices_server.cpp -pthread $(pkg-config --cflags --libs rata_rmp_static) -o prices_server
-c++ -std=c++17 prices_client.cpp $(pkg-config --cflags --libs rata_rmp_static) -o prices_client
+export PKG_CONFIG_PATH=/opt/rata-dev/lib/pkgconfig
+c++ -std=c++17 prices.cpp prices_server.cpp -pthread $(pkg-config --cflags --libs rata_static) -o prices_server
+c++ -std=c++17 prices_client.cpp $(pkg-config --cflags --libs rata_static) -o prices_client
 ```
 
 ## A first service
@@ -33,7 +33,7 @@ A service with one topic, run by hand:
 
 <!-- example: rmp/examples/cpp/quickstart.cpp#server -->
 ```cpp
-#include "rata_rmp.hpp"
+#include "rata.hpp"
 using namespace rata::rmp;
 
 // Content is JSON text. A name arrives as a string, "world" with its
@@ -285,7 +285,7 @@ until `server.stop()`, or until it is destroyed; either stops it and waits
 for its handlers (a stopped server can't start again). Register every
 topic before starting (afterwards, it throws `invalid_argument`).
 `options.program("prices-example 1.0")` sets what `info` reports as the
-program; by default it is `rata-rmp X.Y.Z (c)`, the library's version.
+program; by default it is `rata-dev X.Y.Z (c)`, the library's version.
 
 ## Warnings and errors
 
@@ -514,7 +514,7 @@ void test_status(Fixture& f) {
 
 ```sh
 cd rmp/examples/cpp
-c++ -std=c++17 prices.cpp test_prices.cpp -pthread $(pkg-config --cflags --libs rata_rmp_static) -o test_prices
+c++ -std=c++17 prices.cpp test_prices.cpp -pthread $(pkg-config --cflags --libs rata_static) -o test_prices
 ./test_prices
 ```
 
@@ -608,10 +608,10 @@ PRICES  running  20125
 | `res.warn(code, msg, detail)`, `res.error(…)`, `res.proceed()`, `res.ok(json)` | Collect problems; answer |
 | `st.set(level, summary)`, `st.field(name, json)` | A status, in its handler |
 | `ServiceStatus` (`level`, `summary`, `fields_json`) | A status a client got |
-| `Error` (`code()`, `message()`), `Result<T>` (`value`, `error`) | Every failure |
+| `Error` (`code()`, `message()`; the same class as `rata::Error`), `Result<T>` (`value`, `error`) | Every failure |
 | `name(Status)`, `name(Level)` | `"ok"`, `"warn"`, `"error"` |
-| `version()`, `RATA_RMP_VERSION_STRING` | The library's version, and the header's |
+| `rata::version()`, `RATA_VERSION_STRING` | The library's version, and the header's |
 
 <!-- nav -->
-[← 38. Getting started with C++](getting-started.md) · [Contents](../../README.md) · [40. Getting started with Python →](../python/getting-started.md)
+[← 44. Evaluating REX](rex.md) · [Contents](../../README.md) · [46. Getting started with Python →](../python/getting-started.md)
 <!-- /nav -->

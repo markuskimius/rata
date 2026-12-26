@@ -149,6 +149,23 @@ impl Value {
         Value::Object(Arc::new(o))
     }
 
+    /// The value as compact JSON text, as `to_json()` writes it. A
+    /// function, or a float that is not finite, is the error
+    /// `rex.value.json`.
+    pub fn to_json(&self) -> Result<String, Error> {
+        let mut out = String::new();
+        super::json::write(self, &mut out)?;
+        Ok(out)
+    }
+
+    /// A value from JSON text, as `from_json()` reads it: objects keep
+    /// their keys' order, and integers that fit an `int` are ints. Text
+    /// that is not JSON, or nests deeper than `max_depth`, is an error
+    /// (`rex.value.json`, `rex.limit.nesting`).
+    pub fn from_json(text: &str, max_depth: u32) -> Result<Value, Error> {
+        super::json::parse(text, max_depth)
+    }
+
     /// Deep equality, as `==` defines it. Comparing functions is an
     /// error.
     pub fn equals(&self, other: &Value) -> Result<bool, Error> {
@@ -348,5 +365,35 @@ impl From<Vec<Value>> for Value {
 impl From<Object> for Value {
     fn from(o: Object) -> Value {
         Value::object(o)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn json_round_trip() {
+        let v = Value::from_json(r#"{"b":[1,2.5,"x",null,true],"a":{}}"#, 16).unwrap();
+        assert_eq!(
+            v.to_json().unwrap(),
+            r#"{"b":[1,2.5,"x",null,true],"a":{}}"#
+        );
+        assert_eq!(
+            v.to_string(),
+            r#"{"b": [1, 2.5, "x", null, true], "a": {}}"#
+        );
+        assert_eq!(
+            Value::from_json("[[[1]]]", 2).unwrap_err().code,
+            "rex.limit.nesting"
+        );
+        assert_eq!(
+            Value::from_json("{nope", 16).unwrap_err().code,
+            "rex.value.json"
+        );
+        assert_eq!(
+            Value::Float(f64::NAN).to_json().unwrap_err().code,
+            "rex.value.json"
+        );
     }
 }

@@ -30,7 +30,8 @@ const LAUNCH_WAIT: Duration = Duration::from_secs(10);
 /// The rata-cron program that runs runners.
 ///
 /// That is this program when it is rata-cron (or a copy of it), or else
-/// `rata-cron` next to it (for `rata job`). On Windows, runners run from a
+/// `rata-cron` next to it (for `rata job`), or else `rata-cron` on `PATH`
+/// (for other programs using the library, such as one in C). On Windows, runners run from a
 /// copy with the version in its name, `$RATA\work\run\bin\rata-cron-<version>.exe`,
 /// because a runner can outlive RATA_CRON and would otherwise keep the
 /// file RATA_CRON is started from open, so it could not be replaced after
@@ -44,14 +45,18 @@ pub fn runner_exe(rata: &Rata) -> io::Result<PathBuf> {
     let exe = if is_cron {
         me
     } else {
-        let sibling = me.with_file_name(format!("{PROGRAM}{}", std::env::consts::EXE_SUFFIX));
-        if !sibling.is_file() {
+        let file = format!("{PROGRAM}{}", std::env::consts::EXE_SUFFIX);
+        let sibling = me.with_file_name(&file);
+        if sibling.is_file() {
+            sibling
+        } else if let Some(found) = on_path(&file) {
+            found
+        } else {
             return Err(io::Error::new(
                 io::ErrorKind::NotFound,
-                format!("{} not found", sibling.display()),
+                format!("{} not found, and no {file} on PATH", sibling.display()),
             ));
         }
-        sibling
     };
     #[cfg(windows)]
     {
@@ -62,6 +67,15 @@ pub fn runner_exe(rata: &Rata) -> io::Result<PathBuf> {
         let _ = rata;
         Ok(exe)
     }
+}
+
+/// The first `file` in a folder of `PATH`.
+fn on_path(file: &str) -> Option<PathBuf> {
+    let path = std::env::var_os("PATH")?;
+    std::env::split_paths(&path)
+        .filter(|d| d.is_absolute())
+        .map(|d| d.join(file))
+        .find(|p| p.is_file())
 }
 
 /// The name of the Windows runner copy for this version.

@@ -932,9 +932,6 @@ fn ctrl_break(_pid: u32, _allowed: &[u32]) -> u8 {
     EXIT_FAILED
 }
 
-/// How long `rata status -v` waits for each service's `status`.
-const STATUS_WAIT: std::time::Duration = std::time::Duration::from_secs(3);
-
 /// Ask each of `names` for its RMP `status`, all at once, for `rata status
 /// -v`.
 fn ask_statuses(
@@ -942,30 +939,8 @@ fn ask_statuses(
     config: &crate::config::Config,
     names: &[&str],
 ) -> std::collections::BTreeMap<String, crate::rmp::status::Answer> {
-    use crate::rmp::status::{self, Answer};
-    let asks: Vec<_> = names
-        .iter()
-        .map(|&name| {
-            let opts = crate::rmp::setup::client_options(rata, config, name);
-            let handle = std::thread::spawn(move || match opts {
-                Ok(mut o) => {
-                    o.connect_timeout = o.connect_timeout.min(STATUS_WAIT);
-                    o.request_timeout = o.request_timeout.min(STATUS_WAIT);
-                    status::ask(o)
-                }
-                Err(e) => Answer::Failed(format!("cannot ask for status: {e}")),
-            });
-            (name.to_string(), handle)
-        })
-        .collect();
-    asks.into_iter()
-        .map(|(name, h)| {
-            let a = h
-                .join()
-                .unwrap_or_else(|_| Answer::Failed("asking for status failed".into()));
-            (name, a)
-        })
-        .collect()
+    use crate::rmp::status;
+    status::ask_all(rata, config, names, status::ASK_WAIT)
 }
 
 /// The `status` line of `rata status -v`: the level and summary a service
@@ -983,23 +958,6 @@ fn status_line(a: &crate::rmp::status::Answer) -> String {
         }
         Answer::NotOffered => "none (the service has no status topic)".into(),
         Answer::Failed(why) => format!("ERROR  {why}"),
-    }
-}
-
-/// A reported status in `rata status --json`: `answered` with the level,
-/// summary, and the service's own fields; `none` (no status topic); or
-/// `failed` with why.
-fn status_json(a: &crate::rmp::status::Answer) -> serde_json::Value {
-    use crate::rmp::status::Answer;
-    match a {
-        Answer::Status(s) => serde_json::json!({
-            "result": "answered",
-            "level": s.level.as_str(),
-            "summary": s.summary,
-            "fields": s.fields,
-        }),
-        Answer::NotOffered => serde_json::json!({ "result": "none" }),
-        Answer::Failed(why) => serde_json::json!({ "result": "failed", "message": why }),
     }
 }
 
@@ -1036,28 +994,6 @@ fn rmp_secret(secret: &Option<crate::config::SecretSetting>) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn status_json_shapes() {
-        use crate::rmp::status::{Answer, ServiceStatus};
-        assert_eq!(
-            status_json(&Answer::Status(
-                ServiceStatus::warn("feed behind").field("lag_ms", 4120)
-            )),
-            serde_json::json!({
-                "result": "answered", "level": "warn", "summary": "feed behind",
-                "fields": {"lag_ms": 4120},
-            })
-        );
-        assert_eq!(
-            status_json(&Answer::NotOffered),
-            serde_json::json!({"result": "none"})
-        );
-        assert_eq!(
-            status_json(&Answer::Failed("does not answer on RMP: x".into())),
-            serde_json::json!({"result": "failed", "message": "does not answer on RMP: x"})
-        );
-    }
 
     #[test]
     fn status_lines() {

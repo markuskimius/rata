@@ -10,7 +10,7 @@
 #include <iostream>
 #include <string>
 
-#include "rata_rmp.hpp"
+#include "rata.hpp"
 
 using namespace rata::rmp;
 
@@ -19,7 +19,7 @@ int main(int argc, char** argv) {
     if (service == "--version") {
         // The header's version, which the program was built with, and the
         // library's, which it runs with.
-        std::cout << "built with " << RATA_RMP_VERSION_STRING << ", running " << version() << "\n";
+        std::cout << "built with " << RATA_VERSION_STRING << ", running " << rata::version() << "\n";
         return 0;
     }
 

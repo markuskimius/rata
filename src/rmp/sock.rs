@@ -10,7 +10,7 @@ use std::time::Duration;
 /// the BSDs), but `write_vectored` is `writev`, which can't: writing to a
 /// connection the peer closed then raises SIGPIPE, which kills a program
 /// that hasn't ignored it. Rust programs ignore it from the start, but C
-/// and C++ programs using librata_rmp don't, and rustls writes vectored.
+/// and C++ programs using librata don't, and rustls writes vectored.
 /// So every TLS write goes through this, whose vectored write is one plain
 /// write (of the first non-empty buffer). On Apple systems, `apply` sets
 /// `SO_NOSIGPIPE` instead, since their `send` has no `MSG_NOSIGNAL`.

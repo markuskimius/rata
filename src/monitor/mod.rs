@@ -39,7 +39,8 @@ pub mod sample;
 mod serve;
 pub mod signal;
 pub mod store;
-#[cfg(any(feature = "cli", feature = "rmp"))]
+// Without the CLI or RMP, only `status_json` is used.
+#[cfg_attr(not(any(feature = "cli", feature = "rmp")), allow(dead_code))]
 pub(crate) mod view;
 
 use std::io::Write;
@@ -48,6 +49,7 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 pub use config::MonitorConfig;
 pub use sample::Sample;
+pub use view::status_json;
 
 use crate::config::Config;
 use crate::env::Rata;

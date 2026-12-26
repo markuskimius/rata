@@ -1,0 +1,23 @@
+line_endings = "LF"
+language = "C"
+include_guard = "RATA_H"
+cpp_compat = true
+documentation_style = "c99"
+style = "type"
+usize_is_size_t = true
+header = """/*
+ * rata.h: librata, the C interface to rata (part of rata-dev): a rata
+ * install and its services, the monitor and jobs, REX, the rata datetime
+ * format, and RMP, the rata messaging protocol.
+ * Generated from dev/c/src by cbindgen; don't edit by hand.
+ * The book's C chapters (docs/develop/c/) describe it.
+ */"""
+sys_includes = ["stddef.h", "stdint.h"]
+no_includes = true
+
+[export]
+include = ["rmp_issue", "rmp_error", "rata_path", "rata_rex_limit"]
+
+[enum]
+rename_variants = "ScreamingSnakeCase"
+prefix_with_name = true

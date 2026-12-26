@@ -11,6 +11,18 @@ use crate::monitor::check::Level;
 use crate::monitor::format;
 use crate::monitor::jobs::{self, Fact, JobItem, JobState, Phase, RunState};
 
+/// The `rata job --json` document, which RATA_CRON also serves on its RMP
+/// `status` topic: the jobs' level and summary, and each job with its
+/// schedule, next run, state file, and levels. `names` limits it to those
+/// jobs (matched as [`CronConfig::select`](super::CronConfig::select)
+/// does); empty, it covers every job in `cfg`.
+pub fn status_json(rata: &Rata, cfg: &super::CronConfig, names: &[String]) -> crate::Result<Value> {
+    let selected = cfg.select(names)?;
+    let now = jiff::ZonedDateTime::now();
+    let rows = rows(rata, &selected, &now);
+    Ok(to_json(&rows, now.timestamp()))
+}
+
 /// One job as `rata job status` shows it.
 pub(crate) struct Row<'a> {
     pub(crate) job: &'a Job,

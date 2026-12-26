@@ -506,6 +506,47 @@ pub fn status(rata: &Rata, services: &[&Service]) -> Vec<StatusReport> {
         .collect()
 }
 
+/// The `rata status --json` document for `services` (in that order):
+/// `{"version": 1, "services": [...]}`, each service its
+/// [`StatusReport`] plus, for a running local service with a port,
+/// `rmp_status`: what it answered on RMP's `status` topic
+/// ([`Answer::to_json`](crate::rmp::status::Answer::to_json)). The
+/// services are asked all at once, for at most
+/// [`ASK_WAIT`](crate::rmp::status::ASK_WAIT) each.
+#[cfg(feature = "rmp")]
+pub fn status_json(rata: &Rata, config: &Config, services: &[&Service]) -> serde_json::Value {
+    use crate::rmp::status;
+    let reports = self::status(rata, services);
+    let asks: Vec<&str> = services
+        .iter()
+        .zip(&reports)
+        .filter(|(s, r)| s.port.is_some() && r.state == State::Running)
+        .map(|(s, _)| s.name.as_str())
+        .collect();
+    let answers = status::ask_all(rata, config, &asks, status::ASK_WAIT);
+    status_document(&reports, &answers)
+}
+
+/// The `rata status --json` document from reports already made and the
+/// services' answers, by name.
+#[cfg(feature = "rmp")]
+pub fn status_document(
+    reports: &[StatusReport],
+    answers: &std::collections::BTreeMap<String, crate::rmp::status::Answer>,
+) -> serde_json::Value {
+    let services: Vec<serde_json::Value> = reports
+        .iter()
+        .map(|r| {
+            let mut v = serde_json::to_value(r).expect("status is serializable");
+            if let (Some(a), Some(m)) = (answers.get(&r.name), v.as_object_mut()) {
+                m.insert("rmp_status".into(), a.to_json());
+            }
+            v
+        })
+        .collect();
+    serde_json::json!({ "version": 1, "services": services })
+}
+
 /// The log files that may still be written to: the newest log of each
 /// service that is running. Every other file in `work/log` is closed.
 pub fn current_logs(rata: &Rata, config: &Config) -> Vec<PathBuf> {

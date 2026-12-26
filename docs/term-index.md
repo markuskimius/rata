@@ -55,12 +55,13 @@ defined there too.
 - **Daylight saving time**: [Schedules](jobs/schedules.md#time-and-runs-that-are-not-made-up), [Conventions](intro/conventions.md#the-rata-datetime-format)
 - **Deep equality**: [Operators and scope](rex/operators-and-scope.md#comparison)
 - **Destructuring**: [glossary](glossary.md#destructuring)
+- **Document**: [The monitor and jobs (C)](develop/c/monitor-and-jobs.md), [(C++)](develop/cpp/monitor-and-jobs.md), [glossary](glossary.md#document)
 - **`--dry-run`**: [Running rata archive](archive/running.md#trying-the-rules-first)
 - **Durations and sizes**: [Conventions](intro/conventions.md#durations-and-sizes)
 
 ## E
 
-- **Embedding REX**: [Embedding REX](develop/rust/embedding-rex.md)
+- **Embedding REX**: [Embedding REX](develop/rust/embedding-rex.md), [in C](develop/c/rex.md), [in C++](develop/cpp/rex.md)
 - **`Env` (REX)**: [Embedding REX](develop/rust/embedding-rex.md#the-environment)
 - **`env`, `os`**: [REX functions](reference/rex-functions.md#system)
 - **Error**: [Warnings and errors](develop/rmp/warnings-and-errors.md), [glossary](glossary.md#error)
@@ -113,7 +114,8 @@ defined there too.
 ## L
 
 - **Level**: [The status topic](rmp/status.md#the-status-document), [Conventions](intro/conventions.md#levels), [glossary](glossary.md#level)
-- **librata_rmp**: [C](develop/c/rmp.md), [C++](develop/cpp/rmp.md), [glossary](glossary.md#librata_rmp)
+- **librata**: [Getting started with C](develop/c/getting-started.md), [C++](develop/cpp/getting-started.md), [glossary](glossary.md#librata)
+- **librata_rmp**: [Upgrading](upgrading.md#upgrading-c-and-c-programs-to-rata-dev)
 - **Limits**: [protocol](reference/rmp-protocol.md#limits)
 - **Limits (REX)**: [REX errors](rex/errors.md#limits)
 - **Line marker**: [glossary](glossary.md#line-marker)
@@ -175,9 +177,13 @@ defined there too.
 - **`rata mon`**: [rata mon](monitoring/rata-mon.md)
 - **`rata start`, `stop`, `restart`, `status`**: [Starting and stopping](services/starting-and-stopping.md)
 - **`rata status -v`**: [RMP services in a rata install](rmp/services.md#seeing-them-with-rata-status--v), [The status topic](rmp/status.md#how-rata-status-uses-it), [Starting and stopping](services/starting-and-stopping.md#rmp-status)
+- **rata-dev**: [Developing with rata](develop/overview.md), [C](develop/c/getting-started.md), [glossary](glossary.md#rata-dev)
+- **`rata.h`, `rata.hpp`**: [C](develop/c/getting-started.md#the-library), [C++](develop/cpp/getting-started.md#the-library)
 - **`rata.package`, `rata.root`**: [Templates](rex/templates.md#predefined-names), [Packages](services/packages.md)
 - **`RATA_ALERT_*`**: [Notifications](monitoring/notifications.md#what-the-command-gets)
 - **RATA_CRON**: [Scheduled jobs](jobs/README.md), [How jobs run](jobs/how-jobs-run.md)
+- **`rata_error`**: [The install and its services (C)](develop/c/install-and-services.md#opening-an-install), [Evaluating REX (C)](develop/c/rex.md#errors)
+- **`rata_install`**: [The install and its services (C)](develop/c/install-and-services.md)
 - **`RATA_JOB`, `RATA_JOB_RUN`, `RATA_JOB_TRIGGER`**: [How jobs run](jobs/how-jobs-run.md#the-environment)
 - **`RATA_LOCK_TIMEOUT`**: [Starting and stopping](services/starting-and-stopping.md#one-command-at-a-time)
 - **RATA_MONITOR**: [Monitoring](monitoring/README.md), [Configuring the monitor](monitoring/configuring.md)
@@ -186,6 +192,7 @@ defined there too.
 - **`@reboot`, `@shutdown`**: [Schedules](jobs/schedules.md#reboot-and-shutdown)
 - **Remote service**: [RMP services in a rata install](rmp/services.md#local-and-remote-services), [Connecting two hosts](rmp/tls-and-secrets.md#connecting-two-hosts), [glossary](glossary.md#remote-service)
 - **Reply**: [What RMP is](rmp/what-is-rmp.md#requests-and-replies), [protocol](reference/rmp-protocol.md#reply), [glossary](glossary.md#reply)
+- **Report**: [The install and its services (C)](develop/c/install-and-services.md#starting-and-stopping), [(C++)](develop/cpp/install-and-services.md#starting-and-stopping), [glossary](glossary.md#report)
 - **Request**: [Sending requests](develop/rmp/sending-requests.md), [protocol](reference/rmp-protocol.md#request), [glossary](glossary.md#request)
 - **`request_timeout`**: [Sending requests](develop/rmp/sending-requests.md), [Errors a client sees](reference/rmp-errors.md)
 - **REX**: [glossary](glossary.md#rex)

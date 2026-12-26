@@ -143,12 +143,24 @@ const BOOK: &[(Kind, &str, Option<&str>, &[Group])] = &[
             (
                 "C",
                 None,
-                &["develop/c/getting-started.md", "develop/c/rmp.md"],
+                &[
+                    "develop/c/getting-started.md",
+                    "develop/c/install-and-services.md",
+                    "develop/c/monitor-and-jobs.md",
+                    "develop/c/rex.md",
+                    "develop/c/rmp.md",
+                ],
             ),
             (
                 "C++",
                 None,
-                &["develop/cpp/getting-started.md", "develop/cpp/rmp.md"],
+                &[
+                    "develop/cpp/getting-started.md",
+                    "develop/cpp/install-and-services.md",
+                    "develop/cpp/monitor-and-jobs.md",
+                    "develop/cpp/rex.md",
+                    "develop/cpp/rmp.md",
+                ],
             ),
             (
                 "Python",
@@ -271,6 +283,11 @@ const SECTIONS: &[&str] = &[
 
 const MARKER: &str = "<!-- example: ";
 
+/// Pages of a language's chapters whose code is checked another way, not
+/// as regions of examples: the Rust crate chapters (src/rex/tests.rs has
+/// the embedding example).
+const OWN_TESTS: &[&str] = &["develop/rust/crate.md", "develop/rust/embedding-rex.md"];
+
 /// Held by every test that may rewrite pages (with `RATA_WRITE_DOCS`), so
 /// two of them never write the same page at once.
 static PAGES: std::sync::Mutex<()> = std::sync::Mutex::new(());
@@ -288,16 +305,23 @@ fn docs() -> PathBuf {
 }
 
 /// Each language's pages with example blocks (its RMP chapter first, then
-/// its getting-started chapter), its code fence language, and its example
-/// folder.
+/// every other page of its folder in `BOOK`), its code fence language,
+/// and its example folder.
 fn existing_guides() -> Vec<(Vec<PathBuf>, &'static str, PathBuf)> {
     GUIDES
         .iter()
         .map(|(f, lang, dir, _)| {
-            let folder = docs().join("develop").join(f);
-            let pages = ["rmp.md", "getting-started.md"]
+            let prefix = format!("develop/{f}/");
+            let rmp = format!("{prefix}rmp.md");
+            let others = BOOK
                 .iter()
-                .map(|p| folder.join(p))
+                .flat_map(|(_, _, _, groups)| groups.iter())
+                .flat_map(|(_, _, files)| files.iter())
+                .filter(|p| p.starts_with(&prefix) && **p != rmp && !OWN_TESTS.contains(p))
+                .map(|p| p.to_string());
+            let pages = std::iter::once(rmp.clone())
+                .chain(others)
+                .map(|p| docs().join(p))
                 .filter(|p| p.exists())
                 .collect::<Vec<_>>();
             (pages, *lang, repo().join("rmp/examples").join(dir))
@@ -507,7 +531,7 @@ fn example_blocks_match_the_examples() {
             for region in regions(&path).keys() {
                 if !used.contains(&(rel.clone(), region.clone())) {
                     failures.push(format!(
-                        "{rel}#{region} is not shown in {lang_name} or its getting-started chapter"
+                        "{rel}#{region} is not shown in {lang_name} or another chapter of its language"
                     ));
                 }
             }

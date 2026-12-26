@@ -1,5 +1,5 @@
 // json_lite.hpp: just enough JSON for the PRICES examples, so they need no
-// other library. rata_rmp.hpp passes content as JSON text; a real program
+// other library. rata.hpp passes content as JSON text; a real program
 // would read and write it with a JSON library of its choice (such as
 // nlohmann/json, RapidJSON, or simdjson).
 //

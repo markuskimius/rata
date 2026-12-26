@@ -1,7 +1,7 @@
-# 40. Getting started with Python
+# 46. Getting started with Python
 
 <!-- nav -->
-[← 39. RMP in C++](../cpp/rmp.md) · [Contents](../../README.md) · [41. RMP in Python →](rmp.md)
+[← 45. RMP in C++](../cpp/rmp.md) · [Contents](../../README.md) · [47. RMP in Python →](rmp.md)
 <!-- /nav -->
 
 This chapter sets up a Python project that uses rata, and ends with a
@@ -238,5 +238,5 @@ for the examples, in
   for every language.
 
 <!-- nav -->
-[← 39. RMP in C++](../cpp/rmp.md) · [Contents](../../README.md) · [41. RMP in Python →](rmp.md)
+[← 45. RMP in C++](../cpp/rmp.md) · [Contents](../../README.md) · [47. RMP in Python →](rmp.md)
 <!-- /nav -->

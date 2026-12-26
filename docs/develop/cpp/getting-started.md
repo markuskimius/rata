@@ -1,52 +1,63 @@
-# 38. Getting started with C++
+# 41. Getting started with C++
 
 <!-- nav -->
-[← 37. RMP in C](../c/rmp.md) · [Contents](../../README.md) · [39. RMP in C++ →](rmp.md)
+[← 40. RMP in C](../c/rmp.md) · [Contents](../../README.md) · [42. The install and its services →](install-and-services.md)
 <!-- /nav -->
 
-C++ programs use rata through `rata_rmp.hpp`, a header-only C++17
-wrapper over `librata_rmp`, the C library ([Getting started with
+C++ programs use rata through `rata.hpp`, a header-only C++17 wrapper
+over `librata`, the C library of rata-dev ([Getting started with
 C](../c/getting-started.md)). It gives the library's objects RAII types,
-takes lambdas for handlers, and throws exceptions for errors. This
-chapter installs it, writes and builds a first program, and sets up a
-project. [RMP in C++](rmp.md) then covers what the library offers.
+returns `std::string` and `std::vector`, takes lambdas for handlers, and
+throws exceptions for errors. This chapter installs it, writes and builds
+a first program, and sets up a project. The chapters after it cover what
+the library offers.
 
 ## The library
 
-Today the library offers one of rata's features:
-[RMP](../../rmp/what-is-rmp.md), the rata messaging protocol. That
-includes a blocking client and a server, TLS and secrets, connecting to a
-service by its name in a rata install, and the [`status`
-topic](../../rmp/status.md). A later release will cover more of rata, and
-the library will get a new name then.
+The library offers what the [rata crate](../rust/crate.md) offers Rust
+programs:
 
-- `rata_rmp.hpp` needs a C++17 compiler. Everything in it is in the
-  namespace `rata::rmp`.
-- It includes `rata_rmp.h` and calls `librata_rmp`, so a C++ program links
-  the same static or shared library as a C program.
-- Every call that can fail throws `rata::rmp::Error`, with a `code()` a
-  program can test and a `message()` for people. `try_connect`,
-  `try_request`, and `try_status` return a `Result` instead, for code
-  that avoids exceptions.
+- **A rata install and its services** (`rata::Install`): its
+  configuration, which services are running, and starting, stopping,
+  and restarting them ([The install and its
+  services](install-and-services.md)).
+- **The monitor and jobs**: the documents `rata mon --json` and `rata
+  job --json` print, and starting and stopping jobs ([The monitor and
+  jobs](monitor-and-jobs.md)).
+- **REX** (`rata::rex::Env`): expressions and TOML templates, and the
+  rata datetime format (`rata::datetime`) ([Evaluating REX](rex.md)).
+- **[RMP](../../rmp/what-is-rmp.md)** (`rata::rmp`), the rata messaging
+  protocol: a blocking client and a server, TLS and secrets, connecting
+  to a service by its name, and the [`status`
+  topic](../../rmp/status.md) ([RMP in C++](rmp.md)).
 
-It runs where the C library does: Linux (x86-64 and ARM64, with glibc),
-macOS 11 and later, and Windows (x86-64 and ARM64, with MSVC).
+About the wrapper:
+
+- `rata.hpp` needs a C++17 compiler. Everything in it is in the
+  namespace `rata`.
+- It includes `rata.h` and calls `librata`, so a C++ program links the
+  same static or shared library as a C program.
+- Every call that can fail throws `rata::Error`, with a `code()` a
+  program can test and a `message()` for people (`rata::rmp::Error` is
+  the same class). RMP's `try_connect`, `try_request`, and `try_status`
+  return a `Result` instead, for code that avoids exceptions.
+
+It runs where the C library does: Linux (x86-64 and ARM64, with glibc or
+musl), macOS 11 and later, and Windows (x86-64 and ARM64, with MSVC).
 
 ## Installing
 
-`rata_rmp.hpp` comes with the C library. Install that, by any of the
-ways in [the C chapter](../c/getting-started.md#installing):
+`rata.hpp` comes with the C library. Install that, by any of the ways in
+[the C chapter](../c/getting-started.md#installing):
 
-- **A release archive** (`librata_rmp-X.Y.Z-TARGET.tar.gz`, `.zip` on
+- **A release archive** (`rata-dev-X.Y.Z-TARGET.tar.gz`, `.zip` on
   Windows) from a GitHub release tagged `rmp-vX.Y.Z`. It is an install
-  prefix: `include/` (`rata_rmp.h` and `rata_rmp.hpp`), `lib/` (the
-  libraries, `pkgconfig/`, and `cmake/rata_rmp/`), `bin/` on Windows
-  (`rata_rmp.dll`), and `share/doc/rata_rmp/`. This book puts it in
-  `/opt/rata_rmp`.
-- **Homebrew**, from the next RMP release: `brew install
-  markuskimius/tap/librata-rmp`. Its prefix is `$(brew --prefix
-  librata-rmp)`.
-- **From source**: `rmp/c/package.sh /opt/rata_rmp` in the rata
+  prefix: `include/` (`rata.h` and `rata.hpp`), `lib/` (the libraries,
+  `pkgconfig/`, and `cmake/rata/`), `bin/` on Windows (`rata.dll`), and
+  `share/doc/rata-dev/`. This book puts it in `/opt/rata-dev`.
+- **Homebrew**, from the next release: `brew install
+  markuskimius/tap/rata-dev`. Its prefix is `$(brew --prefix rata-dev)`.
+- **From source**: `dev/c/package.sh /opt/rata-dev` in the rata
   repository makes the same prefix.
 
 ## A first program
@@ -54,14 +65,14 @@ ways in [the C chapter](../c/getting-started.md#installing):
 `monitor_status` asks a service of your rata install for its status and
 prints it: the monitor, RATA_MONITOR, unless you name another. It needs
 `RATA` set to the install (the folder `rata init` made), with the service
-running.
+running. It uses RMP; the next chapters read an install directly.
 
 <!-- example: rmp/examples/cpp/monitor_status.cpp#main -->
 ```cpp
 #include <iostream>
 #include <string>
 
-#include "rata_rmp.hpp"
+#include "rata.hpp"
 
 using namespace rata::rmp;
 
@@ -70,7 +81,7 @@ int main(int argc, char** argv) {
     if (service == "--version") {
         // The header's version, which the program was built with, and the
         // library's, which it runs with.
-        std::cout << "built with " << RATA_RMP_VERSION_STRING << ", running " << version() << "\n";
+        std::cout << "built with " << RATA_VERSION_STRING << ", running " << rata::version() << "\n";
         return 0;
     }
 
@@ -119,8 +130,8 @@ own to build them.
 
 ### pkg-config
 
-The pkg-config packages are the C library's: `rata_rmp` for the shared
-library, `rata_rmp_static` for the static one. Point `PKG_CONFIG_PATH`
+The pkg-config packages are the C library's: `rata` for the shared
+library, `rata_static` for the static one. Point `PKG_CONFIG_PATH`
 at the prefix's `lib/pkgconfig`, unless it is a prefix pkg-config
 already searches. The example's `Makefile`:
 
@@ -128,63 +139,63 @@ already searches. The example's `Makefile`:
 # Builds monitor_status, the first program of
 # docs/develop/cpp/getting-started.md, with pkg-config: `make` links the
 # shared library, with an rpath so the program finds it when it runs;
-# `make RATA_RMP=rata_rmp_static` links the static one.
-RATA_RMP = rata_rmp
-CXXFLAGS += -std=c++17 $(shell pkg-config --cflags $(RATA_RMP))
-LDFLAGS  += -Wl,-rpath,$(shell pkg-config --variable=libdir $(RATA_RMP))
-LDLIBS   += $(shell pkg-config --libs $(RATA_RMP))
+# `make RATA_PKG=rata_static` links the static one.
+RATA_PKG = rata
+CXXFLAGS += -std=c++17 $(shell pkg-config --cflags $(RATA_PKG))
+LDFLAGS  += -Wl,-rpath,$(shell pkg-config --variable=libdir $(RATA_PKG))
+LDLIBS   += $(shell pkg-config --libs $(RATA_PKG))
 
 monitor_status: monitor_status.cpp
 ```
 
 ```sh
-export PKG_CONFIG_PATH=/opt/rata_rmp/lib/pkgconfig
+export PKG_CONFIG_PATH=/opt/rata-dev/lib/pkgconfig
 make                              # the shared library
-make -B RATA_RMP=rata_rmp_static  # or the static one
+make -B RATA_PKG=rata_static      # or the static one
 ```
 
 Without make, the same in one line each:
 
 ```sh
-c++ -std=c++17 monitor_status.cpp $(pkg-config --cflags --libs rata_rmp) -Wl,-rpath,/opt/rata_rmp/lib -o monitor_status
-c++ -std=c++17 monitor_status.cpp $(pkg-config --cflags --libs rata_rmp_static) -o monitor_status
+c++ -std=c++17 monitor_status.cpp $(pkg-config --cflags --libs rata) -Wl,-rpath,/opt/rata-dev/lib -o monitor_status
+c++ -std=c++17 monitor_status.cpp $(pkg-config --cflags --libs rata_static) -o monitor_status
 ```
 
 ### CMake
 
-The prefix's CMake package, `rata_rmp`, has a target for the wrapper,
-`rata_rmp::cpp`: it links the shared library (`rata_rmp::rata_rmp`) and
-asks for C++17. The example's `CMakeLists.txt`:
+The prefix's CMake package, `rata`, has a target for the wrapper,
+`rata::cpp`: it links the shared library (`rata::rata`) and asks for
+C++17. The example's `CMakeLists.txt`:
 
 ```cmake
 # Builds monitor_status, the first program of
 # docs/develop/cpp/getting-started.md, with CMake:
 #
-#   cmake -S . -B build -DCMAKE_PREFIX_PATH=/opt/rata_rmp
+#   cmake -S . -B build -DCMAKE_PREFIX_PATH=/opt/rata-dev
 #   cmake --build build
 cmake_minimum_required(VERSION 3.16)
 project(monitor_status CXX)
 set(CMAKE_EXPORT_COMPILE_COMMANDS ON)  # build/compile_commands.json, for clangd
 
-find_package(rata_rmp REQUIRED)
+find_package(rata REQUIRED)
 add_executable(monitor_status monitor_status.cpp)
-target_link_libraries(monitor_status PRIVATE rata_rmp::cpp)
+target_link_libraries(monitor_status PRIVATE rata::cpp)
 ```
 
 ```sh
-cmake -S . -B build -DCMAKE_PREFIX_PATH=/opt/rata_rmp
+cmake -S . -B build -DCMAKE_PREFIX_PATH=/opt/rata-dev
 cmake --build build
 ./build/monitor_status
 ```
 
-For a static build, link `rata_rmp::static` and ask for C++17 yourself:
+For a static build, link `rata::static` and ask for C++17 yourself:
 
 ```cmake
-target_link_libraries(monitor_status PRIVATE rata_rmp::static)
+target_link_libraries(monitor_status PRIVATE rata::static)
 target_compile_features(monitor_status PRIVATE cxx_std_17)
 ```
 
-`find_package(rata_rmp X.Y.Z REQUIRED)` asks for a version, with
+`find_package(rata X.Y.Z REQUIRED)` asks for a version, with
 Cargo's rules before 1.0 ([the C chapter](../c/getting-started.md#cmake)
 has them).
 
@@ -197,9 +208,9 @@ explains it, and how a program finds the shared library):
   with its own environment, so a shared library found through
   `LD_LIBRARY_PATH` or `DYLD_LIBRARY_PATH` in your shell isn't found under
   rata.
-- **Windows:** link `lib\rata_rmp.lib` (the import library) and put
-  `bin\rata_rmp.dll` next to the program, or link
-  `lib\rata_rmp_static.lib`; the CMake targets do either.
+- **Windows:** link `lib\rata.lib` (the import library) and put
+  `bin\rata.dll` next to the program, or link `lib\rata_static.lib`;
+  the CMake targets do either.
 
 ## Editors
 
@@ -213,16 +224,17 @@ and others) need the compiler's flags, C++17 included:
   folder, one per line:
 
   ```sh
-  { echo -std=c++17; pkg-config --cflags rata_rmp | tr ' ' '\n'; } > compile_flags.txt
+  { echo -std=c++17; pkg-config --cflags rata | tr ' ' '\n'; } > compile_flags.txt
   ```
 
 ## Versions
 
-`rata::rmp::version()` returns the version of the library the program
-runs with (`rmp_version()`), which can be newer than the header's when the
+`rata::version()` returns the version of the library the program runs
+with (`rata_version()`), which can be newer than the header's when the
 library is shared. The header's version is in the C header's macros:
-`RATA_RMP_VERSION_STRING` (such as `"X.Y.Z"`), and
-`RATA_RMP_VERSION_MAJOR`, `_MINOR`, and `_PATCH`. `monitor_status
+`RATA_VERSION_STRING` (such as `"X.Y.Z"`), and `RATA_VERSION_MAJOR`,
+`_MINOR`, and `_PATCH`. `rata::abi_version()` is the library's interface
+version, `RATA_ABI_VERSION` the header's. `monitor_status
 --version` prints both:
 
 ```text
@@ -232,8 +244,13 @@ built with 0.0.6, running 0.0.6
 
 ## Where next
 
+- [The install and its services](install-and-services.md): an
+  install's configuration, and its services' state.
+- [The monitor and jobs](monitor-and-jobs.md): the system's health, and
+  running jobs.
+- [Evaluating REX](rex.md): expressions and templates in a program.
 - [RMP in C++](rmp.md): writing a service and its client, step by step.
 
 <!-- nav -->
-[← 37. RMP in C](../c/rmp.md) · [Contents](../../README.md) · [39. RMP in C++ →](rmp.md)
+[← 40. RMP in C](../c/rmp.md) · [Contents](../../README.md) · [42. The install and its services →](install-and-services.md)
 <!-- /nav -->

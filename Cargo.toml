@@ -146,6 +146,10 @@ required-features = ["cli"]
 name = "reference"
 required-features = ["cli"]
 
+[[test]]
+name = "library"
+required-features = ["cli"]
+
 # The profile that 'dist' will build with
 [profile.dist]
 inherits = "release"
