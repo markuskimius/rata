@@ -62,7 +62,9 @@ fn stop_without_freeing() {
         assert_eq!(rmp_server_stop(s, null_mut()), 0);
         assert_eq!(rmp_server_port(s, 0), 0);
         let e = c.request("ping", None::<&()>).unwrap_err();
-        assert!(e.code == "shutdown" || e.code == "closed", "{}", e.code);
+        // Usually the abort; on Windows a reset can arrive first and lose it.
+        let codes = ["shutdown", "closed", "connect_failed"];
+        assert!(codes.contains(&e.code.as_str()), "{}", e.code);
         assert_eq!(rmp_server_stop(s, null_mut()), 0); // again: nothing to do
         let mut err: rmp_error = std::mem::zeroed();
         assert_eq!(rmp_server_start(s, &mut err), -1); // can't start again

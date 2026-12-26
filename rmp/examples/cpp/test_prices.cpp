@@ -126,7 +126,9 @@ void test_report_and_info(Fixture& f) {
 void test_stop_aborts_clients(Fixture& f) {
     f.server.stop();  // stops it without destroying it
     Result<Reply> reply = f.client.try_request("price", std::string("\"AAPL\""));
-    CHECK(!reply && (reply.error->code() == "shutdown" || reply.error->code() == "closed"));
+    // Usually the abort; on Windows a reset can arrive first and lose it.
+    CHECK(!reply && (reply.error->code() == "shutdown" || reply.error->code() == "closed" ||
+                     reply.error->code() == "connect_failed"));
 }
 
 void test_unknown_topic(Fixture& f) {
