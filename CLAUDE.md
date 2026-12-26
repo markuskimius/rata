@@ -62,7 +62,9 @@ sync with any behavior change.
   `ServerOptions`/`ClientOptions`, trust, secrets, listen addresses:
   `localhost` = both loopbacks, loopback always added), `sock.rs` (socket2
   TCP settings; `listen` binds with `SO_EXCLUSIVEADDRUSE` on Windows and
-  `SO_REUSEADDR` elsewhere), `owner.rs` (owner-only folders and files: mode
+  `SO_REUSEADDR` elsewhere; `NoSigpipe`: every TLS write goes through it,
+  because rustls writes vectored and `writev` raises SIGPIPE, which kills a
+  C program using librata_rmp), `owner.rs` (owner-only folders and files: mode
   bits on Unix, access lists on Windows), `status.rs` (the `status` topic
   convention: `ServiceStatus`, `parse`, `ask`; `Topics::add_status` and
   `Client::status` use it, as do the monitor's poller and `rata status -v`),

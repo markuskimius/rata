@@ -14,6 +14,7 @@
 use super::auth;
 use super::id::IdGen;
 use super::msg::{self, AbortReason, Issue, Status, code, kind};
+use super::sock::NoSigpipe;
 use super::ws::{self, close, op};
 use serde::Serialize;
 use serde::de::DeserializeOwned;
@@ -135,14 +136,14 @@ pub struct Outgoing<'a> {
 
 enum Stream {
     Plain(TcpStream),
-    Tls(Box<rustls::StreamOwned<rustls::ClientConnection, TcpStream>>),
+    Tls(Box<rustls::StreamOwned<rustls::ClientConnection, NoSigpipe<TcpStream>>>),
 }
 
 impl Stream {
     fn tcp(&self) -> &TcpStream {
         match self {
             Stream::Plain(s) => s,
-            Stream::Tls(s) => &s.sock,
+            Stream::Tls(s) => &s.sock.0,
         }
     }
 }
@@ -277,7 +278,7 @@ impl Client {
                     .map_err(|e| Error::new(code::CONNECT_FAILED, format!("{}: {e}", opts.host)))?;
                 let conn = rustls::ClientConnection::new(cfg.clone(), name)
                     .map_err(|e| Error::new(code::CONNECT_FAILED, e.to_string()))?;
-                Stream::Tls(Box::new(rustls::StreamOwned::new(conn, sock)))
+                Stream::Tls(Box::new(rustls::StreamOwned::new(conn, NoSigpipe(sock))))
             }
         };
         let mut seed = [0u8; 8];

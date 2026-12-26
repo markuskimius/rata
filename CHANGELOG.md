@@ -8,6 +8,13 @@ follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
+- A C or C++ program using librata_rmp on Linux could be killed by
+  SIGPIPE when a TLS client closed its connection at the wrong moment:
+  rustls writes with `writev`, which can't suppress the signal. TLS writes
+  now go through plain `send` calls with `MSG_NOSIGNAL` (and sockets on
+  Apple systems set `SO_NOSIGPIPE`). Rust and Python programs ignore
+  SIGPIPE and weren't affected. Found by the C++ example's test.
+
 - The Python RMP client raises `RmpError` `invalid_message`, not
   `KeyError` or `AttributeError`, for a reply whose `error` list holds an
   issue without a valid `level`, `code`, or `message`, or for a message

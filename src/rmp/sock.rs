@@ -1,7 +1,36 @@
 //! TCP settings applied to RMP connections.
 
 use socket2::{SockRef, TcpKeepalive};
+use std::io::{self, Read, Write};
 use std::time::Duration;
+
+/// A socket whose writes never raise SIGPIPE when the peer has gone.
+///
+/// A plain `write` on a std or mio socket passes `MSG_NOSIGNAL` (Linux and
+/// the BSDs), but `write_vectored` is `writev`, which can't: writing to a
+/// connection the peer closed then raises SIGPIPE, which kills a program
+/// that hasn't ignored it. Rust programs ignore it from the start, but C
+/// and C++ programs using librata_rmp don't, and rustls writes vectored.
+/// So every TLS write goes through this, whose vectored write is one plain
+/// write (of the first non-empty buffer). On Apple systems, `apply` sets
+/// `SO_NOSIGPIPE` instead, since their `send` has no `MSG_NOSIGNAL`.
+pub(crate) struct NoSigpipe<S>(pub S);
+
+impl<S: Read> Read for NoSigpipe<S> {
+    fn read(&mut self, buf: &mut [u8]) -> io::Result<usize> {
+        self.0.read(buf)
+    }
+}
+
+impl<S: Write> Write for NoSigpipe<S> {
+    fn write(&mut self, buf: &[u8]) -> io::Result<usize> {
+        self.0.write(buf)
+    }
+    // No write_vectored: the default writes the first non-empty buffer with `write`.
+    fn flush(&mut self) -> io::Result<()> {
+        self.0.flush()
+    }
+}
 
 /// TCP settings for a connection. The defaults are RMP's.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -41,6 +70,8 @@ impl Default for Tuning {
 impl Tuning {
     /// Apply to a connected socket. Settings a platform lacks are skipped.
     pub fn apply(&self, s: SockRef<'_>) {
+        #[cfg(target_vendor = "apple")]
+        let _ = s.set_nosigpipe(true); // see NoSigpipe
         let _ = s.set_tcp_nodelay(self.nodelay);
         if let Some(idle) = self.keepalive.filter(|d| !d.is_zero()) {
             let ka = TcpKeepalive::new().with_time(idle);
@@ -141,5 +172,47 @@ mod listen_tests {
             let addr = a.local_addr().unwrap();
             assert!(listen(addr).is_err(), "{addr} was bound twice");
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::NoSigpipe;
+    use std::io::{self, IoSlice, Write};
+
+    /// Records how it was written to.
+    #[derive(Default)]
+    struct Spy {
+        writes: Vec<Vec<u8>>,
+        vectored: usize,
+    }
+
+    impl Write for Spy {
+        fn write(&mut self, buf: &[u8]) -> io::Result<usize> {
+            self.writes.push(buf.to_vec());
+            Ok(buf.len())
+        }
+        fn write_vectored(&mut self, _: &[IoSlice<'_>]) -> io::Result<usize> {
+            self.vectored += 1;
+            Ok(0)
+        }
+        fn flush(&mut self) -> io::Result<()> {
+            Ok(())
+        }
+    }
+
+    #[test]
+    fn vectored_writes_are_plain_writes() {
+        // rustls writes TLS records with write_vectored; it must reach the
+        // socket as `write` (send with MSG_NOSIGNAL), never writev.
+        let mut spy = Spy::default();
+        let mut w = NoSigpipe(&mut spy);
+        let n = w
+            .write_vectored(&[IoSlice::new(b""), IoSlice::new(b"abc"), IoSlice::new(b"de")])
+            .unwrap();
+        assert_eq!(n, 3);
+        w.write_all(b"xyz").unwrap();
+        assert_eq!(spy.vectored, 0);
+        assert_eq!(spy.writes, vec![b"abc".to_vec(), b"xyz".to_vec()]);
     }
 }

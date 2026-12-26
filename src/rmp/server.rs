@@ -16,6 +16,7 @@
 
 use super::auth::{self, Secret};
 use super::msg::{self, Issue, Level, ParseError, code, kind};
+use super::sock::NoSigpipe;
 use super::ws::{self, close, op};
 use mio::net::{TcpListener, TcpStream};
 use mio::{Events, Interest, Poll, Token, Waker};
@@ -702,7 +703,7 @@ impl Conn {
                     self.out.clear();
                 }
                 while tls.wants_write() {
-                    match tls.write_tls(&mut self.sock) {
+                    match tls.write_tls(&mut NoSigpipe(&mut self.sock)) {
                         Ok(_) => {}
                         Err(e) if e.kind() == io::ErrorKind::WouldBlock => return Ok(false),
                         Err(e) if e.kind() == io::ErrorKind::Interrupted => {}
@@ -744,7 +745,7 @@ impl Conn {
                 }
                 if let Err(e) = tls.process_new_packets() {
                     // Let rustls send its alert, then give up.
-                    let _ = tls.write_tls(&mut self.sock);
+                    let _ = tls.write_tls(&mut NoSigpipe(&mut self.sock));
                     return Err(io::Error::new(io::ErrorKind::InvalidData, e));
                 }
                 let mut got = 0;
@@ -991,7 +992,7 @@ impl Loop {
             }
             if let Some(t) = c.tls.as_mut() {
                 t.send_close_notify();
-                let _ = t.write_tls(&mut c.sock);
+                let _ = t.write_tls(&mut NoSigpipe(&mut c.sock));
             }
             if c.sock.shutdown(Shutdown::Write).is_err() {
                 return self.remove(slot);
@@ -1324,7 +1325,7 @@ impl Loop {
                 let _ = c.flush();
                 if let Some(t) = c.tls.as_mut() {
                     t.send_close_notify();
-                    let _ = t.write_tls(&mut c.sock);
+                    let _ = t.write_tls(&mut NoSigpipe(&mut c.sock));
                 }
             }
             self.remove(slot);
