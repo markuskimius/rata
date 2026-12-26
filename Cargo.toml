@@ -134,6 +134,10 @@ required-features = ["cli"]
 name = "rmp_examples"
 required-features = ["cli"]
 
+[[test]]
+name = "reference"
+required-features = ["cli"]
+
 # The profile that 'dist' will build with
 [profile.dist]
 inherits = "release"

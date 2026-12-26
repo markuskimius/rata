@@ -1063,7 +1063,13 @@ fn marker_lines(text: &str) -> Vec<String> {
 /// Whether `got` is what the book shows: the same lines, where a line of
 /// `want` ending in `...` stands for any line that starts with the rest.
 fn as_shown(got: &str, want: &str) -> bool {
-    let (got, want) = (marker_lines(got), marker_lines(want));
+    // The book shows paths with `/`; on Windows, `work\cfg\...` is printed.
+    let got = if cfg!(windows) {
+        got.replace('\\', "/")
+    } else {
+        got.to_string()
+    };
+    let (got, want) = (marker_lines(&got), marker_lines(want));
     got.len() == want.len()
         && got
             .iter()
