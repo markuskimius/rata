@@ -52,9 +52,11 @@ mod imp {
     }
 
     pub fn realtime(priority: u8) -> io::Result<()> {
-        let param = libc::sched_param {
-            sched_priority: libc::c_int::from(priority),
-        };
+        // Zeroed, then the priority: musl's sched_param has more fields than
+        // glibc's (for SCHED_SPORADIC), which a struct literal can't cover.
+        // SAFETY: sched_param is plain old data; all zeros is a valid value.
+        let mut param: libc::sched_param = unsafe { std::mem::zeroed() };
+        param.sched_priority = libc::c_int::from(priority);
         // SAFETY: param is valid; 0 is the calling thread.
         if unsafe { libc::sched_setscheduler(0, libc::SCHED_FIFO, &param) } == 0 {
             Ok(())

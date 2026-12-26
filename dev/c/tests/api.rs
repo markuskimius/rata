@@ -552,7 +552,10 @@ fn jobs_start_wait_and_stop() {
         let doc = take(rata_job_document(i, std::ptr::null(), 0, &mut err)).unwrap();
         let v: serde_json::Value = serde_json::from_str(&doc).unwrap();
         assert_eq!(v["level"], "error", "{doc}"); // FAIL failed; SLOW was stopped
+        // An unknown name among the names asked for is an error.
+        let n = names(&["slow", "nope"]);
         assert!(rata_job_document(i, n.1.as_ptr(), 2, &mut err).is_null());
+        assert_eq!(code(&err), "unknown_job");
         rata_install_free(i);
     }
 }
