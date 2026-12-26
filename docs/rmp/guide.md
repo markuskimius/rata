@@ -119,7 +119,9 @@ an `ok` reply, or a reply of its own, for warnings and errors.
   accepts, and its limits. Then `service.toml` alone decides them.
 
 When a service stops, it sends each client an abort with the code
-`shutdown` and closes the connections. Clients see the error `shutdown`.
+`shutdown` and closes the connections. Clients see the error `shutdown`,
+or, if the connection is reset before they read the abort (as can happen on
+Windows), `closed` or `connect_failed`. Either way, connect again.
 
 ## Warnings and errors
 

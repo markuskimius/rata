@@ -84,7 +84,8 @@ class PricesTest(unittest.TestCase):
         self.server.stop()
         with self.assertRaises(RmpError) as e:
             self.client.request("price", "AAPL")
-        self.assertIn(e.exception.code, ("shutdown", "closed"))
+        # Usually the abort; on Windows a reset can arrive first and lose it.
+        self.assertIn(e.exception.code, ("shutdown", "closed", "connect_failed"))
 
 
 if __name__ == "__main__":
