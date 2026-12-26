@@ -1,7 +1,7 @@
 # 17. Managing jobs with rata job
 
 <!-- nav -->
-[← 16. How jobs run](how-jobs-run.md) · [Contents](../README.md) · [Part V. Archiving →](../archive/README.md)
+[← 16. How jobs run](how-jobs-run.md) · [Contents](../README.md) · [Archiving →](../archive/README.md)
 <!-- /nav -->
 
 `rata job` shows the jobs in `cron.toml` and runs, stops, and restarts
@@ -153,5 +153,5 @@ rata's own. All of rata's exit codes are in
 [Exit codes](../reference/exit-codes.md).
 
 <!-- nav -->
-[← 16. How jobs run](how-jobs-run.md) · [Contents](../README.md) · [Part V. Archiving →](../archive/README.md)
+[← 16. How jobs run](how-jobs-run.md) · [Contents](../README.md) · [Archiving →](../archive/README.md)
 <!-- /nav -->

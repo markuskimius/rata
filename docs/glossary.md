@@ -33,14 +33,14 @@ A check the monitor runs with no configuration: `service.running`, `service.stat
 ### Built-in topic
 
 A topic every service answers, which no service can define itself: `info`
-and `ping`. See [Introduction](rmp/concepts/introduction.md#requests-and-replies).
+and `ping`. See [What RMP is](rmp/what-is-rmp.md#topics).
 
 ### Certificate authority
 
 The issuer whose signature a TLS client checks on a server's certificate.
 `rata install` creates one for each rata install and issues the
 install's server certificate with it. See
-[TLS and secrets](rmp/concepts/tls-and-secrets.md).
+[TLS and secrets](rmp/tls-and-secrets.md).
 
 ### Check
 
@@ -50,7 +50,7 @@ A rule that gives each item of one metric a level, from thresholds or a flag. Se
 
 A library helper that collects a request's warnings and errors, then says
 whether the request may go ahead or gives the reply to send. See
-[Warnings and errors](rmp/concepts/warnings-and-errors.md).
+[Warnings and errors](develop/rmp/warnings-and-errors.md).
 
 ### Client
 
@@ -60,7 +60,7 @@ A program that connects to a service and sends it requests.
 
 The files that let a CMake project use librata_rmp with
 `find_package(rata_rmp)` and the targets `rata_rmp::rata_rmp`,
-`rata_rmp::static`, and `rata_rmp::cpp`. See [C](rmp/languages/c.md#cmake).
+`rata_rmp::static`, and `rata_rmp::cpp`. See [C](develop/languages/c.md#cmake).
 
 ### Code
 
@@ -84,7 +84,8 @@ conformance`. It is for people writing an RMP library. See
 Connecting to a service with the settings of a rata install (`$RATA`):
 where it listens, which certificates to trust, and which secret to prove,
 from the service's entry in `service.toml`. See
-[Connecting](rmp/concepts/connecting.md).
+[RMP services in a rata install](rmp/services.md#settings-in-one-place)
+and [Connecting](develop/rmp/connecting.md).
 
 ### Content
 
@@ -98,7 +99,7 @@ Taking an array or object apart with a pattern, in `const`, a parameter, or `for
 
 An issue that can't be overridden, or a reply whose status is `error`:
 the request was not carried out. Also, a failed call in a client library,
-which carries a code. See [Warnings and errors](rmp/concepts/warnings-and-errors.md).
+which carries a code. See [Warnings and errors](develop/rmp/warnings-and-errors.md).
 
 ### Exact matching
 
@@ -116,7 +117,7 @@ The folder relative paths in REX's `glob` and `include` start from; `$RATA` for 
 
 The function a service runs to answer one topic. It gets the request and
 returns the content of an `ok` reply, or a reply with issues. See
-[Serving topics](rmp/concepts/serving-topics.md).
+[Serving topics](develop/rmp/serving-topics.md).
 
 ### Heartbeat
 
@@ -127,18 +128,18 @@ A command the monitor runs on a timer, so an outside service notices when the pi
 A string a client puts in a request, which the service copies into the
 reply, so the client can match replies to requests. Libraries generate
 one for each request unless the program gives its own. See
-[Sending requests](rmp/concepts/sending-requests.md).
+[Sending requests](develop/rmp/sending-requests.md).
 
 ### `ignore`
 
 The list of warning codes a client sends with a request to override
-those warnings. See [Warnings and errors](rmp/concepts/warnings-and-errors.md).
+those warnings. See [Warnings and errors](develop/rmp/warnings-and-errors.md).
 
 ### Import library
 
 On Windows, the small `.lib` a program links against to use a DLL:
 `rata_rmp.lib` for `rata_rmp.dll` (the static library is
-`rata_rmp_static.lib`). See [C](rmp/languages/c.md#windows).
+`rata_rmp_static.lib`). See [C](develop/languages/c.md#windows).
 
 ### Include
 
@@ -152,7 +153,7 @@ The folder named by `RATA`, holding one rata setup's configuration, logs, and da
 
 One problem in a reply: a level (`warn` or `error`), a code, a message,
 and an optional detail. See
-[Introduction](rmp/concepts/introduction.md#requests-and-replies).
+[What RMP is](rmp/what-is-rmp.md#requests-and-replies).
 
 ### Item
 
@@ -169,11 +170,17 @@ How serious something is: `ok`, `warn`, or `error`, the only levels rata uses. A
 ### librata_rmp
 
 The C library (and, with `rata_rmp.hpp`, the C++ one), built from the Rust
-library. See [C](rmp/languages/c.md) and [C++](rmp/languages/cpp.md).
+library. See [C](develop/languages/c.md) and [C++](develop/languages/cpp.md).
 
 ### Line marker
 
 A `#@` comment in `work/cfg` naming the source file and line of the next line, and the include chain. See [Templates](rex/templates.md#line-markers).
+
+### Local service
+
+A service in `service.toml` with `start`: rata starts, stops, and watches
+it, and it serves RMP if it has a `port`. See
+[RMP services in a rata install](rmp/services.md#local-and-remote-services).
 
 ### Lost run
 
@@ -182,7 +189,7 @@ A job run whose runner died before the job ended; it has no exit code. See [How 
 ### `max_inflight`
 
 How many requests may wait for replies at once on one connection (64 by
-default); more get the error `busy`. See [Slow work](rmp/concepts/slow-work.md).
+default); more get the error `busy`. See [Slow work](develop/rmp/slow-work.md).
 
 ### Near miss
 
@@ -212,7 +219,7 @@ A folder directly under `$RATA` (`core`, or an add-on) with `cfg/`, `include/`, 
 
 The tool (also `pkgconf`) that gives a C or C++ build the compiler and
 linker flags for librata_rmp, from `rata_rmp.pc`. See
-[C](rmp/languages/c.md#pkg-config).
+[C](develop/languages/c.md#pkg-config).
 
 ### Predefined names
 
@@ -222,7 +229,7 @@ The names `rata install` defines in every template: `rata.root`, `rata.version`,
 
 The example service every chapter builds: it keeps a table of prices,
 with the topics `price`, `set`, `report`, and `status`. See
-[Introduction](rmp/concepts/introduction.md#requests-and-replies).
+[The PRICES example](develop/rmp/prices.md#prices).
 
 ### Program copy
 
@@ -232,7 +239,7 @@ On Windows, the copy in `work\run\bin` that `rata start` runs, so a running serv
 
 The command line by which rata recognizes a service's running process,
 when it differs from `start`. See
-[Running under rata](rmp/concepts/running-under-rata.md).
+[Running your service under rata](develop/rmp/running-under-rata.md#what-the-program-must-do).
 
 ### RATA (environment variable)
 
@@ -246,18 +253,18 @@ How rata writes times: local time with nanoseconds, the UTC offset, and a mark f
 
 A service in `service.toml` without `start`: rata doesn't run it, but
 clients connect to it by name. See
-[Running under rata](rmp/concepts/running-under-rata.md).
+[RMP services in a rata install](rmp/services.md#local-and-remote-services).
 
 ### Reply
 
 What a service sends back for each request: a status, and content or a
 list of issues. See
-[Introduction](rmp/concepts/introduction.md#requests-and-replies).
+[What RMP is](rmp/what-is-rmp.md#requests-and-replies).
 
 ### Request
 
 What a client sends: a topic, an optional id, optional content, and an
-optional `ignore` list. See [Sending requests](rmp/concepts/sending-requests.md).
+optional `ignore` list. See [Sending requests](develop/rmp/sending-requests.md).
 
 ### REX
 
@@ -267,11 +274,23 @@ The rata expression language, which `rata install` evaluates in configuration so
 
 A stable identifier `rex.<category>.<kind>` for each REX error. See [REX error codes](reference/rex-errors.md).
 
+### `rmp test`
+
+A command that sends one request to a service, by name or address, and
+prints the reply; its exit code follows the reply's status. See
+[Trying services with rmp test](rmp/rmp-test.md).
+
+### `rmp.json`
+
+`work/cfg/rmp.json`, which `rata install` writes from `service.toml`: every
+RMP service's settings, resolved, for the libraries other than Rust's. It
+holds no secret. See [Files and directories](reference/files.md#rmpjson).
+
 ### rpath
 
 A path recorded in a program where the system looks for its shared
 libraries: librata_rmp is found through `@rpath` on macOS and the SONAME
-on Linux. See [C](rmp/languages/c.md#finding-the-shared-library).
+on Linux. See [C](develop/languages/c.md#finding-the-shared-library).
 
 ### Runner
 
@@ -285,7 +304,7 @@ One set of host and service statistics that rata-monitor records each interval. 
 
 A random value, in a `.secret` file, that a client proves it holds by
 answering a one-time challenge; the secret itself never crosses the
-network. See [TLS and secrets](rmp/concepts/tls-and-secrets.md).
+network. See [TLS and secrets](rmp/tls-and-secrets.md).
 
 ### Service
 
@@ -295,7 +314,7 @@ A long-running program listed in `service.toml`, which rata starts, stops, and f
 
 The type of a service's status in every library (in C,
 `rmp_service_status`): a level, a summary, and the service's own fields.
-See [Status](rmp/concepts/status.md).
+See [Reporting status](develop/rmp/status.md).
 
 ### Skipped run
 
@@ -305,13 +324,13 @@ A run that came due while the job was still running, and so didn't start. See [H
 
 A handler that may wait (for a database, a file, another service), and so
 runs on a worker thread instead of holding up other requests. See
-[Slow work](rmp/concepts/slow-work.md).
+[Slow work](develop/rmp/slow-work.md).
 
 ### SONAME
 
 The name a Linux shared library records for itself, `librata_rmp.so.1`,
 whose number is the library's ABI version; programs load the library by
-it. See [C](rmp/languages/c.md#finding-the-shared-library).
+it. See [C](develop/languages/c.md#finding-the-shared-library).
 
 ### Spread
 
@@ -325,13 +344,14 @@ The time after the monitor starts during which no level can rise. See [Health ch
 
 Two things. A reply's status says whether the request was carried out
 (`ok`, `warn`, or `error`). The `status` topic, a rata convention, gives
-a service's own health. See [Status](rmp/concepts/status.md).
+a service's own health. See [What RMP is](rmp/what-is-rmp.md#requests-and-replies)
+and [The status topic](rmp/status.md).
 
 ### Stop signal
 
 What `rata stop` sends a service: SIGTERM on Unix, CTRL_BREAK on Windows.
 A service catches it to stop its server cleanly, so clients get
-`shutdown`. See [Running under rata](rmp/concepts/running-under-rata.md).
+`shutdown`. See [Running your service under rata](develop/rmp/running-under-rata.md#what-the-program-must-do).
 
 ### `stop_timeout`
 
@@ -344,7 +364,7 @@ How long `rata stop` waits after SIGTERM (CTRL_BREAK on Windows) before forcing 
 ### Summary
 
 The one line for people in a service's status: what is wrong, worst
-first, or a short "all is well". See [Status](rmp/concepts/status.md).
+first, or a short "all is well". See [The status topic](rmp/status.md).
 
 ### System status
 
@@ -357,12 +377,12 @@ A configuration source (or an included file): TOML with REX substitutions and bl
 ### TLS
 
 The encryption RMP uses by default, with the certificates of the rata
-install. See [TLS and secrets](rmp/concepts/tls-and-secrets.md).
+install. See [TLS and secrets](rmp/tls-and-secrets.md).
 
 ### Topic
 
 What a request asks for, such as `price`: letters, digits, and `_`. Each
-service has its own topics. See [Serving topics](rmp/concepts/serving-topics.md).
+service has its own topics. See [Serving topics](develop/rmp/serving-topics.md).
 
 ### Trigger
 
@@ -372,12 +392,12 @@ What started a job run: its schedule entry, `@reboot`, `@shutdown`, or `manual`.
 
 An issue a client may override, by sending the request again with the
 warning's code in `ignore`. A reply whose status is `warn` was not carried
-out. See [Warnings and errors](rmp/concepts/warnings-and-errors.md).
+out. See [Warnings and errors](develop/rmp/warnings-and-errors.md).
 
 ### Worker pool
 
 The threads that run slow handlers (`workers`, 2 by default). See
-[Slow work](rmp/concepts/slow-work.md).
+[Slow work](develop/rmp/slow-work.md).
 
 <!-- nav -->
 [← Appendix F. Contributing](contributing.md) · [Contents](README.md) · [Appendix H. Index →](term-index.md)

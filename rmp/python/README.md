@@ -2,7 +2,7 @@
 
 RMP, the rata messaging protocol, for Python 3.10 and later: a client
 (blocking and asyncio) and a server. Standard library only.
-[The Python guide](https://github.com/markuskimius/rata/blob/main/docs/rmp/languages/python.md)
+[The Python guide](https://github.com/markuskimius/rata/blob/main/docs/develop/languages/python.md)
 walks through a complete example service and its clients; the protocol is
 described in [the RMP book](https://github.com/markuskimius/rata/blob/main/docs/rmp/README.md).
 
@@ -40,7 +40,7 @@ package is typed (PEP 561) and passes `mypy --strict`.
 
 ## Documentation
 
-- [The Python guide](https://github.com/markuskimius/rata/blob/main/docs/rmp/languages/python.md): connecting, sending requests,
+- [The Python guide](https://github.com/markuskimius/rata/blob/main/docs/develop/languages/python.md): connecting, sending requests,
   serving topics, warnings and `ignore`, slow handlers, the `status`
   topic, TLS and secrets, testing, running under rata, and an API summary,
   with a complete example service.

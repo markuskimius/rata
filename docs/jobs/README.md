@@ -1,4 +1,4 @@
-# Part IV. Scheduled jobs
+# Scheduled jobs
 
 <!-- nav -->
 [← 14. The CSV files](../monitoring/csv-files.md) · [Contents](../README.md) · [15. Jobs and schedules →](schedules.md)
@@ -41,7 +41,7 @@ SYNC     ERROR  running 21m 12s  ok      0     3m 05s   08:33:05  09:00:00      
 ```
 
 `rata init` sets up one job, ARCHIVE, which runs `rata archive` every
-night ([Part V](../archive/README.md)).
+night ([Archiving](../archive/README.md)).
 
 The design notes, with the reasons behind these choices, are in
 [Appendix: scheduled jobs](../design/cron.md).

@@ -26,7 +26,7 @@
 //! Library users that do not need the CLI can turn the default off, as in
 //! `rata = { version = "0.10", default-features = false, features = ["service"] }`.
 //! The rata book (`docs/README.md` in the repository) covers the library in
-//! its Part IX, and RMP in Rust in its chapter on Rust.
+//! its Part IV (`docs/develop/rust/crate.md`), with RMP in Rust and embedding REX.
 
 #![warn(missing_docs)]
 // On docs.rs, show the feature each gated item needs.

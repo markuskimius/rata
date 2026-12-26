@@ -1,4 +1,4 @@
-# Part III. Monitoring and alerts
+# Monitoring and alerts
 
 <!-- nav -->
 [← 9. Services from other packages](../services/packages.md) · [Contents](../README.md) · [10. Watching with rata mon →](rata-mon.md)
@@ -28,7 +28,7 @@ records your other services stopping and starting. To stop it, name it:
 `rata stop RATA_MONITOR` (see
 [Starting and stopping](../services/starting-and-stopping.md)).
 
-This part covers:
+These chapters cover:
 
 - `rata mon`, which shows the system status and the newest sample;
 - `monitor.toml`, which sets how often the monitor samples and what it
@@ -38,8 +38,9 @@ This part covers:
 - the CSV files themselves.
 
 The monitor also reports on scheduled jobs
-([Part IV](../jobs/README.md)), and it keeps every file it writes:
-deleting old ones is the job of `rata archive` ([Part V](../archive/README.md)).
+([Scheduled jobs](../jobs/README.md)), and it keeps every file it writes:
+deleting old ones is the job of `rata archive`
+([Archiving](../archive/README.md)).
 Why it works the way it does is in the design notes,
 [Appendix: health checks and alerts](../design/alerts.md).
 

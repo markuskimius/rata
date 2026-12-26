@@ -1,4 +1,4 @@
-// The examples in rmp/examples/js, which docs/rmp/languages/js.md shows: their own
+// The examples in rmp/examples/js, which docs/develop/languages/js.md shows: their own
 // tests, the quick starts (the guide's and the README's), CommonJS, the browser
 // client, then the PRICES service run by rata in a scratch install, with
 // the clients run against it as programs. Some need the rata and rmp
@@ -103,7 +103,7 @@ describe('under rata', { skip: !(binary('rata') && binary('rmp')) && 'needs the 
     copyFileSync(join(EXAMPLES, 'prices_server.mjs'), join(root, 'bin', 'prices_server.mjs'));
     linkLibrary(root); // stands for `npm install --prefix "$RATA" rata-rmp`
     rata('secret', join(root, 'core', 'private', 'prices.secret'));
-    // The service.toml entry from docs/rmp/languages/js.md, with this Node and a free port.
+    // The service.toml entry from docs/develop/languages/js.md, with this Node and a free port.
     const cfg = join(root, 'core', 'cfg', 'service.toml');
     const start = `[${JSON.stringify(process.execPath)}, "\${RATA}/bin/prices_server.mjs"]`;
     writeFileSync(cfg, `${readFileSync(cfg, 'utf8')}\n[[service]]\nname   = "PRICES"\nstart  = ${start}\nport   = ${port}\nsecret = "prices.secret"\n`);

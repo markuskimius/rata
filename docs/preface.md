@@ -1,7 +1,7 @@
 # Preface
 
 <!-- nav -->
-[Contents](README.md) · [Part I. Introducing rata →](intro/README.md)
+[Contents](README.md) · [Part I. Rata Basics →](basics/README.md)
 <!-- /nav -->
 
 This is the book of rata: what it does, how to set it up, how to run your
@@ -15,30 +15,26 @@ services with it, and how to write programs that work with it.
   not, run jobs on a schedule, and keep old logs from filling the disk.
   You need a terminal and a text editor; you don't need to program.
 - **Programmers.** You write services that rata runs, programs that talk
-  to them, or Rust programs that read a rata install. The parts on REX,
-  RMP, and the Rust library are for you.
+  to them, or Rust programs that read a rata install. [Part IV](develop/README.md)
+  is for you, and Parts II and III explain REX and RMP.
 
 ## How this book is organized
 
-The book has ten parts and some appendices.
+The book has five parts and some appendices.
 
 | Part | What it covers |
 |---|---|
-| [I. Introducing rata](intro/README.md) | What rata is, installing it, a tour, the layout of an install, and the conventions used everywhere |
-| [II. Running services](services/README.md) | `service.toml`, how commands run, starting and stopping, services from other packages |
-| [III. Monitoring and alerts](monitoring/README.md) | The monitor, `rata mon`, health checks, notifications, and the CSV files |
-| [IV. Scheduled jobs](jobs/README.md) | RATA_CRON, schedules, how a job runs, and `rata job` |
-| [V. Archiving](archive/README.md) | Compressing, moving, and deleting old files with `rata archive` |
-| [VI. REX](rex/README.md) | The rata expression language, which makes config files templates |
-| [VII. Messaging with RMP](rmp/README.md) | The ideas of RMP, the rata messaging protocol, for every language |
-| [VIII. RMP in your language](rmp/languages/README.md) | The same ideas in Rust, C, C++, Python, JavaScript, and Java |
-| [IX. rata as a Rust library](library/README.md) | Using the `rata` crate in your own programs |
-| [X. Reference](reference/README.md) | Every command, setting, file, variable, exit code, function, and error code |
+| [I. Rata Basics](basics/README.md) | Installing rata and a tour; running services; the monitor, health checks, and alerts; scheduled jobs; archiving old files |
+| [II. The Rata Expression Language (REX)](rex/README.md) | REX, which makes config files templates |
+| [III. The Rata Messaging Protocol (RMP)](rmp/README.md) | What RMP is, the services that speak it in an install, the `status` topic, TLS and secrets, and `rmp test` |
+| [IV. Developing with Rata](develop/README.md) | Programming with RMP, then RMP in Rust, C, C++, Python, JavaScript, and Java; the `rata` crate and embedding REX in Rust |
+| [V. References](reference/README.md) | Every command, setting, file, variable, exit code, function, and error code, and the RMP protocol |
 
-Parts I to IX are **guides**: they explain and show, with examples, and
-leave out the rarely needed details. Part X is the **reference**: complete
-tables for looking things up. The guides link to the reference wherever
-there is more to know.
+Parts I to IV are **guides**: they explain and show, with examples, and
+leave out the rarely needed details. Parts I to III need no programming;
+Part IV is for programmers. Part V is the **reference**: complete tables
+for looking things up. The guides link to the reference wherever there
+is more to know.
 
 The appendices cover [upgrading](upgrading.md) from older versions of
 rata, the design notes behind the monitor, the scheduler, REX, and RMP,
@@ -48,15 +44,18 @@ and [contributing](contributing.md). At the end are a
 
 ## How to read it
 
-- **New to rata?** Read [Part I](intro/README.md), which ends with a
-  running install, then the part you need next: usually
-  [Part II](services/README.md) to add your services, then
-  [Part III](monitoring/README.md) to be told when they fail.
-- **Writing programs?** Read [Part VI](rex/README.md) for templates in
-  config files, [Parts VII](rmp/README.md) and
-  [VIII](rmp/languages/README.md) for services that answer requests, and
-  [Part IX](library/README.md) for the Rust library.
-- **Looking something up?** Go to [Part X](reference/README.md), the
+- **New to rata?** Read [Getting started](intro/README.md), which ends
+  with a running install, then the chapters you need next: usually
+  [Services](services/README.md) to add your services, then
+  [Monitoring and alerts](monitoring/README.md) to be told when they
+  fail.
+- **Writing config templates?** Read [Part II](rex/README.md).
+- **Connecting services?** Read [Part III](rmp/README.md) for how RMP
+  works in an install, and how to reach a service on another host.
+- **Writing programs?** Read [Part IV](develop/README.md): its
+  Programming with RMP chapters, then your language's chapter. Rust
+  programs can also use [the rata crate](develop/rust/crate.md) itself.
+- **Looking something up?** Go to [Part V](reference/README.md), the
   [glossary](glossary.md), or the [index](term-index.md).
 
 ## Conventions used in this book
@@ -94,5 +93,5 @@ release are in the [CHANGELOG](../CHANGELOG.md). On the command line,
 `rata help` and `rata help COMMAND` describe every command.
 
 <!-- nav -->
-[Contents](README.md) · [Part I. Introducing rata →](intro/README.md)
+[Contents](README.md) · [Part I. Rata Basics →](basics/README.md)
 <!-- /nav -->

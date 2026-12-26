@@ -1,7 +1,7 @@
 # 6. Configuring services
 
 <!-- nav -->
-[← Part II. Running services](README.md) · [Contents](../README.md) · [7. Commands and processes →](processes.md)
+[← Services](README.md) · [Contents](../README.md) · [7. Commands and processes →](processes.md)
 <!-- /nav -->
 
 Services are listed in `$RATA/core/cfg/service.toml`, which `rata
@@ -132,8 +132,9 @@ port          = 7768
 They are ordinary services: rata starts, stops, and finds them the same
 way as yours. `explicit_stop` keeps a bare `rata stop` from stopping
 them, so the monitor records your services stopping and starting, and
-the scheduler goes on running jobs. [Part III](../monitoring/README.md)
-covers the monitor, and [Part IV](../jobs/README.md) the scheduler.
+the scheduler goes on running jobs. [Monitoring and
+alerts](../monitoring/README.md) covers the monitor, and [Scheduled
+jobs](../jobs/README.md) the scheduler.
 
 ## Services that serve RMP
 
@@ -163,8 +164,8 @@ apply to an entry is an error.
 rata's commands never start, stop, or watch a remote service; naming one
 in `rata start` is an error. `rata status -v` lists them (see
 [Starting and stopping](starting-and-stopping.md#rmp-status)).
-[Running under rata](../rmp/concepts/running-under-rata.md) and [TLS and
-secrets](../rmp/concepts/tls-and-secrets.md) explain these settings, and
+[RMP services in a rata install](../rmp/services.md) and [TLS and
+secrets](../rmp/tls-and-secrets.md) explain these settings, and
 [service.toml](../reference/service-toml.md) lists them all.
 
 ## When the file is wrong
@@ -190,5 +191,5 @@ would run and what it matches now; see [Commands and
 processes](processes.md#checking-with-rata-check).
 
 <!-- nav -->
-[← Part II. Running services](README.md) · [Contents](../README.md) · [7. Commands and processes →](processes.md)
+[← Services](README.md) · [Contents](../README.md) · [7. Commands and processes →](processes.md)
 <!-- /nav -->

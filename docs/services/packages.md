@@ -1,7 +1,7 @@
 # 9. Services from other packages
 
 <!-- nav -->
-[← 8. Starting and stopping](starting-and-stopping.md) · [Contents](../README.md) · [Part III. Monitoring and alerts →](../monitoring/README.md)
+[← 8. Starting and stopping](starting-and-stopping.md) · [Contents](../README.md) · [Monitoring and alerts →](../monitoring/README.md)
 <!-- /nav -->
 
 A **package** is a directory directly under `$RATA`: `core` is rata's
@@ -121,7 +121,7 @@ A package's `private/` folder holds RMP secrets (`*.secret`), and its
 `work/private` and `work/public`, which are all that services and
 clients read. A `private/` folder and its files must be readable by
 their owner only, or `rata install` refuses them and says how to fix it.
-[TLS and secrets](../rmp/concepts/tls-and-secrets.md) explains how to
+[TLS and secrets](../rmp/tls-and-secrets.md) explains how to
 use them.
 
 ## Files rata install didn't write
@@ -135,5 +135,5 @@ it stops and changes nothing. A package should ship its config in its
 own `cfg/` folder instead.
 
 <!-- nav -->
-[← 8. Starting and stopping](starting-and-stopping.md) · [Contents](../README.md) · [Part III. Monitoring and alerts →](../monitoring/README.md)
+[← 8. Starting and stopping](starting-and-stopping.md) · [Contents](../README.md) · [Monitoring and alerts →](../monitoring/README.md)
 <!-- /nav -->

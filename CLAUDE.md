@@ -38,7 +38,7 @@ behavior change.
   `include` renders a child template with `Env::include_env`, checks for
   cycles, depth, and keys after an include, and writes `#@ begin`/`#@ end`
   markers with the include chain), `error.rs` (codes `rex.<category>.<kind>`
-  are a stable API). Documentation: the book's Part VI (`docs/rex/`) and
+  are a stable API). Documentation: the book's Part II (`docs/rex/`) and
   `docs/reference/rex-functions.md`, `rex-errors.md`; design:
   `docs/design/rex.md`. Every example in them has a test in
   `src/rex/tests.rs`: `book_rex_blocks` runs the `rex` code blocks of the
@@ -139,24 +139,30 @@ behavior change.
   checks the module on the module path);
   `pom.xml` is for packaging (`-P release` signs and publishes).
 - The rata book, `docs/`: `README.md` (cover and generated contents),
-  `preface.md`; Parts, each a folder whose `README.md` opens it: I
-  `intro/`, II `services/`, III `monitoring/`, IV `jobs/`, V `archive/`,
-  VI `rex/`, VII `rmp/` (`concepts/`), VIII `rmp/languages/` (`rust.md`,
-  `c.md`, `cpp.md`, `python.md`, `js.md`, `java.md`, all with the same `##`
-  sections, `SECTIONS`), IX `library/`, X `reference/` (commands, every
+  `preface.md`; five Parts, each opened by a `README.md`: I Rata Basics
+  (`basics/`, with groups `intro/`, `services/`, `monitoring/`, `jobs/`,
+  `archive/`, each opened by its folder's `README.md`), II REX (`rex/`),
+  III RMP concepts, no code (`rmp/`), IV Developing with Rata (`develop/`:
+  the group Programming with RMP in `develop/rmp/`, then a group per
+  language: `develop/languages/<lang>.md` ("RMP in X", all with the same
+  `##` sections, `SECTIONS`), and for Rust also `develop/rust/crate.md`
+  and `embedding-rex.md`), V References (`reference/`: commands, every
   config file's settings, files, environment, exit codes, REX functions
   and errors, the RMP protocol and errors); appendices `upgrading.md`,
   `design/*.md`, `contributing.md`, `glossary.md`, `term-index.md` (not
-  `index.md`, which GitHub Pages would serve as the folder's page). Guide
-  chapters explain and link to Part X for complete tables; don't repeat a
+  `index.md`, which GitHub Pages would serve as the folder's page). Part
+  III is for operators; anything a programmer needs goes in Part IV. Guide
+  chapters explain and link to Part V for complete tables; don't repeat a
   settings table in a guide chapter. `BOOK` in `tests/docs.rs` is the
-  outline: chapter numbers (through the whole book), part labels, the
-  `<!-- nav -->` blocks, the contents, each Part's `<!-- part-contents -->`
-  list, and the RMP concept chapters' `<!-- in-code -->` lines are
-  generated from it (`RATA_WRITE_DOCS=1 cargo test --test docs`); every
-  link and anchor must resolve; the glossary and index stay sorted, and
+  outline (parts, groups, pages): chapter numbers (through the whole
+  book), part labels, the `<!-- nav -->` blocks, the contents, the
+  `<!-- part-contents -->` lists of part and group openers, and the
+  `<!-- in-code -->` lines of the chapters in `IN_CODE` (each Part IV RMP
+  chapter and its language section) are generated from it
+  (`RATA_WRITE_DOCS=1 cargo test --test docs`); every link and anchor must
+  resolve; the glossary and index stay sorted, and
   every glossary term is in the index. `docs/rmp.md` and `docs/rex.md` are
-  stubs for old links (`STUBS`). `tests/reference.rs` ties Part X to the
+  stubs for old links (`STUBS`). `tests/reference.rs` ties Part V to the
   code: every command and option in the help must be in
   `reference/commands.md` (and nothing more); each `*-toml.md` must list
   exactly the keys its parser accepts (read from the parser's "expected one

@@ -1,7 +1,7 @@
 # 5. Conventions
 
 <!-- nav -->
-[← 4. A rata install](install-layout.md) · [Contents](../README.md) · [Part II. Running services →](../services/README.md)
+[← 4. A rata install](install-layout.md) · [Contents](../README.md) · [Services →](../services/README.md)
 <!-- /nav -->
 
 A few rules hold across all of rata: the same three levels, the same exit
@@ -118,5 +118,5 @@ service's `stop_timeout = 10` and the monitor's `interval = 30`; the
 reference chapters say which.
 
 <!-- nav -->
-[← 4. A rata install](install-layout.md) · [Contents](../README.md) · [Part II. Running services →](../services/README.md)
+[← 4. A rata install](install-layout.md) · [Contents](../README.md) · [Services →](../services/README.md)
 <!-- /nav -->

@@ -1,14 +1,14 @@
-# Part II. Running services
+# Services
 
 <!-- nav -->
 [← 5. Conventions](../intro/conventions.md) · [Contents](../README.md) · [6. Configuring services →](configuring.md)
 <!-- /nav -->
 
-A service is a program that should keep running. This part covers
-everything about running your own: describing them in `service.toml`, how
-rata runs their commands and recognizes their processes, what `rata
-start`, `stop`, `restart`, `status`, and `check` do, and how an add-on
-package brings services and jobs of its own.
+A service is a program that should keep running. These chapters of [Part
+I](../basics/README.md) cover everything about running your own: describing
+them in `service.toml`, how rata runs their commands and recognizes their
+processes, what `rata start`, `stop`, `restart`, `status`, and `check` do,
+and how an add-on package brings services and jobs of its own.
 
 The commands and every field of `service.toml` are listed in full in
 [Commands](../reference/commands.md) and

@@ -93,8 +93,9 @@ Messaging (RMP):
   A service with a port serves RMP, the rata messaging protocol (JSON over
   WebSocket, TLS by default); a [[service]] without start is a remote one.
   'rata cert' shows this install's certificates, 'rata secret' makes shared
-  secrets, and the rmp command sends requests ('rmp test'). The RMP book,
-  docs/rmp/README.md, covers writing programs that use RMP.
+  secrets, and the rmp command sends requests ('rmp test'). The rata book
+  explains RMP in docs/rmp/README.md, and programming with it in
+  docs/develop/README.md.
 
 Config:
   Edit the config sources in $RATA/core/cfg (and other $RATA/*/cfg

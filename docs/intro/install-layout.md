@@ -33,10 +33,10 @@ same file name: `core/cfg/service.toml` becomes `work/cfg/service.toml`.
 
 | File | What it configures | Covered in |
 |---|---|---|
-| `service.toml` | The services, and their RMP settings | [Part II](../services/README.md) |
-| `monitor.toml` | The monitor: sampling, health checks, notifications (optional) | [Part III](../monitoring/README.md) |
-| `cron.toml` | Scheduled jobs (optional) | [Part IV](../jobs/README.md) |
-| `archive.toml` | Rules for `rata archive` (optional) | [Part V](../archive/README.md) |
+| `service.toml` | The services, and their RMP settings | [Services](../services/README.md) |
+| `monitor.toml` | The monitor: sampling, health checks, notifications (optional) | [Monitoring and alerts](../monitoring/README.md) |
+| `cron.toml` | Scheduled jobs (optional) | [Scheduled jobs](../jobs/README.md) |
+| `archive.toml` | Rules for `rata archive` (optional) | [Archiving](../archive/README.md) |
 
 A source can be plain TOML, which is copied as it is, or a template that
 uses REX, the rata expression language. `{{ ... }}` writes a value, and
@@ -57,7 +57,7 @@ start = "${RATA}/bin/worker --id {{ lower(name) }} --port {{ base + i }}"
 ```
 
 [TOML templates](../rex/templates.md) covers templates, and
-[Part VI](../rex/README.md) the language.
+[Part II](../rex/README.md) the language.
 
 ## `rata install`
 
@@ -132,7 +132,7 @@ certificate its services use, merges the packages' `private/` and
 `work/cfg/rmp.json`, each RMP service's settings resolved, for the RMP
 libraries in other languages. It holds no secret. Running RMP services
 pick up new secrets and certificates at their next connection, without a
-restart. [TLS and secrets](../rmp/concepts/tls-and-secrets.md) explains
+restart. [TLS and secrets](../rmp/tls-and-secrets.md) explains
 these.
 
 ## `rata init`

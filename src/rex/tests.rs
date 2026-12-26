@@ -1,5 +1,5 @@
 //! Tests for the language and the built-ins. Most cases come from the
-//! examples in the book: Part VI (`docs/rex/`) and the Reference's
+//! examples in the book: Part II (`docs/rex/`) and the References'
 //! `docs/reference/rex-functions.md` and `rex-errors.md`. The book's
 //! `rex` code blocks are run as they are (`book_rex_blocks`); its templates
 //! and error messages are copied into the `book_` tests at the end.
@@ -943,7 +943,7 @@ fn template_statements_and_includes() {
     assert!(e.message.contains("missing `;` before `if`"));
 }
 
-// The book. Every REX example in Part VI (docs/rex/) and in the
+// The book. Every REX example in Part II (docs/rex/) and in the
 // Reference's REX chapters is tested here: the `rex` code blocks by
 // `book_rex_blocks`, which reads the pages themselves, and the templates
 // and error messages by the tests after it, which copy them.

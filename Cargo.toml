@@ -66,7 +66,7 @@ path = "examples/rmp-fuzz.rs"
 test = false
 required-features = ["rmp"]
 
-# The RMP programming guide's Rust examples (docs/rmp/languages/rust.md);
+# The RMP programming guide's Rust examples (docs/develop/languages/rust.md);
 # tests/rmp_examples.rs runs them.
 [[example]]
 name = "rmp-quickstart"

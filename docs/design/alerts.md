@@ -5,7 +5,8 @@
 <!-- /nav -->
 
 Status: built in rata 0.5.0 (2026-11-28). The rata book is the user
-documentation (Part III); this records the design and why.
+documentation (see [Monitoring and
+alerts](../monitoring/README.md)); this records the design and why.
 
 rata-monitor already records host and per-service stats every interval.
 This adds:

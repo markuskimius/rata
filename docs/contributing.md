@@ -65,10 +65,10 @@ The RMP libraries are released separately, with `rmp-vX.Y.Z` tags; see
   a page and heading that exist.
 - **The glossary and index** must be in alphabetical order, and every
   glossary term must be in the index.
-- **RMP's code.** Every code block in [Part VIII](rmp/languages/README.md)
-  is a region of an example program under
-  [`rmp/examples/`](../rmp/examples), marked with the file and region it
-  comes from:
+- **RMP's code.** Every code block in the [language
+  chapters](develop/README.md) of Part IV is a region of an example
+  program under [`rmp/examples/`](../rmp/examples), marked with the file
+  and region it comes from:
 
   ```text
   <!-- example: rmp/examples/python/prices_server.py#price -->
@@ -79,11 +79,11 @@ The RMP libraries are released separately, with `rmp-vX.Y.Z` tags; see
   and the language chapters must have the same sections. CI runs those
   programs in every language (each one's own tests, its quick start, and
   the PRICES service started by rata, with its clients run against it), so
-  the code in Part VIII runs as shown. Change an example, then rewrite the
-  blocks with `RATA_WRITE_DOCS=1`, never the other way round.
+  the code in the language chapters runs as shown. Change an example, then
+  rewrite the blocks with `RATA_WRITE_DOCS=1`, never the other way round.
 
 Other parts of the book are tied to tests too: every example in
-[Part VI](rex/README.md) and the REX reference has a test in
+[Part II](rex/README.md) and the REX reference has a test in
 `src/rex/tests.rs`, and `tests/reference.rs` checks the
 [Reference](reference/README.md) against the commands' help and the
 configuration parsers.

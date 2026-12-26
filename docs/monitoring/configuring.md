@@ -130,7 +130,8 @@ port          = 7767
 
 Two installs on one machine need different ports. If the port is taken,
 the monitor stops, and its log says why. Ports, certificates, and secrets
-are explained in [Part VII](../rmp/README.md).
+are explained in [RMP services in a rata install](../rmp/services.md)
+and [TLS and secrets](../rmp/tls-and-secrets.md).
 
 ## Where the files go, and for how long
 

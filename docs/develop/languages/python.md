@@ -1,14 +1,14 @@
-# 39. Python
+# 45. RMP in Python
 
 <!-- nav -->
-[← 38. C++](cpp.md) · [Contents](../../README.md) · [40. JavaScript →](js.md)
+[← 44. RMP in C++](cpp.md) · [Contents](../../README.md) · [46. RMP in JavaScript →](js.md)
 <!-- /nav -->
 
 The `rata-rmp` package: a blocking client, an asyncio client, and a server,
 for Python 3.10 and later, using the standard library only. This chapter
-builds the PRICES example service and its clients; [Part I](../README.md)
-explains the ideas behind each section, and each section here links to
-its chapter there.
+builds the PRICES example service and its clients; the chapters of
+[Programming with RMP](../rmp/prices.md) explain the ideas behind each
+section, and each section here links to its chapter there.
 
 The complete programs are in
 [rmp/examples/python](../../../rmp/examples/python):
@@ -62,7 +62,7 @@ The rest of this chapter builds something closer to a real service.
 
 ## Connecting
 
-([The ideas](../concepts/connecting.md).) By name, with the settings `rata
+([The ideas](../rmp/connecting.md).) By name, with the settings `rata
 install` wrote for PRICES:
 
 <!-- example: rmp/examples/python/prices_client.py#connect -->
@@ -108,7 +108,7 @@ client from one thread at a time.
 
 ## Sending requests
 
-([The ideas](../concepts/sending-requests.md).) `request(topic, content,
+([The ideas](../rmp/sending-requests.md).) `request(topic, content,
 ignore=...)` sends a request and waits for its reply. Content is any value
 `json.dumps` accepts; leave it out to send none.
 
@@ -218,7 +218,7 @@ async def main() -> int:
 
 ## Serving topics
 
-([The ideas](../concepts/serving-topics.md).) The service's state, which every
+([The ideas](../rmp/serving-topics.md).) The service's state, which every
 handler shares, has its own lock, because handlers run on several threads
 at once:
 
@@ -272,7 +272,7 @@ returns; the server runs on its own threads until `server.stop()`.
 
 ## Warnings and errors
 
-([The ideas](../concepts/warnings-and-errors.md).) `req.checks()` collects
+([The ideas](../rmp/warnings-and-errors.md).) `req.checks()` collects
 problems; `finish()` returns `None` if the request may go ahead, or the
 `Reply` to return: every error, and every warning the client didn't
 ignore.
@@ -323,7 +323,7 @@ def set_price(client: Client, symbol: str, price: float, confirmed: bool) -> boo
 
 ## Slow work
 
-([The ideas](../concepts/slow-work.md).) The server reads each connection on its
+([The ideas](../rmp/slow-work.md).) The server reads each connection on its
 own thread, and runs a handler there unless it is `slow=True`; slow
 handlers run on a pool of `workers` threads (2 by default), so a slow
 `report` doesn't hold up the next request on the same connection.
@@ -340,7 +340,7 @@ def report(req: Request) -> dict[str, Any]:
 
 ## Status
 
-([The ideas](../concepts/status.md).) `@server.status` registers the status
+([The ideas](../rmp/status.md).) `@server.status` registers the status
 handler, which takes no arguments and returns a `ServiceStatus`.
 `ServiceStatus.ok`, `.warn`, and `.error` take the summary and the
 service's own fields as keywords:
@@ -378,7 +378,7 @@ def show_status(client: Client) -> None:
 
 ## TLS and secrets
 
-([The ideas](../concepts/tls-and-secrets.md).) By name, both come from `rata
+([The ideas](../../rmp/tls-and-secrets.md).) By name, both come from `rata
 install`'s settings, on both ends. Written out:
 
 - Client: `tls="default"` trusts the system's authorities and `ca.crt` in
@@ -391,7 +391,7 @@ install`'s settings, on both ends. Written out:
 
 ## Testing
 
-([The ideas](../concepts/testing.md).) `test_prices.py` starts the server in
+([The ideas](../rmp/testing.md).) `test_prices.py` starts the server in
 each test, on a free port with no TLS or secret, and checks each topic
 through a client:
 
@@ -447,7 +447,7 @@ which is what lets the tests run it with their own options and state.
 
 ## Running under rata
 
-([The ideas](../concepts/running-under-rata.md).) The program takes its settings
+([The ideas](../rmp/running-under-rata.md).) The program takes its settings
 by name, starts the server, and waits for `rata stop`:
 
 <!-- example: rmp/examples/python/prices_server.py#main -->
@@ -520,5 +520,5 @@ show its status.
 | `new_secret()` | A new secret's text |
 
 <!-- nav -->
-[← 38. C++](cpp.md) · [Contents](../../README.md) · [40. JavaScript →](js.md)
+[← 44. RMP in C++](cpp.md) · [Contents](../../README.md) · [46. RMP in JavaScript →](js.md)
 <!-- /nav -->

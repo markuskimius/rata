@@ -5,16 +5,23 @@ records stats and sends alerts, its scheduler runs jobs, `rata archive`
 keeps old logs in check, REX makes its configuration files templates, and
 RMP lets programs, rata's own and yours, ask each other for things.
 
-This book explains all of it. The [preface](preface.md) says how it is
-organized and how to read it; [Part I](intro/README.md) is the place to
-start.
+This book explains all of it, in five parts: [Rata
+Basics](basics/README.md), for running services with rata;
+[REX](rex/README.md), the language of its config templates;
+[RMP](rmp/README.md), its messaging protocol; [Developing with
+Rata](develop/README.md), for programmers; and the
+[References](reference/README.md). The [preface](preface.md) says how it is
+organized and how to read it; [Getting started](intro/README.md) is the
+place to start.
 
 ## Contents
 
 <!-- toc -->
 - [Preface](preface.md)
 
-**[Part I. Introducing rata](intro/README.md)**
+**[Part I. Rata Basics](basics/README.md)**
+
+*[Getting started](intro/README.md)*
 
 - [1. What rata is](intro/what-is-rata.md)
 - [2. Installing rata](intro/installing.md)
@@ -22,14 +29,14 @@ start.
 - [4. A rata install](intro/install-layout.md)
 - [5. Conventions](intro/conventions.md)
 
-**[Part II. Running services](services/README.md)**
+*[Services](services/README.md)*
 
 - [6. Configuring services](services/configuring.md)
 - [7. Commands and processes](services/processes.md)
 - [8. Starting and stopping](services/starting-and-stopping.md)
 - [9. Services from other packages](services/packages.md)
 
-**[Part III. Monitoring and alerts](monitoring/README.md)**
+*[Monitoring and alerts](monitoring/README.md)*
 
 - [10. Watching with rata mon](monitoring/rata-mon.md)
 - [11. Configuring the monitor](monitoring/configuring.md)
@@ -37,18 +44,18 @@ start.
 - [13. Notifications and the heartbeat](monitoring/notifications.md)
 - [14. The CSV files](monitoring/csv-files.md)
 
-**[Part IV. Scheduled jobs](jobs/README.md)**
+*[Scheduled jobs](jobs/README.md)*
 
 - [15. Jobs and schedules](jobs/schedules.md)
 - [16. How jobs run](jobs/how-jobs-run.md)
 - [17. Managing jobs with rata job](jobs/rata-job.md)
 
-**[Part V. Archiving](archive/README.md)**
+*[Archiving](archive/README.md)*
 
 - [18. Archive rules](archive/rules.md)
 - [19. Running rata archive](archive/running.md)
 
-**[Part VI. REX, the rata expression language](rex/README.md)**
+**[Part II. The Rata Expression Language (REX)](rex/README.md)**
 
 - [20. A first look at REX](rex/tutorial.md)
 - [21. Values and syntax](rex/values-and-syntax.md)
@@ -57,46 +64,68 @@ start.
 - [24. TOML templates](rex/templates.md)
 - [25. Errors](rex/errors.md)
 
-**[Part VII. Messaging with RMP](rmp/README.md)**
+**[Part III. The Rata Messaging Protocol (RMP)](rmp/README.md)**
 
-- [26. What RMP is](rmp/concepts/introduction.md)
-- [27. Connecting](rmp/concepts/connecting.md)
-- [28. Sending requests](rmp/concepts/sending-requests.md)
-- [29. Serving topics](rmp/concepts/serving-topics.md)
-- [30. Warnings and errors](rmp/concepts/warnings-and-errors.md)
-- [31. Slow work](rmp/concepts/slow-work.md)
-- [32. Status](rmp/concepts/status.md)
-- [33. TLS and secrets](rmp/concepts/tls-and-secrets.md)
-- [34. Testing](rmp/concepts/testing.md)
-- [35. Running under rata](rmp/concepts/running-under-rata.md)
+- [26. What RMP is](rmp/what-is-rmp.md)
+- [27. RMP services in a rata install](rmp/services.md)
+- [28. The status topic](rmp/status.md)
+- [29. TLS and secrets](rmp/tls-and-secrets.md)
+- [30. Trying services with rmp test](rmp/rmp-test.md)
 
-**[Part VIII. RMP in your language](rmp/languages/README.md)**
+**[Part IV. Developing with Rata](develop/README.md)**
 
-- [36. Rust](rmp/languages/rust.md)
-- [37. C](rmp/languages/c.md)
-- [38. C++](rmp/languages/cpp.md)
-- [39. Python](rmp/languages/python.md)
-- [40. JavaScript](rmp/languages/js.md)
-- [41. Java](rmp/languages/java.md)
+*Programming with RMP*
 
-**[Part IX. rata as a Rust library](library/README.md)**
+- [31. The PRICES example](develop/rmp/prices.md)
+- [32. Connecting](develop/rmp/connecting.md)
+- [33. Sending requests](develop/rmp/sending-requests.md)
+- [34. Serving topics](develop/rmp/serving-topics.md)
+- [35. Warnings and errors](develop/rmp/warnings-and-errors.md)
+- [36. Slow work](develop/rmp/slow-work.md)
+- [37. Reporting status](develop/rmp/status.md)
+- [38. Testing a service](develop/rmp/testing.md)
+- [39. Running your service under rata](develop/rmp/running-under-rata.md)
 
-- [42. The rata crate](library/crate.md)
+*Rust*
 
-**[Part X. Reference](reference/README.md)**
+- [40. RMP in Rust](develop/languages/rust.md)
+- [41. The rata crate](develop/rust/crate.md)
+- [42. Embedding REX](develop/rust/embedding-rex.md)
 
-- [43. Commands](reference/commands.md)
-- [44. service.toml](reference/service-toml.md)
-- [45. monitor.toml](reference/monitor-toml.md)
-- [46. cron.toml](reference/cron-toml.md)
-- [47. archive.toml](reference/archive-toml.md)
-- [48. Files and directories](reference/files.md)
-- [49. Environment variables](reference/environment.md)
-- [50. Exit codes](reference/exit-codes.md)
-- [51. REX built-in functions](reference/rex-functions.md)
-- [52. REX error codes](reference/rex-errors.md)
-- [53. The RMP protocol](reference/rmp-protocol.md)
-- [54. RMP errors a client sees](reference/rmp-errors.md)
+*C*
+
+- [43. RMP in C](develop/languages/c.md)
+
+*C++*
+
+- [44. RMP in C++](develop/languages/cpp.md)
+
+*Python*
+
+- [45. RMP in Python](develop/languages/python.md)
+
+*JavaScript*
+
+- [46. RMP in JavaScript](develop/languages/js.md)
+
+*Java*
+
+- [47. RMP in Java](develop/languages/java.md)
+
+**[Part V. References](reference/README.md)**
+
+- [48. Commands](reference/commands.md)
+- [49. service.toml](reference/service-toml.md)
+- [50. monitor.toml](reference/monitor-toml.md)
+- [51. cron.toml](reference/cron-toml.md)
+- [52. archive.toml](reference/archive-toml.md)
+- [53. Files and directories](reference/files.md)
+- [54. Environment variables](reference/environment.md)
+- [55. Exit codes](reference/exit-codes.md)
+- [56. REX built-in functions](reference/rex-functions.md)
+- [57. REX error codes](reference/rex-errors.md)
+- [58. The RMP protocol](reference/rmp-protocol.md)
+- [59. RMP errors a client sees](reference/rmp-errors.md)
 
 **Appendices**
 

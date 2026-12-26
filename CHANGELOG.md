@@ -89,12 +89,16 @@ follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 ### Documentation
 
 - The rata book, `docs/` (open the folder on GitHub to start): all of
-  rata's documentation as one book, with a preface and ten Parts:
-  introducing rata, running services, monitoring and alerts, scheduled
-  jobs, archiving, REX, messaging with RMP, RMP in each language (Rust, C,
-  C++, Python, JavaScript, Java), rata as a Rust library, and a Reference
-  of every command, setting, file, environment variable, and exit code;
-  then appendices: upgrade notes, the design notes, contributing, a
+  rata's documentation as one book, with a preface and five Parts:
+  I. Rata Basics (getting started, services, monitoring and alerts,
+  scheduled jobs, archiving); II. The Rata Expression Language (REX);
+  III. The Rata Messaging Protocol (RMP), for operators: what it is,
+  services in an install, the `status` topic, TLS and secrets, `rmp test`;
+  IV. Developing with Rata: programming with RMP, then a group per
+  language (Rust, with the `rata` crate and embedding REX; C; C++;
+  Python; JavaScript; Java); V. References: every command, setting, file,
+  environment variable, and exit code, and the REX and RMP references.
+  Then appendices: upgrade notes, the design notes, contributing, a
   glossary, and an index. The README now keeps only an overview, install,
   a quick start, and links to the book. `docs/rex.md` and `docs/rmp.md`
   point to their new places.

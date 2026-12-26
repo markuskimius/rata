@@ -1,7 +1,7 @@
 # 14. The CSV files
 
 <!-- nav -->
-[← 13. Notifications and the heartbeat](notifications.md) · [Contents](../README.md) · [Part IV. Scheduled jobs →](../jobs/README.md)
+[← 13. Notifications and the heartbeat](notifications.md) · [Contents](../README.md) · [Scheduled jobs →](../jobs/README.md)
 <!-- /nav -->
 
 Everything the monitor records is in plain CSV files in
@@ -107,5 +107,5 @@ number, which you can format as a date and time. This is local time; the
 offset after it says which UTC offset was in effect.
 
 <!-- nav -->
-[← 13. Notifications and the heartbeat](notifications.md) · [Contents](../README.md) · [Part IV. Scheduled jobs →](../jobs/README.md)
+[← 13. Notifications and the heartbeat](notifications.md) · [Contents](../README.md) · [Scheduled jobs →](../jobs/README.md)
 <!-- /nav -->

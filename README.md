@@ -39,21 +39,16 @@ WORKER   running  3010      1  0.4%  310 MiB  6d 03:10
 ## Documentation
 
 **[The rata book](docs/README.md)** covers everything: start with
-[Part I](docs/intro/README.md), which introduces rata and takes you on a
+[Part I](docs/basics/README.md), which introduces rata and takes you on a
 tour. Its Parts:
 
 | Part | |
 |---|---|
-| I. [Introducing rata](docs/intro/README.md) | What rata is, installing it, a tour, how an install is laid out |
-| II. [Running services](docs/services/README.md) | `service.toml`, how commands run, starting and stopping, packages |
-| III. [Monitoring and alerts](docs/monitoring/README.md) | `rata mon`, health checks, notifications, the CSV files |
-| IV. [Scheduled jobs](docs/jobs/README.md) | `cron.toml`, how jobs run, `rata job` |
-| V. [Archiving](docs/archive/README.md) | Compressing, archiving, and deleting old files |
-| VI. [REX](docs/rex/README.md) | The expression language that makes config files templates |
-| VII. [Messaging with RMP](docs/rmp/README.md) | Services that answer requests, in any language |
-| VIII. [RMP in your language](docs/rmp/languages/README.md) | Rust, C, C++, Python, JavaScript, Java |
-| IX. [rata as a Rust library](docs/library/README.md) | The `rata` crate |
-| X. [Reference](docs/reference/README.md) | Every command, setting, file, and exit code |
+| I. [Rata Basics](docs/basics/README.md) | What rata is, installing it, a tour; services, monitoring and alerts, scheduled jobs, archiving |
+| II. [The Rata Expression Language (REX)](docs/rex/README.md) | The expression language that makes config files templates |
+| III. [The Rata Messaging Protocol (RMP)](docs/rmp/README.md) | How services answer requests, their status, TLS and secrets, `rmp test` |
+| IV. [Developing with Rata](docs/develop/README.md) | Programming with RMP in Rust, C, C++, Python, JavaScript, and Java; the `rata` crate and embedding REX |
+| V. [References](docs/reference/README.md) | Every command, setting, file, and exit code |
 
 The appendices hold the [upgrade notes](docs/upgrading.md), the design
 notes, [contributing](docs/contributing.md), a

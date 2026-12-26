@@ -2,7 +2,7 @@
 
 RMP, the rata messaging protocol, for Java 17 and later: a client and a
 server, with no dependencies.
-[The Java guide](https://github.com/markuskimius/rata/blob/main/docs/rmp/languages/java.md)
+[The Java guide](https://github.com/markuskimius/rata/blob/main/docs/develop/languages/java.md)
 walks through a complete example service and its clients; the protocol is
 described in [the RMP book](https://github.com/markuskimius/rata/blob/main/docs/rmp/README.md).
 
@@ -47,7 +47,7 @@ in its `module-info.java`. On the class path it works as any jar does.
 
 ## Documentation
 
-- [The Java guide](https://github.com/markuskimius/rata/blob/main/docs/rmp/languages/java.md): connecting, sending requests
+- [The Java guide](https://github.com/markuskimius/rata/blob/main/docs/develop/languages/java.md): connecting, sending requests
   (and futures), serving topics, warnings and `ignore`, slow handlers, the
   `status` topic, TLS and secrets, testing, running under rata (and
   `rata stop` on Windows), and an API summary, with a complete example

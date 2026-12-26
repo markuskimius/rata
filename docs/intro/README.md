@@ -1,15 +1,16 @@
-# Part I. Introducing rata
+# Getting started
 
 <!-- nav -->
-[← Preface](../preface.md) · [Contents](../README.md) · [1. What rata is →](what-is-rata.md)
+[← Part I. Rata Basics](../basics/README.md) · [Contents](../README.md) · [1. What rata is →](what-is-rata.md)
 <!-- /nav -->
 
-This part takes you from nothing to a running rata install. It says what
-rata is and what each of its pieces does, how to install it, and then
-walks through setting up an install, adding a service, starting it, and
-watching it. The last two chapters describe what an install looks like on
-disk and the conventions the rest of the book relies on: levels, exit
-codes, names, and how rata writes times, durations, and sizes.
+These chapters take you from nothing to a running rata install, and start
+[Part I](../basics/README.md). They say what rata is and what each of its
+pieces does and how to install it, then walk through setting up an
+install, adding a service, starting it, and watching it. The last two
+chapters describe what an install looks like on disk and the conventions
+the rest of the book relies on: levels, exit codes, names, and how rata
+writes times, durations, and sizes.
 
 <!-- part-contents -->
 - [1. What rata is](what-is-rata.md)
@@ -25,5 +26,5 @@ codes, names, and how rata writes times, durations, and sizes.
 <!-- /part-contents -->
 
 <!-- nav -->
-[← Preface](../preface.md) · [Contents](../README.md) · [1. What rata is →](what-is-rata.md)
+[← Part I. Rata Basics](../basics/README.md) · [Contents](../README.md) · [1. What rata is →](what-is-rata.md)
 <!-- /nav -->

@@ -1,6 +1,6 @@
 //! PRICES: an example RMP service that keeps a table of prices. Its state
 //! and topics, which `prices_server.rs` serves and the tests below test.
-//! docs/rmp/languages/rust.md walks through it.
+//! docs/develop/languages/rust.md walks through it.
 
 use rata::rmp::server::{Reply, Topics};
 use rata::rmp::status::ServiceStatus;

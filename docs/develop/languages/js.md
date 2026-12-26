@@ -1,14 +1,14 @@
-# 40. JavaScript
+# 46. RMP in JavaScript
 
 <!-- nav -->
-[← 39. Python](python.md) · [Contents](../../README.md) · [41. Java →](java.md)
+[← 45. RMP in Python](python.md) · [Contents](../../README.md) · [47. RMP in Java →](java.md)
 <!-- /nav -->
 
 The `rata-rmp` package: a client and a server for Node 22 and later, and a
 client for browsers, with no dependencies and with TypeScript declarations.
-This chapter builds the PRICES example service and its clients; [Part
-I](../README.md) explains the ideas behind each section, and each section
-here links to its chapter there.
+This chapter builds the PRICES example service and its clients; the
+chapters of [Programming with RMP](../rmp/prices.md) explain the ideas
+behind each section, and each section here links to its chapter there.
 
 The complete programs are in [rmp/examples/js](../../../rmp/examples/js):
 `prices_server.mjs`, `prices_client.mjs`, `browser_client.mjs`, and
@@ -90,7 +90,7 @@ The rest of this chapter builds something closer to a real service.
 
 ## Connecting
 
-([The ideas](../concepts/connecting.md).) By name, with the settings `rata
+([The ideas](../rmp/connecting.md).) By name, with the settings `rata
 install` wrote for PRICES:
 
 <!-- example: rmp/examples/js/prices_client.mjs#connect -->
@@ -175,7 +175,7 @@ server without TLS; no test runs it in a browser.
 
 ## Sending requests
 
-([The ideas](../concepts/sending-requests.md).) `request(topic, content, {
+([The ideas](../rmp/sending-requests.md).) `request(topic, content, {
 ignore })` sends a request and resolves with its reply. Content is any
 value `JSON.stringify` accepts; leave it out (or pass `undefined`) to send
 none.
@@ -264,7 +264,7 @@ async function main(args) {
 
 ## Serving topics
 
-([The ideas](../concepts/serving-topics.md).) The service's state, which every
+([The ideas](../rmp/serving-topics.md).) The service's state, which every
 handler shares:
 
 <!-- example: rmp/examples/js/prices_server.mjs#state -->
@@ -319,7 +319,7 @@ server.stop()`.
 
 ## Warnings and errors
 
-([The ideas](../concepts/warnings-and-errors.md).) `req.checks()` collects
+([The ideas](../rmp/warnings-and-errors.md).) `req.checks()` collects
 problems; `finish()` returns `null` if the request may go ahead, or the
 `ServerReply` to return: every error, and every warning the client didn't
 ignore. `checks.warn(code, message, detail)` and `checks.error(…)` take a
@@ -374,7 +374,7 @@ async function setPrice(client, symbol, price, confirmed) {
 
 ## Slow work
 
-([The ideas](../concepts/slow-work.md).) One event loop runs every handler, so a
+([The ideas](../rmp/slow-work.md).) One event loop runs every handler, so a
 handler that blocks holds up every client of the service. There is no
 `slow` flag and no worker pool: a handler that waits for anything returns
 a promise (an `async` function), and the server answers other requests,
@@ -400,7 +400,7 @@ until it settles; past that, requests get `busy`.
 
 ## Status
 
-([The ideas](../concepts/status.md).) `server.status(handler)` registers the
+([The ideas](../rmp/status.md).) `server.status(handler)` registers the
 status handler, which takes no arguments and returns a `ServiceStatus`, or
 a promise of one. `ServiceStatus.ok`, `.warn`, and `.error` take the
 summary and an object of the service's own fields:
@@ -440,7 +440,7 @@ async function showStatus(client) {
 
 ## TLS and secrets
 
-([The ideas](../concepts/tls-and-secrets.md).) By name, both come from `rata
+([The ideas](../../rmp/tls-and-secrets.md).) By name, both come from `rata
 install`'s settings, on both ends. Written out:
 
 - Client: `tls: 'default'` trusts Node's authorities and `ca.crt` in
@@ -457,7 +457,7 @@ install`'s settings, on both ends. Written out:
 
 ## Testing
 
-([The ideas](../concepts/testing.md).) `test_prices.mjs` starts the server in
+([The ideas](../rmp/testing.md).) `test_prices.mjs` starts the server in
 each test, on a free port with no TLS or secret, and checks each topic
 through a client, with `node:test`:
 
@@ -528,7 +528,7 @@ which is what lets the tests run it with their own options and state.
 
 ## Running under rata
 
-([The ideas](../concepts/running-under-rata.md).) The program takes its settings
+([The ideas](../rmp/running-under-rata.md).) The program takes its settings
 by name, starts the server, and stops it on `rata stop`:
 
 <!-- example: rmp/examples/js/prices_server.mjs#main -->
@@ -597,5 +597,5 @@ show its status.
 | `newSecret()` | A new secret's text |
 
 <!-- nav -->
-[← 39. Python](python.md) · [Contents](../../README.md) · [41. Java →](java.md)
+[← 45. RMP in Python](python.md) · [Contents](../../README.md) · [47. RMP in Java →](java.md)
 <!-- /nav -->

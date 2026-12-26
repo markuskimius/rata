@@ -1,7 +1,7 @@
 # 19. Running rata archive
 
 <!-- nav -->
-[← 18. Archive rules](rules.md) · [Contents](../README.md) · [Part VI. REX, the rata expression language →](../rex/README.md)
+[← 18. Archive rules](rules.md) · [Contents](../README.md) · [Part II. The Rata Expression Language (REX) →](../rex/README.md)
 <!-- /nav -->
 
 `rata archive` applies the rules in `archive.toml` once and exits:
@@ -51,7 +51,7 @@ max_runtime = "30m"
 ```
 
 Each run's output goes to the job's log, and a failed run is reported by
-the monitor like any job's ([Part IV](../jobs/README.md)). To archive now,
+the monitor like any job's ([Scheduled jobs](../jobs/README.md)). To archive now,
 run `rata job start ARCHIVE`, or `rata archive` directly.
 
 **From the system's scheduler.** Without RATA_CRON, run it from the
@@ -108,5 +108,5 @@ On Windows, a job that runs `rata archive` keeps `rata.exe` in use while
 it runs, so upgrade rata when the ARCHIVE job is not running.
 
 <!-- nav -->
-[← 18. Archive rules](rules.md) · [Contents](../README.md) · [Part VI. REX, the rata expression language →](../rex/README.md)
+[← 18. Archive rules](rules.md) · [Contents](../README.md) · [Part II. The Rata Expression Language (REX) →](../rex/README.md)
 <!-- /nav -->

@@ -1,5 +1,5 @@
 //! The examples in rmp/examples/c and rmp/examples/cpp, which
-//! docs/rmp/languages/c.md and docs/rmp/languages/cpp.md show: each quick start, each set of
+//! docs/develop/languages/c.md and docs/develop/languages/cpp.md show: each quick start, each set of
 //! in-process tests, and the PRICES service run by rata in a scratch
 //! install, with its client run against it.
 //!

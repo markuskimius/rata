@@ -196,7 +196,7 @@ percentage of one core) and memory while it runs.
 A service knows its own health better than the monitor can see from
 outside. A service that serves RMP (it has a `port` in `service.toml`)
 can answer the `status` topic with a `level` and a one-line `summary`
-(see [The `status` topic](../rmp/concepts/status.md)). At each sample,
+(see [The status topic](../rmp/status.md)). At each sample,
 the monitor asks every local service with a port, other than itself, for
 its `status`, and gives the service the `level` it answers, with its
 summary in the message:

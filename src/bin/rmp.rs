@@ -31,8 +31,8 @@ Exit codes:
   3  The request couldn't be made: connecting, TLS, the secret, a timeout,
      or the server aborted
 
-See the RMP book, docs/rmp/README.md, for the protocol and for writing
-programs that use it.";
+The rata book explains RMP in docs/rmp/README.md, and writing programs
+that use it in docs/develop/README.md.";
 
 #[derive(Parser)]
 #[command(

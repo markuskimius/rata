@@ -1,7 +1,7 @@
-# 42. The rata crate
+# 41. The rata crate
 
 <!-- nav -->
-[← Part IX. rata as a Rust library](README.md) · [Contents](../README.md) · [Part X. Reference →](../reference/README.md)
+[← 40. RMP in Rust](../languages/rust.md) · [Contents](../../README.md) · [42. Embedding REX →](embedding-rex.md)
 <!-- /nav -->
 
 ## Adding it
@@ -39,7 +39,7 @@ which feature each item needs.
 - **`env`**: [`Rata`](https://docs.rs/rata/latest/rata/env/struct.Rata.html),
   a validated install root. `Rata::from_env()` reads `RATA` (it must be
   an absolute path to an existing directory); its methods give every
-  path in the [layout](../intro/install-layout.md#directory-layout), such
+  path in the [layout](../../intro/install-layout.md#directory-layout), such
   as `cfg_dir()`, `log_dir()`, and `monitor_dir()`.
 - **`config`**: `Config::load` parses `work/cfg/service.toml`, with the
   same checks and errors (line and column) as `rata check`.
@@ -49,9 +49,9 @@ which feature each item needs.
   `explicit_stop`, and `--all`.
 - **`cmdline`**: splitting a command line with each platform's rules,
   `${RATA}` replacement, and the exact matching described in [How rata
-  finds a service's process](../services/processes.md#how-rata-finds-a-services-process).
+  finds a service's process](../../services/processes.md#how-rata-finds-a-services-process).
 - **`logfile`** and **`datetime`**: log file names, and the [rata
-  datetime format](../intro/conventions.md#the-rata-datetime-format).
+  datetime format](../../intro/conventions.md#the-rata-datetime-format).
 - **`init`**: what `rata init` does.
 - **`service`** (feature `service`): `start`, `stop`, `restart`,
   `status`, and `check`, each returning typed reports, as the commands
@@ -61,7 +61,7 @@ which feature each item needs.
   at once.
 - **`monitor`** (feature `monitor`): `latest` reads the newest sample,
   and its modules read and write the [CSV
-  files](../monitoring/csv-files.md), parse `monitor.toml`, and evaluate
+  files](../../monitoring/csv-files.md), parse `monitor.toml`, and evaluate
   health checks. `live_files` lists the files the monitor is still
   writing.
 - **`cron`** (feature `cron`): `cron.toml`, schedules (`next_after`),
@@ -71,7 +71,8 @@ which feature each item needs.
   to (from `monitor::live_files` and `service::current_logs`), which
   archiving never touches.
 - **`rex`** and **`install`** (feature `rex`): evaluating REX, rendering
-  TOML templates, and what `rata install` does.
+  TOML templates (see [Embedding REX](embedding-rex.md)), and what `rata
+  install` does.
 - **`rmp`** (feature `rmp`): RMP servers and clients; see below.
 
 ## An example
@@ -108,36 +109,20 @@ latest sample: 2026-11-26 14:30:30.075409000 -0500
 
 It needs the `monitor` feature (which brings `service`).
 
-## Evaluating REX
+## REX
 
-With the `rex` feature, programs can evaluate REX themselves and add
-functions of their own. A dotted name such as `mypkg.double` makes an
-object `mypkg` holding the function:
-
-```rust,ignore
-let mut env = rata::rex::Env::new();
-env.register("mypkg.double", |args| match args {
-    [rata::rex::Value::Int(n)] => Ok(rata::rex::Value::Int(n * 2)),
-    _ => Err(rata::rex::Error::new("mypkg.arguments", "double takes one int")),
-});
-env.define("const base = 8080;", "defs")?;
-let v = env.eval("mypkg.double(base)", "expr")?; // 16160
-```
-
-`define` keeps the names a program defines for later programs; `eval`
-evaluates one and keeps nothing. File access, which `glob()` needs, is
-off unless the program turns it on with `Env::set_file_root`.
-[Part VI](../rex/README.md) describes the language, and [REX error
-codes](../reference/rex-errors.md) the errors.
+With the `rex` feature, `rata::rex` evaluates REX expressions and renders
+TOML templates, and a program can add functions of its own. [Embedding
+REX](embedding-rex.md) shows how.
 
 ## RMP
 
 With the `rmp` feature, `rata::rmp` has an RMP server and a blocking
 client. `Client::connect_service` and `ServerOptions::for_service` take
 their settings from `service.toml` by name, and `rmp::signal` catches
-what `rata stop` sends. [The Rust chapter](../rmp/languages/rust.md)
+what `rata stop` sends. [The Rust chapter](../languages/rust.md)
 shows all of it, with examples that CI runs.
 
 <!-- nav -->
-[← Part IX. rata as a Rust library](README.md) · [Contents](../README.md) · [Part X. Reference →](../reference/README.md)
+[← 40. RMP in Rust](../languages/rust.md) · [Contents](../../README.md) · [42. Embedding REX →](embedding-rex.md)
 <!-- /nav -->

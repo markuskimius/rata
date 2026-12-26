@@ -1,7 +1,7 @@
-# Part VII. Messaging with RMP
+# Part III. The Rata Messaging Protocol (RMP)
 
 <!-- nav -->
-[← 25. Errors](../rex/errors.md) · [Contents](../README.md) · [26. What RMP is →](concepts/introduction.md)
+[← 25. Errors](../rex/errors.md) · [Contents](../README.md) · [26. What RMP is →](what-is-rmp.md)
 <!-- /nav -->
 
 **RMP**, the rata messaging protocol, lets programs ask each other for
@@ -10,42 +10,30 @@ reply. The messages are JSON over WebSocket, with TLS by default. rata's
 own services speak it, the `rmp` command speaks it, and there is a library
 for each of Rust, C, C++, Python, JavaScript, and Java.
 
-This part explains the ideas, for every language: how to connect, send
-requests, serve topics, report problems, and run a service under rata.
-[Part VIII](languages/README.md) then shows each idea in each language,
-section by section, and the protocol itself is in the
-[Reference](../reference/rmp-protocol.md).
+This part is about RMP in a rata install, for the people who run one: no
+programming. It explains what RMP is, how `service.toml` describes the
+services that speak it, the `status` topic through which a service
+reports its own health, how TLS and secrets protect the connections, and
+how to try any service by hand with `rmp test`.
 
-Every chapter builds the same example service, **PRICES**, which keeps a
-table of prices, so you can compare one language's code with another's.
-
-| Language | Chapter | Package |
-|---|---|---|
-| Rust | [Rust](languages/rust.md) | `rata` on crates.io (`rata::rmp`) |
-| C | [C](languages/c.md) | `librata_rmp` (GitHub releases, Homebrew) |
-| C++ | [C++](languages/cpp.md) | `librata_rmp` (`rata_rmp.hpp`) |
-| Python | [Python](languages/python.md) | `rata-rmp` on PyPI |
-| JavaScript | [JavaScript](languages/js.md) | `rata-rmp` on npm |
-| Java | [Java](languages/java.md) | `io.github.markuskimius:rata-rmp` on Maven Central |
-
-How a rata install configures RMP (ports, certificates, secrets) is in
-[`service.toml`](../reference/service-toml.md).
+Writing programs that serve or use RMP is [Part IV](../develop/README.md),
+and the wire format is in [The RMP protocol](../reference/rmp-protocol.md).
+Every RMP setting of `service.toml` is in
+[`service.toml`](../reference/service-toml.md#rmp-settings).
 
 <!-- part-contents -->
-- [26. What RMP is](concepts/introduction.md)
-  <br>[Requests and replies](concepts/introduction.md#requests-and-replies)
-- [27. Connecting](concepts/connecting.md)
-- [28. Sending requests](concepts/sending-requests.md)
-- [29. Serving topics](concepts/serving-topics.md)
-- [30. Warnings and errors](concepts/warnings-and-errors.md)
-- [31. Slow work](concepts/slow-work.md)
-- [32. Status](concepts/status.md)
-- [33. TLS and secrets](concepts/tls-and-secrets.md)
-  <br>[Certificates](concepts/tls-and-secrets.md#certificates) · [Connecting two hosts](concepts/tls-and-secrets.md#connecting-two-hosts) · [Secrets](concepts/tls-and-secrets.md#secrets)
-- [34. Testing](concepts/testing.md)
-- [35. Running under rata](concepts/running-under-rata.md)
+- [26. What RMP is](what-is-rmp.md)
+  <br>[Requests and replies](what-is-rmp.md#requests-and-replies) · [Topics](what-is-rmp.md#topics) · [Where rata uses RMP](what-is-rmp.md#where-rata-uses-rmp) · [Libraries](what-is-rmp.md#libraries) · [Under the hood](what-is-rmp.md#under-the-hood)
+- [27. RMP services in a rata install](services.md)
+  <br>[Local and remote services](services.md#local-and-remote-services) · [Settings in one place](services.md#settings-in-one-place) · [Ports and addresses](services.md#ports-and-addresses) · [Seeing them with `rata status -v`](services.md#seeing-them-with-rata-status--v) · [Going further](services.md#going-further)
+- [28. The status topic](status.md)
+  <br>[The status document](status.md#the-status-document) · [Why a service should answer it](status.md#why-a-service-should-answer-it) · [How the monitor uses it](status.md#how-the-monitor-uses-it) · [How `rata status` uses it](status.md#how-rata-status-uses-it) · [rata's own services](status.md#ratas-own-services)
+- [29. TLS and secrets](tls-and-secrets.md)
+  <br>[Certificates](tls-and-secrets.md#certificates) · [Connecting two hosts](tls-and-secrets.md#connecting-two-hosts) · [Secrets](tls-and-secrets.md#secrets)
+- [30. Trying services with rmp test](rmp-test.md)
+  <br>[Asking a service](rmp-test.md#asking-a-service) · [Warnings and errors](rmp-test.md#warnings-and-errors) · [Which service](rmp-test.md#which-service) · [Seeing the connection](rmp-test.md#seeing-the-connection) · [In scripts](rmp-test.md#in-scripts)
 <!-- /part-contents -->
 
 <!-- nav -->
-[← 25. Errors](../rex/errors.md) · [Contents](../README.md) · [26. What RMP is →](concepts/introduction.md)
+[← 25. Errors](../rex/errors.md) · [Contents](../README.md) · [26. What RMP is →](what-is-rmp.md)
 <!-- /nav -->

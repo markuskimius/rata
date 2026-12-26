@@ -1,15 +1,16 @@
-# 53. The RMP protocol
+# 58. The RMP protocol
 
 <!-- nav -->
-[← 52. REX error codes](rex-errors.md) · [Contents](../README.md) · [54. RMP errors a client sees →](rmp-errors.md)
+[← 57. REX error codes](rex-errors.md) · [Contents](../README.md) · [59. RMP errors a client sees →](rmp-errors.md)
 <!-- /nav -->
 
 **Status: draft.** This describes protocol version 1, which rata and the
 RMP libraries implement. Details may still change before rata 1.0.
 
 This is the wire format, for people writing or debugging an RMP library.
-To write programs that use RMP, start with
-[Part I](../rmp/README.md).
+What RMP is, without the wire details, is
+[Part III](../rmp/README.md); to write programs that use RMP, start with
+[Part IV](../develop/README.md).
 
 RMP is a client-server protocol: JSON messages over WebSocket over TCP.
 On top of one connection it can carry several application protocols.
@@ -413,5 +414,5 @@ Services configure these in `service.toml`.
 `rmp conformance` plays them against any server; see its README.
 
 <!-- nav -->
-[← 52. REX error codes](rex-errors.md) · [Contents](../README.md) · [54. RMP errors a client sees →](rmp-errors.md)
+[← 57. REX error codes](rex-errors.md) · [Contents](../README.md) · [59. RMP errors a client sees →](rmp-errors.md)
 <!-- /nav -->

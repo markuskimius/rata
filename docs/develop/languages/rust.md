@@ -1,14 +1,14 @@
-# 36. Rust
+# 40. RMP in Rust
 
 <!-- nav -->
-[← Part VIII. RMP in your language](README.md) · [Contents](../../README.md) · [37. C →](c.md)
+[← 39. Running your service under rata](../rmp/running-under-rata.md) · [Contents](../../README.md) · [41. The rata crate →](../rust/crate.md)
 <!-- /nav -->
 
 The `rata` crate's `rmp` module (`rata::rmp`): a blocking client and a
-server whose network thread serves every connection. This chapter builds the
-PRICES example service and its client; [Part I](../README.md) explains
-the ideas behind each section, and each section here links to its chapter
-there.
+server whose network thread serves every connection. This chapter builds
+the PRICES example service and its client; the chapters of [Programming
+with RMP](../rmp/prices.md) explain the ideas behind each section, and each
+section here links to its chapter there.
 
 The complete programs are in
 [rmp/examples/rust](../../../rmp/examples/rust): `quickstart.rs`, `prices.rs`
@@ -67,7 +67,7 @@ The rest of this chapter builds something closer to a real service.
 
 ## Connecting
 
-([The ideas](../concepts/connecting.md).) By name, with the settings `rata
+([The ideas](../rmp/connecting.md).) By name, with the settings `rata
 install` wrote for PRICES:
 
 <!-- example: rmp/examples/rust/prices_client.rs#connect -->
@@ -127,7 +127,7 @@ client is used from one thread at a time; to share one, put it in a
 
 ## Sending requests
 
-([The ideas](../concepts/sending-requests.md).) `client.request(topic,
+([The ideas](../rmp/sending-requests.md).) `client.request(topic,
 content)` sends a request and waits for its reply. The content is
 `Option<&T>` for any `T: Serialize`: `Some("AAPL")`, `Some(&json!({...}))`,
 or `None::<&()>` for none (or `request::<()>(topic, None)`).
@@ -252,7 +252,7 @@ thread.
 
 ## Serving topics
 
-([The ideas](../concepts/serving-topics.md).) The service's state, which every
+([The ideas](../rmp/serving-topics.md).) The service's state, which every
 handler shares, is behind a lock, because handlers run on several threads
 at once:
 
@@ -334,7 +334,7 @@ thread until `handle.stop()`, or until the handle is dropped.
 
 ## Warnings and errors
 
-([The ideas](../concepts/warnings-and-errors.md).) `req.checks()` collects
+([The ideas](../rmp/warnings-and-errors.md).) `req.checks()` collects
 problems with `warn(code, message)`, `error(code, message)`, their
 `warn_with_detail` and `error_with_detail` forms (with a third argument,
 the detail), and `push(issue)`; `finish()` returns `Ok(())` if the
@@ -411,7 +411,7 @@ fn set_price(
 
 ## Slow work
 
-([The ideas](../concepts/slow-work.md).) One network thread reads every
+([The ideas](../rmp/slow-work.md).) One network thread reads every
 connection and runs the handlers added with `add` there, so while one
 runs, no other client is served: those must be quick. `add_slow` runs a
 handler on a pool of `workers` threads (2 by default) instead, so a slow
@@ -433,7 +433,7 @@ topics.add_slow("report", move |_req| {
 
 ## Status
 
-([The ideas](../concepts/status.md).) `topics.add_status(f)` registers the
+([The ideas](../rmp/status.md).) `topics.add_status(f)` registers the
 status handler: `f` takes no arguments and returns a `ServiceStatus`.
 `ServiceStatus::ok`, `warn`, and `error` take the summary; `.field(name,
 value)` adds the service's own fields:
@@ -481,7 +481,7 @@ fn show_status(client: &mut Client) -> Result<(), Box<dyn Error>> {
 
 ## TLS and secrets
 
-([The ideas](../concepts/tls-and-secrets.md).) By name, both come from `rata
+([The ideas](../../rmp/tls-and-secrets.md).) By name, both come from `rata
 install`'s settings, on both ends. Written out:
 
 - Client: `opts.tls = Some(setup::client_tls(Trust::Default(&public))?)`
@@ -502,7 +502,7 @@ install`'s settings, on both ends. Written out:
 
 ## Testing
 
-([The ideas](../concepts/testing.md).) The tests, at the end of `prices.rs`,
+([The ideas](../rmp/testing.md).) The tests, at the end of `prices.rs`,
 start the server in each test on a free port with no TLS or secret, and
 check each topic through a client:
 
@@ -596,7 +596,7 @@ it.
 
 ## Running under rata
 
-([The ideas](../concepts/running-under-rata.md).) The program takes its settings
+([The ideas](../rmp/running-under-rata.md).) The program takes its settings
 by name, starts the server, and waits for `rata stop`:
 
 <!-- example: rmp/examples/rust/prices_server.rs#main -->
@@ -690,5 +690,5 @@ changed them, so a new secret needs no restart.
 | `auth::new_secret()`, `auth::read_secret(&path)`, `auth::read_secrets(&path)`, `auth::parse_secrets(name, &text)` | Secrets |
 
 <!-- nav -->
-[← Part VIII. RMP in your language](README.md) · [Contents](../../README.md) · [37. C →](c.md)
+[← 39. Running your service under rata](../rmp/running-under-rata.md) · [Contents](../../README.md) · [41. The rata crate →](../rust/crate.md)
 <!-- /nav -->

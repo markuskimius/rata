@@ -24,151 +24,204 @@ enum Kind {
     Appendices,
 }
 
+/// A group of chapters inside a part: its heading (empty for none), its
+/// opening page if it has one (then the heading is that page's title),
+/// and its chapters.
+type Group = (&'static str, Option<&'static str>, &'static [&'static str]);
+
 /// The book's outline (docs/): its parts, in order, with each part's
-/// opening page (its folder's README.md) and pages.
-const BOOK: &[(Kind, &str, Option<&str>, &[&str])] = &[
-    (Kind::Front, "Front matter", None, &["preface.md"]),
+/// opening page and groups of pages.
+const BOOK: &[(Kind, &str, Option<&str>, &[Group])] = &[
+    (
+        Kind::Front,
+        "Front matter",
+        None,
+        &[("", None, &["preface.md"])],
+    ),
     (
         Kind::Part,
-        "Introducing rata",
-        Some("intro/README.md"),
+        "Rata Basics",
+        Some("basics/README.md"),
         &[
-            "intro/what-is-rata.md",
-            "intro/installing.md",
-            "intro/tour.md",
-            "intro/install-layout.md",
-            "intro/conventions.md",
+            (
+                "Getting started",
+                Some("intro/README.md"),
+                &[
+                    "intro/what-is-rata.md",
+                    "intro/installing.md",
+                    "intro/tour.md",
+                    "intro/install-layout.md",
+                    "intro/conventions.md",
+                ],
+            ),
+            (
+                "Services",
+                Some("services/README.md"),
+                &[
+                    "services/configuring.md",
+                    "services/processes.md",
+                    "services/starting-and-stopping.md",
+                    "services/packages.md",
+                ],
+            ),
+            (
+                "Monitoring and alerts",
+                Some("monitoring/README.md"),
+                &[
+                    "monitoring/rata-mon.md",
+                    "monitoring/configuring.md",
+                    "monitoring/health-checks.md",
+                    "monitoring/notifications.md",
+                    "monitoring/csv-files.md",
+                ],
+            ),
+            (
+                "Scheduled jobs",
+                Some("jobs/README.md"),
+                &[
+                    "jobs/schedules.md",
+                    "jobs/how-jobs-run.md",
+                    "jobs/rata-job.md",
+                ],
+            ),
+            (
+                "Archiving",
+                Some("archive/README.md"),
+                &["archive/rules.md", "archive/running.md"],
+            ),
         ],
     ),
     (
         Kind::Part,
-        "Running services",
-        Some("services/README.md"),
-        &[
-            "services/configuring.md",
-            "services/processes.md",
-            "services/starting-and-stopping.md",
-            "services/packages.md",
-        ],
-    ),
-    (
-        Kind::Part,
-        "Monitoring and alerts",
-        Some("monitoring/README.md"),
-        &[
-            "monitoring/rata-mon.md",
-            "monitoring/configuring.md",
-            "monitoring/health-checks.md",
-            "monitoring/notifications.md",
-            "monitoring/csv-files.md",
-        ],
-    ),
-    (
-        Kind::Part,
-        "Scheduled jobs",
-        Some("jobs/README.md"),
-        &[
-            "jobs/schedules.md",
-            "jobs/how-jobs-run.md",
-            "jobs/rata-job.md",
-        ],
-    ),
-    (
-        Kind::Part,
-        "Archiving",
-        Some("archive/README.md"),
-        &["archive/rules.md", "archive/running.md"],
-    ),
-    (
-        Kind::Part,
-        "REX, the rata expression language",
+        "The Rata Expression Language (REX)",
         Some("rex/README.md"),
-        &[
-            "rex/tutorial.md",
-            "rex/values-and-syntax.md",
-            "rex/operators-and-scope.md",
-            "rex/functions.md",
-            "rex/templates.md",
-            "rex/errors.md",
-        ],
+        &[(
+            "",
+            None,
+            &[
+                "rex/tutorial.md",
+                "rex/values-and-syntax.md",
+                "rex/operators-and-scope.md",
+                "rex/functions.md",
+                "rex/templates.md",
+                "rex/errors.md",
+            ],
+        )],
     ),
     (
         Kind::Part,
-        "Messaging with RMP",
+        "The Rata Messaging Protocol (RMP)",
         Some("rmp/README.md"),
+        &[(
+            "",
+            None,
+            &[
+                "rmp/what-is-rmp.md",
+                "rmp/services.md",
+                "rmp/status.md",
+                "rmp/tls-and-secrets.md",
+                "rmp/rmp-test.md",
+            ],
+        )],
+    ),
+    (
+        Kind::Part,
+        "Developing with Rata",
+        Some("develop/README.md"),
         &[
-            "rmp/concepts/introduction.md",
-            "rmp/concepts/connecting.md",
-            "rmp/concepts/sending-requests.md",
-            "rmp/concepts/serving-topics.md",
-            "rmp/concepts/warnings-and-errors.md",
-            "rmp/concepts/slow-work.md",
-            "rmp/concepts/status.md",
-            "rmp/concepts/tls-and-secrets.md",
-            "rmp/concepts/testing.md",
-            "rmp/concepts/running-under-rata.md",
+            (
+                "Programming with RMP",
+                None,
+                &[
+                    "develop/rmp/prices.md",
+                    "develop/rmp/connecting.md",
+                    "develop/rmp/sending-requests.md",
+                    "develop/rmp/serving-topics.md",
+                    "develop/rmp/warnings-and-errors.md",
+                    "develop/rmp/slow-work.md",
+                    "develop/rmp/status.md",
+                    "develop/rmp/testing.md",
+                    "develop/rmp/running-under-rata.md",
+                ],
+            ),
+            (
+                "Rust",
+                None,
+                &[
+                    "develop/languages/rust.md",
+                    "develop/rust/crate.md",
+                    "develop/rust/embedding-rex.md",
+                ],
+            ),
+            ("C", None, &["develop/languages/c.md"]),
+            ("C++", None, &["develop/languages/cpp.md"]),
+            ("Python", None, &["develop/languages/python.md"]),
+            ("JavaScript", None, &["develop/languages/js.md"]),
+            ("Java", None, &["develop/languages/java.md"]),
         ],
     ),
     (
         Kind::Part,
-        "RMP in your language",
-        Some("rmp/languages/README.md"),
-        &[
-            "rmp/languages/rust.md",
-            "rmp/languages/c.md",
-            "rmp/languages/cpp.md",
-            "rmp/languages/python.md",
-            "rmp/languages/js.md",
-            "rmp/languages/java.md",
-        ],
-    ),
-    (
-        Kind::Part,
-        "rata as a Rust library",
-        Some("library/README.md"),
-        &["library/crate.md"],
-    ),
-    (
-        Kind::Part,
-        "Reference",
+        "References",
         Some("reference/README.md"),
-        &[
-            "reference/commands.md",
-            "reference/service-toml.md",
-            "reference/monitor-toml.md",
-            "reference/cron-toml.md",
-            "reference/archive-toml.md",
-            "reference/files.md",
-            "reference/environment.md",
-            "reference/exit-codes.md",
-            "reference/rex-functions.md",
-            "reference/rex-errors.md",
-            "reference/rmp-protocol.md",
-            "reference/rmp-errors.md",
-        ],
+        &[(
+            "",
+            None,
+            &[
+                "reference/commands.md",
+                "reference/service-toml.md",
+                "reference/monitor-toml.md",
+                "reference/cron-toml.md",
+                "reference/archive-toml.md",
+                "reference/files.md",
+                "reference/environment.md",
+                "reference/exit-codes.md",
+                "reference/rex-functions.md",
+                "reference/rex-errors.md",
+                "reference/rmp-protocol.md",
+                "reference/rmp-errors.md",
+            ],
+        )],
     ),
     (
         Kind::Appendices,
         "Appendices",
         None,
-        &[
-            "upgrading.md",
-            "design/alerts.md",
-            "design/cron.md",
-            "design/rex.md",
-            "design/rmp.md",
-            "contributing.md",
-            "glossary.md",
-            "term-index.md",
-        ],
+        &[(
+            "",
+            None,
+            &[
+                "upgrading.md",
+                "design/alerts.md",
+                "design/cron.md",
+                "design/rex.md",
+                "design/rmp.md",
+                "contributing.md",
+                "glossary.md",
+                "term-index.md",
+            ],
+        )],
     ),
+];
+
+/// The Part IV chapters that show one idea, and the section of every
+/// language chapter that shows it in code: each gets an "In code" line.
+const IN_CODE: &[(&str, &str)] = &[
+    ("develop/rmp/connecting.md", "Connecting"),
+    ("develop/rmp/sending-requests.md", "Sending requests"),
+    ("develop/rmp/serving-topics.md", "Serving topics"),
+    ("develop/rmp/warnings-and-errors.md", "Warnings and errors"),
+    ("develop/rmp/slow-work.md", "Slow work"),
+    ("develop/rmp/status.md", "Status"),
+    ("develop/rmp/testing.md", "Testing"),
+    ("develop/rmp/running-under-rata.md", "Running under rata"),
 ];
 
 /// Pages under docs/ that are not in the book: stubs left where a page
 /// used to be, so old links still lead somewhere.
 const STUBS: &[&str] = &["rmp.md", "rex.md"];
 
-/// The language chapters (under docs/rmp/languages): file, code fence
+/// The language chapters (under docs/develop/languages): file, code fence
 /// language, example folder, and the name in "In code" lines.
 const GUIDES: &[(&str, &str, &str, &str)] = &[
     ("rust.md", "rust", "rust", "Rust"),
@@ -179,9 +232,7 @@ const GUIDES: &[(&str, &str, &str, &str)] = &[
     ("java.md", "java", "java", "Java"),
 ];
 
-/// The sections of every language chapter, in order. A concept chapter
-/// with one of these titles gets an "In code" line linking to the section
-/// in each language chapter.
+/// The sections of every language chapter, in order.
 const SECTIONS: &[&str] = &[
     "Install",
     "Quick start",
@@ -220,7 +271,7 @@ fn existing_guides() -> Vec<(PathBuf, &'static str, PathBuf)> {
         .iter()
         .map(|(f, lang, dir, _)| {
             (
-                docs().join("rmp/languages").join(f),
+                docs().join("develop/languages").join(f),
                 *lang,
                 repo().join("rmp/examples").join(dir),
             )
@@ -593,10 +644,11 @@ fn outside_code(lines: &[&str]) -> Vec<usize> {
 /// A page of the book, in the book's order.
 struct Page {
     file: &'static str,
-    kind: Kind,
     /// A part's opening page.
-    opener: bool,
-    /// "Part III.", "12.", "Appendix B.", or "" (front matter).
+    part_opener: bool,
+    /// A group's opening page.
+    group_opener: bool,
+    /// "Part III.", "12.", "Appendix B.", or "" (front matter, group openers).
     label: String,
     /// The title, without the label.
     title: String,
@@ -641,60 +693,75 @@ fn strip_label(h1: &str) -> &str {
     }
 }
 
+/// A page's title (without its label) and `## ` headings.
+fn read_page(file: &str) -> (String, Vec<String>) {
+    let text = fs::read_to_string(docs().join(file))
+        .unwrap_or_else(|e| panic!("{file}: {e}"))
+        .replace("\r\n", "\n");
+    let lines: Vec<&str> = text.lines().collect();
+    let h1 = lines
+        .first()
+        .and_then(|l| l.strip_prefix("# "))
+        .unwrap_or_else(|| panic!("{file}: the first line must be its `# ` title"));
+    let sections = outside_code(&lines)
+        .into_iter()
+        .filter_map(|i| lines[i].strip_prefix("## ").map(String::from))
+        .collect();
+    (strip_label(h1).to_string(), sections)
+}
+
 /// Every page of the book, in order, with its label and title.
 fn book() -> Vec<Page> {
     let mut out = Vec::new();
     let (mut part, mut chapter, mut letter) = (0, 0, b'A');
-    let read = |file: &str| {
-        let text = fs::read_to_string(docs().join(file))
-            .unwrap_or_else(|e| panic!("{file}: {e}"))
-            .replace("\r\n", "\n");
-        let lines: Vec<&str> = text.lines().collect();
-        let h1 = lines
-            .first()
-            .and_then(|l| l.strip_prefix("# "))
-            .unwrap_or_else(|| panic!("{file}: the first line must be its `# ` title"));
-        let sections = outside_code(&lines)
-            .into_iter()
-            .filter_map(|i| lines[i].strip_prefix("## ").map(String::from))
-            .collect();
-        (strip_label(h1).to_string(), sections)
-    };
-    for (kind, title, opener, files) in BOOK {
+    for (kind, title, opener, groups) in BOOK {
         if let Some(o) = opener {
             part += 1;
-            let (_, sections) = read(o);
+            let (_, sections) = read_page(o);
             out.push(Page {
                 file: o,
-                kind: *kind,
-                opener: true,
+                part_opener: true,
+                group_opener: false,
                 label: format!("Part {}.", roman(part)),
                 title: title.to_string(),
                 sections,
             });
         }
-        for file in *files {
-            let (title, sections) = read(file);
-            let label = match kind {
-                Kind::Front => String::new(),
-                Kind::Part => {
-                    chapter += 1;
-                    format!("{chapter}.")
-                }
-                Kind::Appendices => {
-                    let l = format!("Appendix {}.", letter as char);
-                    letter += 1;
-                    l
-                }
-            };
-            out.push(Page {
-                file,
-                kind: *kind,
-                opener: false,
-                label,
-                title,
-                sections,
-            });
+        for (gtitle, gopener, files) in *groups {
+            if let Some(o) = gopener {
+                let (_, sections) = read_page(o);
+                out.push(Page {
+                    file: o,
+                    part_opener: false,
+                    group_opener: true,
+                    label: String::new(),
+                    title: gtitle.to_string(),
+                    sections,
+                });
+            }
+            for file in *files {
+                let (title, sections) = read_page(file);
+                let label = match kind {
+                    Kind::Front => String::new(),
+                    Kind::Part => {
+                        chapter += 1;
+                        format!("{chapter}.")
+                    }
+                    Kind::Appendices => {
+                        let l = format!("Appendix {}.", letter as char);
+                        letter += 1;
+                        l
+                    }
+                };
+                out.push(Page {
+                    file,
+                    part_opener: false,
+                    group_opener: false,
+                    label,
+                    title,
+                    sections,
+                });
+            }
         }
     }
     out
@@ -702,15 +769,17 @@ fn book() -> Vec<Page> {
 
 /// The relative link from page `from` to page `to` (both under docs/).
 fn link(from: &str, to: &str) -> String {
-    let (from_dir, _) = from.rsplit_once('/').unwrap_or(("", from));
-    if let Some(rest) = to
-        .strip_prefix(&format!("{from_dir}/"))
-        .filter(|_| !from_dir.is_empty())
-    {
-        return rest.to_string(); // the same folder, or below it
-    }
-    let depth = from.matches('/').count();
-    format!("{}{to}", "../".repeat(depth))
+    let from_dir: Vec<&str> =
+        from.split('/').collect::<Vec<_>>()[..from.matches('/').count()].to_vec();
+    let to_parts: Vec<&str> = to.split('/').collect();
+    let common = from_dir
+        .iter()
+        .zip(&to_parts)
+        .take_while(|(a, b)| a == b)
+        .count();
+    let mut out = "../".repeat(from_dir.len() - common);
+    out.push_str(&to_parts[common..].join("/"));
+    out
 }
 
 /// Replace what's between each `<!-- NAME -->` and `<!-- /NAME -->` line.
@@ -737,8 +806,8 @@ fn fill(text: &str, name: &str, body: &str) -> (String, usize) {
     (out.join("\n") + "\n", count)
 }
 
-/// A list of pages, each with its sections on the line below, for the
-/// contents and the part openings. Links are relative to `from`.
+/// A list of chapters, each with its sections on the line below when
+/// `sections`. Links are relative to `from`.
 fn page_list(from: &str, pages: &[&Page], sections: bool) -> Vec<String> {
     let mut out = Vec::new();
     for p in pages {
@@ -751,6 +820,27 @@ fn page_list(from: &str, pages: &[&Page], sections: bool) -> Vec<String> {
                 .collect();
             out.push(format!("  <br>{}", links.join(" · ")));
         }
+    }
+    out
+}
+
+/// One part's groups, as a list: each group's heading (linked to its
+/// opening page, if it has one) and its chapters. Links are relative to
+/// `from`.
+fn groups_list(from: &str, groups: &[Group], all: &[Page], sections: bool) -> Vec<String> {
+    let find = |f: &str| all.iter().find(|p| p.file == f).unwrap();
+    let mut out = Vec::new();
+    for (title, opener, files) in groups {
+        if !title.is_empty() {
+            out.push(String::new());
+            out.push(match opener {
+                Some(o) => format!("*[{title}]({})*", link(from, o)),
+                None => format!("*{title}*"),
+            });
+            out.push(String::new());
+        }
+        let pages: Vec<&Page> = files.iter().map(|f| find(f)).collect();
+        out.extend(page_list(from, &pages, sections));
     }
     out
 }
@@ -787,27 +877,39 @@ fn generated() -> Vec<(String, String)> {
             p.file
         );
         text = t;
-        if p.opener {
-            let chapters: Vec<&Page> = all[i + 1..]
+        if p.part_opener {
+            let (_, _, _, groups) = BOOK.iter().find(|(_, _, o, _)| *o == Some(p.file)).unwrap();
+            let body = groups_list(p.file, groups, &all, true).join("\n");
+            let (t, count) = fill(&text, "part-contents", body.trim_start());
+            assert_eq!(count, 1, "{}: needs one part-contents block", p.file);
+            text = t;
+        }
+        if p.group_opener {
+            let (_, _, files) = BOOK
                 .iter()
-                .take_while(|q| !q.opener && q.kind == p.kind)
+                .flat_map(|(_, _, _, g)| g.iter())
+                .find(|(_, o, _)| *o == Some(p.file))
+                .unwrap();
+            let pages: Vec<&Page> = files
+                .iter()
+                .map(|f| all.iter().find(|q| q.file == *f).unwrap())
                 .collect();
             let (t, count) = fill(
                 &text,
                 "part-contents",
-                &page_list(p.file, &chapters, true).join("\n"),
+                &page_list(p.file, &pages, true).join("\n"),
             );
             assert_eq!(count, 1, "{}: needs one part-contents block", p.file);
             text = t;
         }
-        if p.file.starts_with("rmp/concepts/") && SECTIONS.contains(&p.title.as_str()) {
-            let anchor = slug(&p.title);
+        if let Some((_, section)) = IN_CODE.iter().find(|(f, _)| *f == p.file) {
+            let anchor = slug(section);
             let langs: Vec<String> = GUIDES
                 .iter()
                 .map(|(f, _, _, name)| {
                     format!(
                         "[{name}]({})",
-                        link(p.file, &format!("rmp/languages/{f}#{anchor}"))
+                        link(p.file, &format!("develop/languages/{f}#{anchor}"))
                     )
                 })
                 .collect();
@@ -823,37 +925,29 @@ fn generated() -> Vec<(String, String)> {
     }
     // The contents, in README.md.
     let mut toc = Vec::new();
-    let mut i = 0;
-    while i < all.len() {
-        let p = &all[i];
-        if p.opener {
-            toc.push(format!("\n**[{}]({})**\n", p.heading(), p.file));
-            i += 1;
-            let chapters: Vec<&Page> = all[i..]
-                .iter()
-                .take_while(|q| !q.opener && q.kind == p.kind)
-                .collect();
-            i += chapters.len();
-            toc.extend(page_list("README.md", &chapters, false));
-        } else {
-            let kind = p.kind;
-            let group: Vec<&Page> = all[i..]
-                .iter()
-                .take_while(|q| !q.opener && q.kind == kind)
-                .collect();
-            i += group.len();
-            if kind == Kind::Appendices {
-                toc.push("\n**Appendices**\n".into());
-            } else {
+    for (kind, title, opener, groups) in BOOK {
+        match (kind, opener) {
+            (_, Some(o)) => {
+                let p = all.iter().find(|p| p.file == *o).unwrap();
+                toc.push(String::new());
+                toc.push(format!("**[{}]({})**", p.heading(), o));
                 toc.push(String::new());
             }
-            toc.extend(page_list("README.md", &group, false));
+            (Kind::Appendices, None) => {
+                toc.push(String::new());
+                toc.push(format!("**{title}**"));
+                toc.push(String::new());
+            }
+            _ => toc.push(String::new()),
         }
+        toc.extend(groups_list("README.md", groups, &all, false));
     }
+    // No blank line twice in a row.
+    toc.dedup_by(|a, b| a.is_empty() && b.is_empty());
     let readme = fs::read_to_string(docs().join("README.md"))
         .unwrap()
         .replace("\r\n", "\n");
-    let (t, count) = fill(&readme, "toc", toc.join("\n").trim_start());
+    let (t, count) = fill(&readme, "toc", toc.join("\n").trim());
     assert_eq!(count, 1, "README.md: needs one toc block");
     out.push(("README.md".into(), t));
     out
@@ -876,15 +970,30 @@ fn book_follows_its_outline() {
         }
     }
     // Every page is in the outline (or a stub).
-    let listed: BTreeSet<&str> = BOOK
-        .iter()
-        .flat_map(|(_, _, o, f)| o.iter().chain(f.iter()).copied())
-        .collect();
+    let mut listed: BTreeSet<&str> = BTreeSet::new();
+    for (_, _, o, groups) in BOOK {
+        listed.extend(o.iter().copied());
+        for (_, go, files) in *groups {
+            listed.extend(go.iter().copied());
+            listed.extend(files.iter().copied());
+        }
+    }
     for page in pages() {
         let r = rel(&page);
         if r != "README.md" && !listed.contains(r.as_str()) && !STUBS.contains(&r.as_str()) {
             failures.push(format!("{r} is not in BOOK (tests/docs.rs)"));
         }
+    }
+    // Every page an "In code" line names is in the book.
+    for (f, section) in IN_CODE {
+        assert!(
+            listed.contains(f),
+            "IN_CODE names {f}, which is not in BOOK"
+        );
+        assert!(
+            SECTIONS.contains(section),
+            "IN_CODE: {section} is not a language section"
+        );
     }
     assert!(
         failures.is_empty(),
@@ -917,6 +1026,18 @@ fn roman_numerals_and_labels() {
         "../../glossary.md"
     );
     assert_eq!(link("preface.md", "intro/README.md"), "intro/README.md");
+    assert_eq!(
+        link("develop/languages/rust.md", "develop/rmp/status.md"),
+        "../rmp/status.md"
+    );
+    assert_eq!(
+        link("develop/languages/rust.md", "README.md"),
+        "../../README.md"
+    );
+    assert_eq!(
+        link("develop/rust/crate.md", "develop/rust/embedding-rex.md"),
+        "embedding-rex.md"
+    );
 }
 
 /// A glossary or index term, for sorting: no backticks, lower case.

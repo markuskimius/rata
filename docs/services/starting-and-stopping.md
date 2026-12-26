@@ -97,7 +97,7 @@ or one still running 5 seconds after it was killed.
 **Stopping cleanly.** A service should catch SIGTERM (and CTRL_BREAK on
 Windows), finish or abandon its work, and exit within `stop_timeout`. Set
 `stop_timeout` higher for a service that needs longer, up to 3600
-seconds. [Running under rata](../rmp/concepts/running-under-rata.md)
+seconds. [Running under rata](../develop/rmp/running-under-rata.md)
 shows how in each RMP language.
 
 ## Restarting
@@ -192,7 +192,7 @@ $ rata status --json WEB_API
 
 A service with a `port` serves RMP, and may answer the `status` topic
 with its own judgment of its health: a level and a one-line summary (see
-[Status](../rmp/concepts/status.md)). `rata status -v` shows where each
+[The status topic](../rmp/status.md)). `rata status -v` shows where each
 local service serves RMP and, without names, lists the remote services
 after the local ones. It also asks each running local service with a
 port, and each remote service, for its `status`, all at once, waiting at
@@ -246,7 +246,7 @@ The commands work the same on Windows, with these differences:
   CTRL_BREAK, which a C program sees as `SIGBREAK`. A JVM answers
   CTRL_BREAK with a thread dump and goes on running, so run Java services
   with `-Xrs` on Windows (see [the Java
-  chapter](../rmp/languages/java.md#running-under-rata)).
+  chapter](../develop/languages/java.md#running-under-rata)).
 - A process started by hand in a shared console window is force-stopped
   directly, because a CTRL_BREAK would also reach the shell. `rata stop`
   reports it as `stopped (forced)`, with `no graceful stop possible`.

@@ -5,7 +5,8 @@
 <!-- /nav -->
 
 Status: built in rata 0.6.0 (2026-11-28).
-The rata book is the user documentation (Part IV); this file records the
+The rata book is the user documentation (see [Scheduled
+jobs](../jobs/README.md)); this file records the
 design and the reasons for it.
 
 rata starts and stops long-running services, and the monitor watches them.

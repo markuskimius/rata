@@ -1,15 +1,16 @@
-# 38. C++
+# 44. RMP in C++
 
 <!-- nav -->
-[← 37. C](c.md) · [Contents](../../README.md) · [39. Python →](python.md)
+[← 43. RMP in C](c.md) · [Contents](../../README.md) · [45. RMP in Python →](python.md)
 <!-- /nav -->
 
 `rata_rmp.hpp`: a header-only C++17 wrapper over `librata_rmp`, the C
-library ([the C chapter](c.md)), with RAII objects, lambdas for handlers, and
-exceptions for errors. It has the same client and server, TLS, and
+library ([the C chapter](c.md)), with RAII objects, lambdas for handlers,
+and exceptions for errors. It has the same client and server, TLS, and
 secrets as rata itself. This chapter builds the PRICES example service and
-its client; [Part I](../README.md) explains the ideas behind each
-section, and each section here links to its chapter there.
+its client; the chapters of [Programming with RMP](../rmp/prices.md)
+explain the ideas behind each section, and each section here links to its
+chapter there.
 
 The complete programs are in [rmp/examples/cpp](../../../rmp/examples/cpp):
 `quickstart.cpp`, `prices.cpp` (the service's topics),
@@ -128,7 +129,7 @@ The rest of this chapter builds something closer to a real service.
 
 ## Connecting
 
-([The ideas](../concepts/connecting.md).) By name, with the settings `rata
+([The ideas](../rmp/connecting.md).) By name, with the settings `rata
 install` wrote for PRICES:
 
 <!-- example: rmp/examples/cpp/prices_client.cpp#connect -->
@@ -182,7 +183,7 @@ not copied. Use a client from one thread at a time.
 
 ## Sending requests
 
-([The ideas](../concepts/sending-requests.md).) `request(topic, content,
+([The ideas](../rmp/sending-requests.md).) `request(topic, content,
 ignore)` sends a request and waits for its reply. `content` is JSON text
 (leave it out to send none); `ignore` is a list of warning codes.
 
@@ -266,7 +267,7 @@ int main(int argc, char** argv) {
 
 ## Serving topics
 
-([The ideas](../concepts/serving-topics.md).) The service's state, which every
+([The ideas](../rmp/serving-topics.md).) The service's state, which every
 handler shares, has its own lock, because handlers run on several threads
 at once:
 
@@ -337,7 +338,7 @@ program; by default it is `rata-rmp X.Y.Z (c)`, the library's version.
 
 ## Warnings and errors
 
-([The ideas](../concepts/warnings-and-errors.md).) The `Response` is the checks
+([The ideas](../rmp/warnings-and-errors.md).) The `Response` is the checks
 helper: add each problem with `res.warn(code, message)` or
 `res.error(code, message)`, then go ahead only if `res.proceed()` (no
 errors, and the client ignored every warning). The library replies with
@@ -397,7 +398,7 @@ bool set_price(Client& client, const std::string& symbol, double price, bool con
 
 ## Slow work
 
-([The ideas](../concepts/slow-work.md).) One network thread reads every
+([The ideas](../rmp/slow-work.md).) One network thread reads every
 connection, and runs a handler there unless it is registered slow
 (`server.topic(name, handler, true)`); slow handlers run on a pool of
 worker threads (2 by default; `ServerOptions::workers(n)` to change it).
@@ -425,7 +426,7 @@ server.topic(
 
 ## Status
 
-([The ideas](../concepts/status.md).) `server.status(handler, slow)` registers
+([The ideas](../rmp/status.md).) `server.status(handler, slow)` registers
 the status handler. It gets a `StatusResponse&`, which starts at
 `Status::Ok` with an empty summary: `set(level, summary)` sets both, and
 `field(name, json)` adds a field of the service's own, as JSON text. Both
@@ -482,7 +483,7 @@ void show_status(Client& client) {
 
 ## TLS and secrets
 
-([The ideas](../concepts/tls-and-secrets.md).) By name, both come from `rata
+([The ideas](../../rmp/tls-and-secrets.md).) By name, both come from `rata
 install`'s settings, on both ends. Written out:
 
 - Client: `ClientOptions::trust_default(own_dir)` trusts the system's
@@ -498,7 +499,7 @@ install`'s settings, on both ends. Written out:
 
 ## Testing
 
-([The ideas](../concepts/testing.md).) `test_prices.cpp` starts the server for
+([The ideas](../rmp/testing.md).) `test_prices.cpp` starts the server for
 each test, on a free port with no TLS or secret, and checks each topic
 through a client:
 
@@ -573,7 +574,7 @@ which is what lets the tests run it with their own options and state. A
 
 ## Running under rata
 
-([The ideas](../concepts/running-under-rata.md).) The program takes its settings
+([The ideas](../rmp/running-under-rata.md).) The program takes its settings
 by name, starts the server, and waits for `rata stop`:
 
 <!-- example: rmp/examples/cpp/prices_server.cpp#main -->
@@ -661,5 +662,5 @@ PRICES  running  20125
 | `version()`, `RATA_RMP_VERSION_STRING` | The library's version, and the header's |
 
 <!-- nav -->
-[← 37. C](c.md) · [Contents](../../README.md) · [39. Python →](python.md)
+[← 43. RMP in C](c.md) · [Contents](../../README.md) · [45. RMP in Python →](python.md)
 <!-- /nav -->

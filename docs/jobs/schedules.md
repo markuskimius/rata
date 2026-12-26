@@ -1,7 +1,7 @@
 # 15. Jobs and schedules
 
 <!-- nav -->
-[← Part IV. Scheduled jobs](README.md) · [Contents](../README.md) · [16. How jobs run →](how-jobs-run.md)
+[← Scheduled jobs](README.md) · [Contents](../README.md) · [16. How jobs run →](how-jobs-run.md)
 <!-- /nav -->
 
 Jobs are defined in `$RATA/core/cfg/cron.toml`. Like every config
@@ -177,5 +177,5 @@ whose entries match that minute.
   after the change. This is the only time a run is made up.
 
 <!-- nav -->
-[← Part IV. Scheduled jobs](README.md) · [Contents](../README.md) · [16. How jobs run →](how-jobs-run.md)
+[← Scheduled jobs](README.md) · [Contents](../README.md) · [16. How jobs run →](how-jobs-run.md)
 <!-- /nav -->

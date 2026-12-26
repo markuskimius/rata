@@ -1,7 +1,7 @@
 # Appendix A. Upgrading
 
 <!-- nav -->
-[← 54. RMP errors a client sees](reference/rmp-errors.md) · [Contents](README.md) · [Appendix B. Design: health checks, system status, and alerts →](design/alerts.md)
+[← 59. RMP errors a client sees](reference/rmp-errors.md) · [Contents](README.md) · [Appendix B. Design: health checks, system status, and alerts →](design/alerts.md)
 <!-- /nav -->
 
 To upgrade rata, install the new version the way you installed the old
@@ -206,5 +206,5 @@ but a job that runs `rata` itself (such as `rata archive`) keeps `rata.exe`
 in use while it runs. Linux and macOS need nothing like this.
 
 <!-- nav -->
-[← 54. RMP errors a client sees](reference/rmp-errors.md) · [Contents](README.md) · [Appendix B. Design: health checks, system status, and alerts →](design/alerts.md)
+[← 59. RMP errors a client sees](reference/rmp-errors.md) · [Contents](README.md) · [Appendix B. Design: health checks, system status, and alerts →](design/alerts.md)
 <!-- /nav -->

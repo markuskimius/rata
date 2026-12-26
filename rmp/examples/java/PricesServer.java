@@ -1,6 +1,6 @@
 // PRICES: an example RMP service that keeps a table of prices.
 //
-// docs/rmp/languages/java.md walks through it. Run it under rata (see "Running under
+// docs/develop/languages/java.md walks through it. Run it under rata (see "Running under
 // rata" there), or by hand with RATA set to a rata install whose
 // service.toml has a PRICES service with a port:
 //

@@ -1,4 +1,4 @@
-// rata-rmp from CommonJS: the "CommonJS" section of docs/rmp/languages/js.md.
+// rata-rmp from CommonJS: the "CommonJS" section of docs/develop/languages/js.md.
 // Runs the quick start's HELLO service and client, loading the package
 // with import(), and with require() where Node can.
 //

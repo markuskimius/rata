@@ -1,7 +1,7 @@
-# 33. TLS and secrets
+# 29. TLS and secrets
 
 <!-- nav -->
-[← 32. Status](status.md) · [Contents](../../README.md) · [34. Testing →](testing.md)
+[← 28. The status topic](status.md) · [Contents](../README.md) · [30. Trying services with rmp test →](rmp-test.md)
 <!-- /nav -->
 
 By default, a rata install's services use **TLS** with a certificate from
@@ -74,12 +74,8 @@ Administrators). A service with no secrets answers anyone who can reach
 it; where it listens (`host`) decides who that is.
 
 Every RMP setting, with its default, is in
-[`service.toml`](../../reference/service-toml.md#rmp-settings).
-
-<!-- in-code -->
-**In code:** [Rust](../../rmp/languages/rust.md#tls-and-secrets) · [C](../../rmp/languages/c.md#tls-and-secrets) · [C++](../../rmp/languages/cpp.md#tls-and-secrets) · [Python](../../rmp/languages/python.md#tls-and-secrets) · [JavaScript](../../rmp/languages/js.md#tls-and-secrets) · [Java](../../rmp/languages/java.md#tls-and-secrets)
-<!-- /in-code -->
+[`service.toml`](../reference/service-toml.md#rmp-settings).
 
 <!-- nav -->
-[← 32. Status](status.md) · [Contents](../../README.md) · [34. Testing →](testing.md)
+[← 28. The status topic](status.md) · [Contents](../README.md) · [30. Trying services with rmp test →](rmp-test.md)
 <!-- /nav -->

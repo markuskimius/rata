@@ -278,7 +278,7 @@ JOB      LEVEL  STATE  LAST  EXIT  TOOK  ENDED     NEXT              SCHEDULE
 ARCHIVE  OK     idle   ok    0     0s    14:29:53  2026-11-27 03:15  15 3 * * *, @reboot
 ```
 
-[Part IV](../jobs/README.md) shows how to add your own.
+[Scheduled jobs](../jobs/README.md) shows how to add your own.
 
 ## Ask over RMP
 
@@ -298,7 +298,8 @@ $ rmp test RATA_MONITOR status
 }
 ```
 
-[Part VII](../rmp/README.md) shows how your own services can answer
+[Part III](../rmp/README.md) explains RMP, and
+[Part IV](../develop/README.md) shows how your own services can answer
 requests like this.
 
 ## Stop the services
@@ -332,8 +333,9 @@ RATA_MONITOR  stopped           pid 4100
 - [A rata install](install-layout.md) describes the directory you just
   created, and [Conventions](conventions.md) the levels, exit codes, and
   formats used everywhere.
-- [Part II](../services/README.md) covers services in full.
-- [Part III](../monitoring/README.md) sets up health checks and alerts.
+- [Services](../services/README.md) covers services in full.
+- [Monitoring and alerts](../monitoring/README.md) sets up health checks
+  and alerts.
 
 <!-- nav -->
 [← 2. Installing rata](installing.md) · [Contents](../README.md) · [4. A rata install →](install-layout.md)

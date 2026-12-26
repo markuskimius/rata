@@ -1,7 +1,7 @@
 # 10. Watching with rata mon
 
 <!-- nav -->
-[← Part III. Monitoring and alerts](README.md) · [Contents](../README.md) · [11. Configuring the monitor →](configuring.md)
+[← Monitoring and alerts](README.md) · [Contents](../README.md) · [11. Configuring the monitor →](configuring.md)
 <!-- /nav -->
 
 `rata mon` shows how the install is doing: the **system status** first,
@@ -84,7 +84,7 @@ see [Configuring the monitor](configuring.md#sampling)).
   number of processes in its tree, CPU, resident memory (RSS), and uptime.
   CPU here is a percentage of **one core**: a service using two full cores
   shows 200%. A service the sample does not cover yet shows `no data`.
-- **JOB**: each job that has run (see [Part IV](../jobs/README.md)): its
+- **JOB**: each job that has run (see [Scheduled jobs](../jobs/README.md)): its
   state (`idle`, `running` and for how long, or `lost`), the last run's
   outcome, exit code, run time, and when it ended. `rata job` shows the
   same jobs with their schedules.
@@ -163,7 +163,7 @@ $ rmp test RATA_MONITOR status
 ```
 
 Another program, or another machine's tools, can ask for it the same way;
-see [The `status` topic](../rmp/concepts/status.md).
+see [The status topic](../rmp/status.md).
 
 ## `--test-notify`
 
@@ -183,5 +183,5 @@ be running. [Notifications and the heartbeat](notifications.md) explains
 both.
 
 <!-- nav -->
-[← Part III. Monitoring and alerts](README.md) · [Contents](../README.md) · [11. Configuring the monitor →](configuring.md)
+[← Monitoring and alerts](README.md) · [Contents](../README.md) · [11. Configuring the monitor →](configuring.md)
 <!-- /nav -->

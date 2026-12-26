@@ -1,7 +1,7 @@
 # 18. Archive rules
 
 <!-- nav -->
-[← Part V. Archiving](README.md) · [Contents](../README.md) · [19. Running rata archive →](running.md)
+[← Archiving](README.md) · [Contents](../README.md) · [19. Running rata archive →](running.md)
 <!-- /nav -->
 
 `rata archive` does what the rules in `archive.toml` say. You edit
@@ -216,5 +216,5 @@ the rules would handle now, use `rata archive --dry-run`
 ([Running rata archive](running.md)).
 
 <!-- nav -->
-[← Part V. Archiving](README.md) · [Contents](../README.md) · [19. Running rata archive →](running.md)
+[← Archiving](README.md) · [Contents](../README.md) · [19. Running rata archive →](running.md)
 <!-- /nav -->

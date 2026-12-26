@@ -1,14 +1,14 @@
-# 41. Java
+# 47. RMP in Java
 
 <!-- nav -->
-[← 40. JavaScript](js.md) · [Contents](../../README.md) · [Part IX. rata as a Rust library →](../../library/README.md)
+[← 46. RMP in JavaScript](js.md) · [Contents](../../README.md) · [Part V. References →](../../reference/README.md)
 <!-- /nav -->
 
 The `rata-rmp` library: a client and a server, for Java 17 and later, with
 no dependencies (its own small JSON reader and writer, and the JDK's TLS).
-This chapter builds the PRICES example service and its client; [Part
-I](../README.md) explains the ideas behind each section, and each section
-here links to its chapter there.
+This chapter builds the PRICES example service and its client; the chapters
+of [Programming with RMP](../rmp/prices.md) explain the ideas behind each
+section, and each section here links to its chapter there.
 
 The complete programs are in [rmp/examples/java](../../../rmp/examples/java):
 `PricesServer.java`, `PricesClient.java`, `PricesTest.java`, and
@@ -84,7 +84,7 @@ The rest of this chapter builds something closer to a real service.
 
 ## Connecting
 
-([The ideas](../concepts/connecting.md).) By name, with the settings `rata
+([The ideas](../rmp/connecting.md).) By name, with the settings `rata
 install` wrote for PRICES:
 
 <!-- example: rmp/examples/java/PricesClient.java#connect -->
@@ -136,7 +136,7 @@ a reader thread of its own hands each reply to the request it answers.
 
 ## Sending requests
 
-([The ideas](../concepts/sending-requests.md).) `request(topic, content,
+([The ideas](../rmp/sending-requests.md).) `request(topic, content,
 ignore)` sends a request and waits for its reply; `request(topic,
 content)` and `request(topic)` leave out the ignore list and the content.
 
@@ -233,7 +233,7 @@ public static void main(String[] args) throws IOException {
 
 ## Serving topics
 
-([The ideas](../concepts/serving-topics.md).) The service's state, which every
+([The ideas](../rmp/serving-topics.md).) The service's state, which every
 handler shares, is guarded by a lock, because handlers run on several
 threads at once. Prices are `BigDecimal`s, so `187.5` stays `187.5`:
 
@@ -293,7 +293,7 @@ address, useful with port 0.
 
 ## Warnings and errors
 
-([The ideas](../concepts/warnings-and-errors.md).) `req.checks()` collects
+([The ideas](../rmp/warnings-and-errors.md).) `req.checks()` collects
 problems: `warn(code, message)` and `error(code, message)`, each with an
 optional third argument, the `detail`. `finish()` returns null if the
 request may go ahead, or the `Reply` to return: every error, and every
@@ -361,7 +361,7 @@ static boolean setPrice(Client client, String symbol, BigDecimal price, boolean 
 
 ## Slow work
 
-([The ideas](../concepts/slow-work.md).) The server reads each connection on its
+([The ideas](../rmp/slow-work.md).) The server reads each connection on its
 own thread, and runs a `topic` handler there; `slowTopic` handlers run on
 a pool of `workers` threads (2 by default), so a slow `report` doesn't
 hold up the next request on the same connection.
@@ -384,7 +384,7 @@ server.slowTopic("report", req -> {
 
 ## Status
 
-([The ideas](../concepts/status.md).) `server.status(handler)` registers the
+([The ideas](../rmp/status.md).) `server.status(handler)` registers the
 status handler, which takes no arguments and returns a `ServiceStatus`.
 `ServiceStatus.ok`, `.warn`, and `.error` take the summary; `with(name,
 value)` returns a copy with one more field of the service's own:
@@ -432,7 +432,7 @@ static void showStatus(Client client) {
 
 ## TLS and secrets
 
-([The ideas](../concepts/tls-and-secrets.md).) By name, both come from `rata
+([The ideas](../../rmp/tls-and-secrets.md).) By name, both come from `rata
 install`'s settings, on both ends. Written out:
 
 - Client: `trustDefault(ownCaDir)` trusts the JDK's authorities and
@@ -447,7 +447,7 @@ install`'s settings, on both ends. Written out:
 
 ## Testing
 
-([The ideas](../concepts/testing.md).) `PricesTest.java` starts the server in
+([The ideas](../rmp/testing.md).) `PricesTest.java` starts the server in
 each test, on a free port with no TLS or secret, and checks each topic
 through a client. It uses no test framework (a JUnit test would do the
 same in `@BeforeEach` and `@AfterEach`):
@@ -527,7 +527,7 @@ which is what lets the tests run it with their own options and state.
 
 ## Running under rata
 
-([The ideas](../concepts/running-under-rata.md).) The program takes its settings
+([The ideas](../rmp/running-under-rata.md).) The program takes its settings
 by name, starts the server, and waits for `rata stop`:
 
 <!-- example: rmp/examples/java/PricesServer.java#main -->
@@ -623,5 +623,5 @@ show its status.
 | `Rmp.VERSION` | This library's version |
 
 <!-- nav -->
-[← 40. JavaScript](js.md) · [Contents](../../README.md) · [Part IX. rata as a Rust library →](../../library/README.md)
+[← 46. RMP in JavaScript](js.md) · [Contents](../../README.md) · [Part V. References →](../../reference/README.md)
 <!-- /nav -->

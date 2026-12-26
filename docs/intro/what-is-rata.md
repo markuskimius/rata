@@ -1,7 +1,7 @@
 # 1. What rata is
 
 <!-- nav -->
-[← Part I. Introducing rata](README.md) · [Contents](../README.md) · [2. Installing rata →](installing.md)
+[← Getting started](README.md) · [Contents](../README.md) · [2. Installing rata →](installing.md)
 <!-- /nav -->
 
 rata starts, stops, and monitors long-running services. It is a
@@ -41,7 +41,7 @@ each with a name and the command that starts it, and rata does the rest:
 rata keeps no record of the processes it started. It finds a service's
 process by its command line, every time, so a service started by hand is
 found too, and nothing goes stale when a machine restarts.
-[Part II](../services/README.md) covers services.
+[Services](../services/README.md) covers services.
 
 ## The monitor
 
@@ -65,8 +65,8 @@ WORKER   running  3010      1  0.4%  310 MiB  6d 03:10
 ```
 
 `rata mon` exits with the Nagios plugin codes, so it also works as a
-Nagios or Icinga check. [Part III](../monitoring/README.md) covers the
-monitor.
+Nagios or Icinga check. [Monitoring and
+alerts](../monitoring/README.md) covers the monitor.
 
 ## Scheduled jobs
 
@@ -75,14 +75,14 @@ the **jobs** in `cron.toml` on cron schedules (and when it starts or
 stops), gives each run its own log file, and records its exit code and how
 long it took. The monitor reports runs that failed, ran too long, or were
 skipped because the last run was still going. `rata job` lists the jobs
-and runs them by hand. [Part IV](../jobs/README.md) covers jobs.
+and runs them by hand. [Scheduled jobs](../jobs/README.md) covers jobs.
 
 ## Archiving
 
 Logs and stats grow every day. `rata archive` compresses, moves, or
 deletes old files, following rules in `archive.toml`. A new install
 compresses logs and stats after 3 days and deletes them after 90, and
-runs `rata archive` every night as a job. [Part V](../archive/README.md)
+runs `rata archive` every night as a job. [Archiving](../archive/README.md)
 covers archiving.
 
 ## REX: config files are templates
@@ -102,7 +102,7 @@ start = "${RATA}/bin/worker --port {{ 8080 + i }}"
 ```
 
 Templates also let other packages add their own services and jobs to an
-install. [Part VI](../rex/README.md) covers REX.
+install. [Part II](../rex/README.md) covers REX.
 
 ## RMP: services answer requests
 
@@ -113,7 +113,8 @@ a reply, over WebSocket, with TLS by default. A service with a `port` in
 `rmp test RATA_MONITOR status` returns what `rata mon --json` shows, and
 the monitor asks each of your services for its own `status`. There are
 RMP libraries for Rust, C, C++, Python, JavaScript, and Java.
-[Part VII](../rmp/README.md) covers RMP.
+[Part III](../rmp/README.md) covers RMP, and
+[Part IV](../develop/README.md) programming with it.
 
 ## Who rata is for
 
@@ -138,5 +139,5 @@ same config files on each. Where a platform behaves differently, such as
 how a service is told to stop, the book says so.
 
 <!-- nav -->
-[← Part I. Introducing rata](README.md) · [Contents](../README.md) · [2. Installing rata →](installing.md)
+[← Getting started](README.md) · [Contents](../README.md) · [2. Installing rata →](installing.md)
 <!-- /nav -->

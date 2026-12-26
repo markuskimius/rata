@@ -1,4 +1,4 @@
-# Part V. Archiving
+# Archiving
 
 <!-- nav -->
 [← 17. Managing jobs with rata job](../jobs/rata-job.md) · [Contents](../README.md) · [18. Archive rules →](rules.md)

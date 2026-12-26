@@ -5,8 +5,9 @@
 <!-- /nav -->
 
 Why RMP is shaped the way it is. The protocol itself is in
-[the RMP book's protocol chapter](../reference/rmp-protocol.md), and
-programming with it in [the RMP book](../rmp/README.md). Status:
+[The RMP protocol](../reference/rmp-protocol.md), its ideas in
+[Part III](../rmp/README.md), and programming with it in
+[Part IV](../develop/README.md). Status:
 implemented in rata and the RMP libraries; the protocol is a draft.
 
 ## Goals

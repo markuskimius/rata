@@ -1,4 +1,4 @@
-//! The Rust examples in rmp/examples/rust, which docs/rmp/languages/rust.md shows:
+//! The Rust examples in rmp/examples/rust, which docs/develop/languages/rust.md shows:
 //! their own tests (in `prices.rs`), the quick start, and the PRICES service
 //! run by rata in a scratch install, with the client run against it.
 
@@ -110,7 +110,7 @@ impl Install {
             .unwrap()
     }
 
-    /// "Running under rata" from docs/rmp/languages/rust.md, with a free port.
+    /// "Running under rata" from docs/develop/languages/rust.md, with a free port.
     fn start() -> Install {
         let mut inst = Install {
             dir: tempfile::tempdir().unwrap(),

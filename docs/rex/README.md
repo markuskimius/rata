@@ -1,4 +1,4 @@
-# Part VI. REX, the rata expression language
+# Part II. The Rata Expression Language (REX)
 
 <!-- nav -->
 [← 19. Running rata archive](../archive/running.md) · [Contents](../README.md) · [20. A first look at REX →](tutorial.md)
@@ -41,9 +41,10 @@ REX in short:
 - Every JSON document is a valid REX expression.
 
 REX is new in rata 0.7.0; template statements (`if`, `for`) and `include`
-are new in 0.8.0. The language is a Rust library, `rata::rex`; it is
-meant to be callable from programs in C, C++, Python, Java, and
-JavaScript too.
+are new in 0.8.0. The language is a Rust library, `rata::rex`, which Rust programs can
+embed ([Embedding REX](../develop/rust/embedding-rex.md)); it is meant
+to be callable from programs in C, C++, Python, Java, and JavaScript
+too.
 
 ## How this part is organized
 

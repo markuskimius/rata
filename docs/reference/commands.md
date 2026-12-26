@@ -1,7 +1,7 @@
-# 43. Commands
+# 48. Commands
 
 <!-- nav -->
-[← Part X. Reference](README.md) · [Contents](../README.md) · [44. service.toml →](service-toml.md)
+[← Part V. References](README.md) · [Contents](../README.md) · [49. service.toml →](service-toml.md)
 <!-- /nav -->
 
 Every command of the four programs rata installs: `rata`, `rata-monitor`,
@@ -396,7 +396,7 @@ names, fingerprints, and expiry dates.
 and renews the server certificate (valid 825 days) when it is missing,
 when the host's names change, or when a third of its lifetime is left.
 rata never replaces the authority by itself; it warns a year before it
-expires. See [TLS and secrets](../rmp/concepts/tls-and-secrets.md).
+expires. See [TLS and secrets](../rmp/tls-and-secrets.md).
 
 Exit code: 0, or 3 if the install has no authority yet (run `rata
 install`).
@@ -432,7 +432,7 @@ hosts hold the same one.
 | `--rotate` | Add a new secret as the first line of an existing file, keeping the others. Clients prove the first secret; services accept every one |
 
 Put secret files in a package's `private/` folder; `rata install` copies
-them to `work/private`. See [TLS and secrets](../rmp/concepts/tls-and-secrets.md).
+them to `work/private`. See [TLS and secrets](../rmp/tls-and-secrets.md).
 
 Exit code: 0, or 3 if the name doesn't end in `.secret`, the file isn't
 a valid secret file, or it can't be written.
@@ -500,7 +500,9 @@ Exit code: 0 after a graceful stop, 3 if it could not start.
 rmp <COMMAND>
 ```
 
-Tools for RMP, the rata messaging protocol. See [the RMP book](../rmp/README.md).
+Tools for RMP, the rata messaging protocol. See [Part
+III](../rmp/README.md) and [Trying services with rmp
+test](../rmp/rmp-test.md).
 
 | Option | What it does |
 |---|---|
@@ -593,5 +595,5 @@ Windows's graceful stop and the job runners. They are not for users, and
 they may change in any release.
 
 <!-- nav -->
-[← Part X. Reference](README.md) · [Contents](../README.md) · [44. service.toml →](service-toml.md)
+[← Part V. References](README.md) · [Contents](../README.md) · [49. service.toml →](service-toml.md)
 <!-- /nav -->

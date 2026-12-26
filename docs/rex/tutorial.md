@@ -1,7 +1,7 @@
 # 20. A first look at REX
 
 <!-- nav -->
-[← Part VI. REX, the rata expression language](README.md) · [Contents](../README.md) · [21. Values and syntax →](values-and-syntax.md)
+[← Part II. The Rata Expression Language (REX)](README.md) · [Contents](../README.md) · [21. Values and syntax →](values-and-syntax.md)
 <!-- /nav -->
 
 This chapter adds three worker services to a new rata install, first by
@@ -226,5 +226,5 @@ The rest of this part is the language in full. A good order is
 [REX built-in functions](../reference/rex-functions.md).
 
 <!-- nav -->
-[← Part VI. REX, the rata expression language](README.md) · [Contents](../README.md) · [21. Values and syntax →](values-and-syntax.md)
+[← Part II. The Rata Expression Language (REX)](README.md) · [Contents](../README.md) · [21. Values and syntax →](values-and-syntax.md)
 <!-- /nav -->
