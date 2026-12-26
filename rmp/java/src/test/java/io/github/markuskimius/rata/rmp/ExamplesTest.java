@@ -27,6 +27,12 @@ public final class ExamplesTest {
     static final boolean WINDOWS = System.getProperty("os.name").startsWith("Windows");
     static final Path JAVA = Paths.get(System.getProperty("java.home"), "bin", WINDOWS ? "java.exe" : "java");
 
+    /** An argument with quotes in it: on Windows, ProcessBuilder passes them
+     * unescaped, and the program's command-line parsing would strip them. */
+    static String quoted(String arg) {
+        return WINDOWS ? arg.replace("\"", "\\\"") : arg;
+    }
+
     private ExamplesTest() {}
 
     /** Run a program to its end (at most 60 s): its exit code and output. */
@@ -138,7 +144,7 @@ public final class ExamplesTest {
             });
 
             RmpTest.test("examples: rmp test and rata status -v", () -> {
-                String out = RmpTest.run(List.of(rmp.toString(), "test", "PRICES", "price", "\"NVDA\""), env);
+                String out = RmpTest.run(List.of(rmp.toString(), "test", "PRICES", "price", quoted("\"NVDA\"")), env);
                 contains(out, "\"price\": 129.0");
                 out = RmpTest.run(List.of(rata.toString(), "status", "-v", "PRICES"), env);
                 RmpTest.check(Pattern.compile("    status     OK +3 prices, changed").matcher(out).find(), out);

@@ -146,8 +146,9 @@ from the start, so a different warning still stops it.
 Every library has a **checks** helper for this. Check everything first,
 recording each problem as a warning or an error, then ask the helper
 whether to go on. It returns nothing if the request may go ahead, or the
-reply to send: every error and every warning not in `ignore`, in the
-order they were found. So a client sees all the problems at once, not one per attempt.
+reply to send: every error and every warning not in `ignore`, errors
+first, whatever order they were found in. So a client sees all the
+problems at once, not one per attempt.
 
 Codes are your own, except for the [standard ones](../rmp.md#error-codes):
 use `invalid_content` for content that doesn't fit the topic.

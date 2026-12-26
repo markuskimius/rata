@@ -315,6 +315,8 @@ mod more_tests {
         let (_prices, server, mut client) = start();
         server.stop();
         let err = client.request("price", Some("AAPL")).unwrap_err();
-        assert!(["shutdown", "closed"].contains(&err.code.as_str()), "{err}");
+        // Usually the abort; on Windows a reset can arrive first and lose it.
+        let codes = ["shutdown", "closed", "connect_failed"];
+        assert!(codes.contains(&err.code.as_str()), "{err}");
     }
 }

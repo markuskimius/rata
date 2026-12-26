@@ -55,7 +55,7 @@ describe('quick start', () => {
     // Run from the package's folder, where `rata-rmp` names the package itself.
     const readme = readFileSync(join(LIB, 'README.md'), 'utf8');
     const [port] = await freePorts(1);
-    const code = readme.split('```js\n', 2)[1].split('```', 1)[0].replaceAll('7771', String(port));
+    const code = readme.split(/```js\r?\n/, 2)[1].split('```', 1)[0].replaceAll('7771', String(port));
     const r = node(['--input-type=module', '-e', code], { cwd: LIB });
     assert.deepEqual([r.status, r.stdout], [0, 'ok hello, world\n'], r.stderr);
   });
