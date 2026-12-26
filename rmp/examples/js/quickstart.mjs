@@ -1,0 +1,27 @@
+// The quick start in docs/rmp/js.md: a service with one topic, and a
+// client asking it, in one program.
+//
+//     node quickstart.mjs [PORT]
+
+const PORT = Number(process.argv[2] ?? 7771);
+
+// [doc: server]
+import { Server } from 'rata-rmp';
+
+const server = new Server({ service: 'HELLO', listen: [`127.0.0.1:${PORT}`] });
+
+server.topic('hello', (req) => `hello, ${req.content}`);
+
+await server.start(); // serves on the event loop until server.stop()
+// [/doc]
+
+// [doc: client]
+import { Client } from 'rata-rmp';
+
+const client = await Client.connect({ host: '127.0.0.1', port: PORT });
+const reply = await client.request('hello', 'world');
+console.log(reply.status, reply.content); // ok hello, world
+client.close();
+// [/doc]
+
+await server.stop();

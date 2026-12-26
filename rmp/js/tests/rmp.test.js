@@ -3,59 +3,16 @@
 
 import assert from 'node:assert/strict';
 import { execFileSync, spawn, spawnSync } from 'node:child_process';
-import { chmodSync, existsSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs';
-import net from 'node:net';
+import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { dirname, join } from 'node:path';
+import { join } from 'node:path';
 import { after, before, describe, test } from 'node:test';
-import { fileURLToPath } from 'node:url';
 import { Client, RmpError, Server, ServerReply, ServiceStatus, newSecret, proof, splitId } from '../src/index.js';
 import { IdGen, defaultPrefix, parseSecrets, requestMessage, replyOk } from '../src/messages.js';
 import { OP, acceptKey, decode, encode } from '../src/wire.js';
+import { binary, freePorts, removeTree } from './helpers.js';
 
-const REPO = join(dirname(fileURLToPath(import.meta.url)), '..', '..', '..');
 const SECRET = 'rmp1_AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8';
-const EXE = process.platform === 'win32' ? '.exe' : '';
-
-function binary(name) {
-  const env = process.env[`${name.toUpperCase()}_BIN`];
-  if (env) return env;
-  const p = join(REPO, 'target', 'debug', name + EXE);
-  return existsSync(p) ? p : null;
-}
-
-/** Remove a scratch directory, including the read-only files rata install writes. */
-function removeTree(path) {
-  const writable = (p) => {
-    const st = statSync(p);
-    chmodSync(p, st.mode | 0o200);
-    if (st.isDirectory()) for (const e of readdirSync(p)) writable(join(p, e));
-  };
-  writable(path);
-  rmSync(path, { recursive: true, force: true });
-}
-
-/** n free ports in a row. */
-async function freePorts(n) {
-  const tryBind = (port) => new Promise((resolve) => {
-    const s = net.createServer();
-    s.once('error', () => resolve(null));
-    s.listen({ host: '127.0.0.1', port, exclusive: true }, () => resolve(s));
-  });
-  for (;;) {
-    const first = await tryBind(0);
-    const base = first.address().port;
-    const held = [first];
-    let ok = base + n <= 65535;
-    for (let p = base + 1; ok && p < base + n; p++) {
-      const s = await tryBind(p);
-      if (s) held.push(s);
-      else ok = false;
-    }
-    await Promise.all(held.map((s) => new Promise((r) => s.close(r))));
-    if (ok) return Array.from({ length: n }, (_, i) => base + i);
-  }
-}
 
 /** Start rmp conformance-server on port and port+1; resolves with the
  * process once it says it is serving. (Probing the port isn't enough on

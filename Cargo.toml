@@ -15,6 +15,7 @@ include = [
     "examples/**",
     "docs/*.toml",
     "rmp/conformance/**",
+    "rmp/examples/rust/**",
     "README.md",
     "CHANGELOG.md",
     "LICENSE-*",
@@ -61,6 +62,26 @@ path = "examples/rmp-fuzz.rs"
 test = false
 required-features = ["rmp"]
 
+# The RMP programming guide's Rust examples (docs/rmp/rust.md);
+# tests/rmp_examples.rs runs them.
+[[example]]
+name = "rmp-quickstart"
+path = "rmp/examples/rust/quickstart.rs"
+test = false
+required-features = ["rmp"]
+
+[[example]]
+name = "prices-server"
+path = "rmp/examples/rust/prices_server.rs"
+test = false
+required-features = ["rmp"]
+
+[[example]]
+name = "prices-client"
+path = "rmp/examples/rust/prices_client.rs"
+test = false
+required-features = ["rmp"]
+
 [dependencies]
 jiff = "1"
 serde = { version = "1", features = ["derive"] }
@@ -95,6 +116,7 @@ windows-sys = { version = "0.101", optional = true, features = [
 
 [dev-dependencies]
 assert_cmd = "2"
+ctrlc = { version = "3.4", features = ["termination"] }
 flate2 = "1"
 predicates = "3"
 rcgen = { version = "0.14", default-features = false, features = ["aws_lc_rs", "pem"] }
@@ -103,6 +125,10 @@ tempfile = "3"
 
 [[test]]
 name = "cli"
+required-features = ["cli"]
+
+[[test]]
+name = "rmp_examples"
 required-features = ["cli"]
 
 # The profile that 'dist' will build with

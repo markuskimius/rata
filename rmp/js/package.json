@@ -6,7 +6,7 @@
   "license": "MIT OR Apache-2.0",
   "author": "Mark Kim",
   "repository": { "type": "git", "url": "git+https://github.com/markuskimius/rata.git", "directory": "rmp/js" },
-  "homepage": "https://github.com/markuskimius/rata/blob/main/docs/rmp.md",
+  "homepage": "https://github.com/markuskimius/rata/blob/main/docs/rmp/js.md",
   "engines": { "node": ">=22" },
   "exports": {
     ".": {
@@ -17,5 +17,5 @@
     "./browser": { "types": "./src/browser.d.ts", "default": "./src/browser.js" }
   },
   "files": ["src", "README.md", "LICENSE-MIT", "LICENSE-APACHE"],
-  "scripts": { "test": "node --test tests/rmp.test.js" }
+  "scripts": { "test": "node --test --test-concurrency=1 tests/rmp.test.js tests/examples.test.js" }
 }

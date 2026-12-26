@@ -24,6 +24,17 @@ sys.path.insert(0, str(EXAMPLES))
 from test_prices import PricesTest  # noqa: E402,F401 - runs here too
 
 
+def remove_tree(path: str) -> None:
+    """rmtree, after making the tree writable: rata install makes work/cfg read-only."""
+    for root, dirs, files in os.walk(path):
+        for name in dirs + files:
+            try:
+                os.chmod(os.path.join(root, name), 0o700)
+            except OSError:
+                pass
+    shutil.rmtree(path, ignore_errors=True)
+
+
 class QuickstartTests(unittest.TestCase):
     def test_quickstart(self):
         (port,) = free_ports(1)
@@ -73,7 +84,7 @@ class UnderRataTests(unittest.TestCase):
         try:
             cls.rata("stop", "PRICES")
         finally:
-            shutil.rmtree(cls.tmp, ignore_errors=True)
+            remove_tree(cls.tmp)
 
     @classmethod
     def rata(cls, *args: str) -> str:

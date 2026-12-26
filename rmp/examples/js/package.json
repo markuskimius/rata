@@ -1,0 +1,11 @@
+{
+  "name": "rata-rmp-examples",
+  "private": true,
+  "description": "The examples in docs/rmp/js.md: the PRICES service, its clients, and its tests",
+  "dependencies": {
+    "rata-rmp": "file:../../js"
+  },
+  "scripts": {
+    "test": "node --test test_prices.mjs"
+  }
+}

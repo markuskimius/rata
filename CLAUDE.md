@@ -111,17 +111,26 @@ sync with any behavior change.
   `RmpJson`. Tests: `rmp/java/test.sh` (plain javac and java, no JUnit);
   `pom.xml` is for packaging (`-P release` signs and publishes).
 - RMP programming guides, `docs/rmp/`: `guide.md` (the ideas, for every
-  language) and one guide per language (`python.md` so far; `rust.md`,
-  `c.md`, `cpp.md`, `js.md`, `java.md` to come), all with the same `##`
+  language) and one guide per language (`rust.md`, `c.md`, `cpp.md`,
+  `python.md`, `js.md`, `java.md`), all with the same `##`
   sections (`SECTIONS` in `tests/docs.rs`). Every code block in a language
   guide is a region (`[doc: NAME]` … `[/doc]` comments) of a program under
   `rmp/examples/<lang>/`, marked `<!-- example: PATH#NAME -->`; every
   region must be shown. `tests/docs.rs` checks blocks, sections, and links;
   `RATA_WRITE_DOCS=1 cargo test --test docs` rewrites the blocks. The
-  examples build the PRICES service; each language's tests run them
-  (Python: `rmp/python/tests/test_examples.py`, which also starts PRICES
-  with `rata start` in a scratch install). Change an example, then
-  rewrite the blocks, never the reverse.
+  examples build the PRICES service; each language's tests run them: its
+  own tests, the quick start, and PRICES started by `rata start` in a
+  scratch install with the clients run against it. Rust: cargo examples
+  (`prices.rs` is a shared module) and `tests/rmp_examples.rs` (stop
+  signals via the `ctrlc` dev-dependency); C/C++: `rmp/c/tests/examples.rs`
+  (Unix; `json_lite.h` is the examples' own minimal JSON); Python:
+  `rmp/python/tests/test_examples.py`; JS: `rmp/js/tests/examples.test.js`
+  (`.mjs` files; links `node_modules/rata-rmp` to `rmp/js`); Java:
+  `ExamplesTest.java` via `rmp/java/test.sh` (`-Xrs` on Windows, since a
+  JVM ignores CTRL_BREAK). Package READMEs keep only a quick start, which
+  their tests run. Change an example, then rewrite the blocks, never the
+  reverse. Scratch installs have a read-only `work/cfg`: make the tree
+  writable before deleting it.
 - Every RMP server, after its close frame, reads and discards input until
   the client closes (at most 2 s): closing a socket with unread input
   resets the connection, and on Windows the client then loses the close.

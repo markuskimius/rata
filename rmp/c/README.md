@@ -5,6 +5,11 @@ The C interface to RMP, the rata messaging protocol
 wraps the Rust implementation in `rata::rmp`, so C and C++ programs get the
 same client and server, TLS, and secrets as rata itself.
 
+The programming guides, [RMP in C](../../docs/rmp/c.md) and [RMP in
+C++](../../docs/rmp/cpp.md), build an example service and its client
+step by step; the programs are in [rmp/examples/c](../examples/c) and
+[rmp/examples/cpp](../examples/cpp).
+
 | File | What |
 |---|---|
 | `include/rata_rmp.h` | The C interface (generated from `src/lib.rs` by cbindgen) |
@@ -168,7 +173,12 @@ with `cc` and `c++`, or `CC` and `CXX`):
 - a C server for the conformance topics, checked with the conformance suite
   (`rmp/conformance/`);
 - a C client against it;
-- a C++ server and client in one program.
+- a C++ server and client in one program;
+- the guides' examples in `rmp/examples/c` and `rmp/examples/cpp`: each
+  quick start, each set of in-process tests, and the PRICES service run
+  by rata in a scratch install with its client against it. This uses the
+  `rata` and `rmp` binaries (`RATA_BIN` and `RMP_BIN`, or else it builds
+  them at the repository root).
 
 It also checks that `include/rata_rmp.h` matches the code. After changing
 the interface, update the header with:

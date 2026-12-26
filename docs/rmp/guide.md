@@ -7,12 +7,12 @@ for your language shows the code:
 
 | Language | Guide | Package |
 |---|---|---|
-| Rust | coming | `rata` on crates.io (`rata::rmp`) |
-| C | coming | `librata_rmp` (GitHub releases) |
-| C++ | coming | `librata_rmp` (`rata_rmp.hpp`) |
+| Rust | [rust.md](rust.md) | `rata` on crates.io (`rata::rmp`) |
+| C | [c.md](c.md) | `librata_rmp` (GitHub releases) |
+| C++ | [cpp.md](cpp.md) | `librata_rmp` (`rata_rmp.hpp`) |
 | Python | [python.md](python.md) | `rata-rmp` on PyPI |
-| JavaScript | coming | `rata-rmp` on npm |
-| Java | coming | `io.github.markuskimius:rata-rmp` on Maven Central |
+| JavaScript | [js.md](js.md) | `rata-rmp` on npm |
+| Java | [java.md](java.md) | `io.github.markuskimius:rata-rmp` on Maven Central |
 
 Every language guide has the same sections in the same order, and every
 code block in them is taken from an example program that CI runs (see
@@ -68,11 +68,12 @@ them.
 
 A client connects to a service in one of two ways:
 
-- **By name.** `rata install` writes `$RATA/work/cfg/rmp.json`: for every
+- **By name.** The library reads the rata install in `$RATA`: for every
   service in `service.toml` with a `port`, local or remote, where to reach
   it, which certificate authorities to trust, and which secret file to
-  prove. Connecting by name reads it, so the program needs only the
-  service's name and `$RATA`. This is the usual way: the settings live in
+  prove. (Rust reads `service.toml` itself; the other libraries read
+  `work/cfg/rmp.json`, which `rata install` writes from it.) So the
+  program needs only the service's name and `$RATA`. This is the usual way: the settings live in
   one place, and a program needs no change when a service moves.
 - **Directly.** The program gives the host, port, TLS trust, and secret
   itself. Use it for a service outside any rata install, or in tests.
@@ -82,8 +83,9 @@ Connecting costs a TCP connection, a TLS handshake, and a WebSocket
 upgrade; a request on an open connection costs a fraction of a
 millisecond.
 
-A connection belongs to one thread at a time (or one task, in async
-code). To share one, take turns with a lock; or give each thread its own.
+In most libraries a connection belongs to one thread at a time (or one
+task, in async code): to share one, take turns with a lock, or give each
+thread its own. The Java client can be shared between threads.
 
 ## Sending requests
 
@@ -115,7 +117,7 @@ an `ok` reply, or a reply of its own, for warnings and errors.
 - **Topic names** are letters, digits, and `_`, case-sensitive. `info` and
   `ping` are taken.
 - **Settings by name.** A server, like a client, can take its settings
-  from `rmp.json`: where to listen, its certificate, the secrets it
+  from the install: where to listen, its certificate, the secrets it
   accepts, and its limits. Then `service.toml` alone decides them.
 
 When a service stops, it sends each client an abort with the code
@@ -144,8 +146,8 @@ from the start, so a different warning still stops it.
 Every library has a **checks** helper for this. Check everything first,
 recording each problem as a warning or an error, then ask the helper
 whether to go on. It returns nothing if the request may go ahead, or the
-reply to send: every error and every warning not in `ignore`, errors
-first. So a client sees all the problems at once, not one per attempt.
+reply to send: every error and every warning not in `ignore`, in the
+order they were found. So a client sees all the problems at once, not one per attempt.
 
 Codes are your own, except for the [standard ones](../rmp.md#error-codes):
 use `invalid_content` for content that doesn't fit the topic.
