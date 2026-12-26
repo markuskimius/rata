@@ -947,8 +947,9 @@ To add archiving to an install set up before rata 0.4, copy
 RMP, the rata messaging protocol, carries JSON requests and replies over
 WebSocket, with TLS by default. A service that sets a `port` serves RMP; a
 `[[service]]` without `start` is a remote service, reached over RMP and never
-started by rata. The protocol is in [docs/rmp.md](docs/rmp.md); it is a draft
-and may change.
+started by rata. To write programs that use RMP, see
+[the programming guide](docs/rmp/guide.md); the wire format is in
+[docs/rmp.md](docs/rmp.md), a draft that may change.
 
 rata's services serve their status this way: `rmp test RATA_MONITOR
 status` returns the same document as `rata mon --json`, and `rmp test

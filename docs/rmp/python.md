@@ -1,0 +1,502 @@
+# RMP in Python
+
+The `rata-rmp` package: a blocking client, an asyncio client, and a server,
+for Python 3.10 and later, using the standard library only. This guide
+builds the PRICES example service and its clients; [the RMP guide](guide.md)
+explains the ideas behind each section, and every section here links to
+its part there.
+
+The complete programs are in
+[rmp/examples/python](../../rmp/examples/python):
+`prices_server.py`, `prices_client.py`, `prices_async.py`, and
+`test_prices.py`.
+
+## Install
+
+```sh
+pip install rata-rmp
+```
+
+The package is `rata_rmp`. To connect to services by name, set `RATA` to
+the rata install (the folder `rata init` made).
+
+## Quick start
+
+A service with one topic, run by hand:
+
+<!-- example: rmp/examples/python/quickstart.py#server -->
+```python
+from rata_rmp import Server, ServerOptions
+
+server = Server(ServerOptions(service="HELLO", listen=[f"127.0.0.1:{PORT}"]))
+
+
+@server.topic("hello")
+def hello(req):
+    return f"hello, {req.content}"
+
+
+server.start()  # serves on its own threads until server.stop()
+```
+
+And a client for it:
+
+<!-- example: rmp/examples/python/quickstart.py#client -->
+```python
+from rata_rmp import Client, ClientOptions
+
+with Client.connect(ClientOptions("127.0.0.1", PORT)) as client:
+    reply = client.request("hello", "world")
+    print(reply.status, reply.content)  # ok hello, world
+```
+
+The rest of this guide builds something closer to a real service.
+
+## Connecting
+
+([The ideas](guide.md#connecting).) By name, with the settings `rata
+install` wrote for PRICES:
+
+<!-- example: rmp/examples/python/prices_client.py#connect -->
+```python
+def connect() -> Client:
+    """Connect to PRICES with its settings from the rata install in $RATA:
+    host, port, TLS, and the secret to prove."""
+    return Client.connect_service("PRICES")
+```
+
+Directly, with the options written out. This connects to the same
+service; the TLS and secret settings are what connecting by name would
+have used:
+
+<!-- example: rmp/examples/python/prices_client.py#connect-direct -->
+```python
+def connect_direct(port: int) -> Client:
+    """The same connection, with the options written out."""
+    public = os.path.join(os.environ["RATA"], "work", "public")
+    secret_file = os.path.join(os.environ["RATA"], "work", "private", "prices.secret")
+    opts = ClientOptions(
+        "localhost",
+        port,
+        tls="default",  # the OS's authorities, plus ca.crt in own_ca_dir
+        own_ca_dir=public,  # this install's own authority
+        secret=first_secret(secret_file),
+        request_timeout=5.0,
+    )
+    return Client.connect(opts)
+
+
+def first_secret(path: str) -> str:
+    """A client proves the first secret in a .secret file."""
+    with open(path, encoding="utf-8") as f:
+        return next(s for line in f if (s := line.strip()) and not s.startswith("#"))
+```
+
+`ClientOptions` fields: `host`, `port` (7767), `tls` (`"plain"`,
+`"default"`, or a PEM file whose authorities alone are trusted),
+`own_ca_dir`, `secret` (the secret's text, `rmp1_…`), `connect_timeout`
+(5.0 s), `request_timeout` (10.0 s), `max_message`, `partition` (for
+generated ids), `nodelay`.
+
+`Client` is a context manager; `close()` closes the connection. Use a
+client from one thread at a time.
+
+## Sending requests
+
+([The ideas](guide.md#sending-requests).) `request(topic, content,
+ignore=...)` sends a request and waits for its reply. Content is any value
+`json.dumps` accepts; leave it out to send none.
+
+<!-- example: rmp/examples/python/prices_client.py#price -->
+```python
+def show_price(client: Client, symbol: str) -> None:
+    reply = client.request("price", symbol)
+    if reply.status == "ok":
+        print(f"{symbol}: {reply.content['price']}")
+    else:
+        print_issues(symbol, reply.error)
+
+
+def print_issues(what: str, issues: list[Issue]) -> None:
+    for issue in issues:
+        print(f"{what}: {issue.level}: {issue.message} ({issue.code})")
+```
+
+A `Reply` has `status` (`"ok"`, `"warn"`, or `"error"`), `content`
+(parsed; `None` if there is none), `content_json` (the text received),
+`error` (a list of `Issue`: `level`, `code`, `message`, `detail`), `topic`,
+and `id`.
+
+To have several requests in flight, `send` them, then `recv` the replies,
+which come back in any order. Each request gets an id of its own; here,
+the symbol:
+
+<!-- example: rmp/examples/python/prices_client.py#pipeline -->
+```python
+def show_prices(client: Client, symbols: list[str]) -> None:
+    """Send every request first, then read the replies. They may come back
+    in any order, so each request gets its own id."""
+    for symbol in symbols:
+        client.send("price", id=symbol, content=symbol)
+    prices = {}
+    for _ in symbols:
+        reply = client.recv()
+        prices[reply.id] = reply.content["price"] if reply.status == "ok" else None
+    print(", ".join(f"{s} {prices[s]}" for s in symbols))
+```
+
+Anything that keeps a request from getting a reply (no connection, a
+wrong secret, a timeout, the service stopping) raises `RmpError`, whose
+`code` is one of those in [the guide](guide.md#errors-a-client-sees).
+Replies with status `warn` or `error` are not exceptions: they are
+answers. The client's `main`:
+
+<!-- example: rmp/examples/python/prices_client.py#main -->
+```python
+def main(argv: list[str]) -> int:
+    try:
+        client = connect_direct(int(argv[argv.index("--direct") + 1])) if "--direct" in argv else connect()
+        with client:
+            show_price(client, "AAPL")
+            show_price(client, "XYZ")
+            set_price(client, "AAPL", 250.0, confirmed="--yes" in argv)
+            show_prices(client, ["AAPL", "MSFT", "NVDA"])
+            print("report:", client.request("report").content)
+            show_status(client)
+    except RmpError as e:
+        print(f"PRICES: {e.message} ({e.code})", file=sys.stderr)
+        return 1
+    return 0
+```
+
+### asyncio
+
+`AsyncClient` has the same calls, awaited. Like `Client`, one connection
+reads one reply at a time: don't await two `request` calls on it at once
+(as with `asyncio.gather`). Send several and read the replies instead, or
+open a connection per task.
+
+<!-- example: rmp/examples/python/prices_async.py#async -->
+```python
+async def main() -> int:
+    try:
+        client = await AsyncClient.connect_service("PRICES")
+    except RmpError as e:
+        print(f"PRICES: {e.message} ({e.code})", file=sys.stderr)
+        return 1
+    try:
+        reply = await client.request("price", "MSFT")
+        print("MSFT:", reply.content["price"])
+
+        # Several at once: send them all, then read the replies.
+        symbols = ["AAPL", "MSFT", "NVDA"]
+        for symbol in symbols:
+            await client.send("price", id=symbol, content=symbol)
+        replies = [await client.recv() for _ in symbols]
+        print(", ".join(f"{r.id} {r.content['price']}" for r in sorted(replies, key=lambda r: r.id)))
+
+        st = await client.status()
+        print(f"status: {st.level} {st.summary}")
+    finally:
+        await client.close()
+    return 0
+```
+
+## Serving topics
+
+([The ideas](guide.md#serving-topics).) The service's state, which every
+handler shares, has its own lock, because handlers run on several threads
+at once:
+
+<!-- example: rmp/examples/python/prices_server.py#state -->
+```python
+class Prices:
+    """The service's state. Handlers run on several threads at once, so
+    every use of it holds the lock."""
+
+    def __init__(self) -> None:
+        self.lock = threading.Lock()
+        self.table = {"AAPL": 187.5, "MSFT": 410.25, "NVDA": 129.0}
+        self.changed = time.monotonic()
+```
+
+A `Server` takes `ServerOptions`. In the service, they come from `rata
+install`'s settings, by name (`ServerOptions.for_service("PRICES")`, see
+[Running under rata](#running-under-rata)); in tests, they are written out.
+`server` is the program name the `info` topic reports:
+
+<!-- example: rmp/examples/python/prices_server.py#server -->
+```python
+options.server = "prices-example 1.0"  # what `info` reports as the program
+server = Server(options)
+```
+
+`@server.topic(name)` registers a handler. It gets a `Request` (`content`,
+`content_json`, `ignore`, `secret`: the name of the secret file the client
+proved, or `None`) and returns any JSON value, or `None`, for an `ok`
+reply; or a `Reply`. `Reply.failure(code, message, detail)` is a reply
+with one error:
+
+<!-- example: rmp/examples/python/prices_server.py#price -->
+```python
+@server.topic("price")
+def price(req):
+    symbol = req.content
+    if not isinstance(symbol, str):
+        return Reply.failure("invalid_content", 'send a symbol, such as "AAPL"')
+    with prices.lock:
+        value = prices.table.get(symbol)
+    if value is None:
+        return Reply.failure("unknown_symbol", f"no price for {symbol}", {"symbol": symbol})
+    return {"symbol": symbol, "price": value}
+```
+
+An exception in a handler becomes a `handler_failed` reply with the
+exception's text, and the server goes on. `server.start()` listens and
+returns; the server runs on its own threads until `server.stop()`.
+
+## Warnings and errors
+
+([The ideas](guide.md#warnings-and-errors).) `req.checks()` collects
+problems; `finish()` returns `None` if the request may go ahead, or the
+`Reply` to return: every error, and every warning the client didn't
+ignore.
+
+<!-- example: rmp/examples/python/prices_server.py#set -->
+```python
+@server.topic("set")
+def set_price(req):
+    content = req.content if isinstance(req.content, dict) else {}
+    symbol, value = content.get("symbol"), content.get("price")
+    checks = req.checks()
+    if not isinstance(symbol, str) or isinstance(value, bool) or not isinstance(value, (int, float)) or value <= 0:
+        checks.error("invalid_content", 'send {"symbol": ..., "price": ...} with a positive price')
+        return checks.finish()
+    with prices.lock:
+        old = prices.table.get(symbol)
+        if old is None:
+            checks.warn("new_symbol", f"{symbol} has no price yet")
+        elif abs(value - old) / old > 0.10:
+            checks.warn("big_move", f"{symbol} moves {abs(value - old) / old:.0%}, from {old} to {value}")
+        if (stop := checks.finish()) is not None:
+            return stop  # errors, or warnings the client didn't ignore
+        prices.table[symbol] = value
+        prices.changed = time.monotonic()
+    return {"symbol": symbol, "price": value}
+```
+
+The client shows the warnings and, if the user agrees, sends the request
+again with their codes in `ignore`:
+
+<!-- example: rmp/examples/python/prices_client.py#set -->
+```python
+def set_price(client: Client, symbol: str, price: float, confirmed: bool) -> bool:
+    content = {"symbol": symbol, "price": price}
+    reply = client.request("set", content)
+    if reply.status == "warn":
+        # Not carried out. If the user agrees, send it again, ignoring the warnings.
+        print_issues(symbol, reply.error)
+        if not confirmed:
+            return False
+        reply = client.request("set", content, ignore=[i.code for i in reply.error])
+    if reply.status != "ok":
+        print_issues(symbol, reply.error)
+        return False
+    print(f"{symbol}: set to {reply.content['price']}")
+    return True
+```
+
+## Slow work
+
+([The ideas](guide.md#slow-work).) The server reads each connection on its
+own thread, and runs a handler there unless it is `slow=True`; slow
+handlers run on a pool of `workers` threads (2 by default), so a slow
+`report` doesn't hold up the next request on the same connection.
+
+<!-- example: rmp/examples/python/prices_server.py#report -->
+```python
+@server.topic("report", slow=True)
+def report(req):
+    time.sleep(0.2)  # stands for slow work: a database, a file, another service
+    with prices.lock:
+        values = list(prices.table.values())
+    return {"count": len(values), "average": round(sum(values) / len(values), 2)}
+```
+
+## Status
+
+([The ideas](guide.md#status).) `@server.status` registers the status
+handler, which takes no arguments and returns a `ServiceStatus`.
+`ServiceStatus.ok`, `.warn`, and `.error` take the summary and the
+service's own fields as keywords:
+
+<!-- example: rmp/examples/python/prices_server.py#status -->
+```python
+@server.status
+def status():
+    with prices.lock:
+        count, age = len(prices.table), time.monotonic() - prices.changed
+    if age > STALE_AFTER:
+        return ServiceStatus.warn(f"prices stale: no change for {age:.0f}s", symbols=count, age_secs=round(age))
+    return ServiceStatus.ok(f"{count} prices, changed {age:.0f}s ago", symbols=count, age_secs=round(age))
+```
+
+A status handler that raises, or returns something else, gives
+`handler_failed`. Use `server.status(fn, slow=True)` for one that waits.
+
+`client.status()` returns the `ServiceStatus` (`level`, `summary`,
+`fields`), or raises `RmpError`: `unknown_topic` if the service has no
+`status` topic, `invalid_status` if its answer has no valid level.
+
+<!-- example: rmp/examples/python/prices_client.py#status -->
+```python
+def show_status(client: Client) -> None:
+    try:
+        st = client.status()
+    except RmpError as e:
+        if e.code != "unknown_topic":
+            raise
+        print("PRICES has no status topic")
+        return
+    print(f"status: {st.level} {st.summary} {st.fields}")
+```
+
+## TLS and secrets
+
+([The ideas](guide.md#tls-and-secrets).) By name, both come from `rata
+install`'s settings, on both ends. Written out:
+
+- Client: `tls="default"` trusts the system's authorities and `ca.crt` in
+  `own_ca_dir`; `tls="/path/ca.crt"` trusts only that file's;
+  `tls="plain"` turns TLS off. `secret` is the secret's text (the first
+  one in the file; see `first_secret` under [Connecting](#connecting)).
+- Server: `ServerOptions(tls=server_tls(cert_file, key_file), secrets=[(name,
+  text), ...])`. `server_tls` makes the `ssl.SSLContext` from PEM files;
+  `name` is what `req.secret` reports.
+
+## Testing
+
+([The ideas](guide.md#testing).) `test_prices.py` starts the server in
+each test, on a free port with no TLS or secret, and checks each topic
+through a client:
+
+<!-- example: rmp/examples/python/test_prices.py#test -->
+```python
+class PricesTest(unittest.TestCase):
+    def setUp(self):
+        # Port 0: the system picks a free port. No TLS and no secret.
+        self.prices = Prices()
+        self.server = make_server(ServerOptions(service="PRICES", listen=["127.0.0.1:0"]), self.prices)
+        self.server.start()
+        self.client = Client.connect(ClientOptions("127.0.0.1", self.server.port()))
+
+    def tearDown(self):
+        self.client.close()
+        self.server.stop()
+
+    def test_price(self):
+        reply = self.client.request("price", "AAPL")
+        self.assertEqual(reply.status, "ok")
+        self.assertEqual(reply.content, {"symbol": "AAPL", "price": 187.5})
+
+    def test_unknown_symbol(self):
+        reply = self.client.request("price", "XYZ")
+        self.assertEqual(reply.status, "error")
+        self.assertEqual(reply.error[0].code, "unknown_symbol")
+
+    def test_big_move_needs_confirming(self):
+        change = {"symbol": "AAPL", "price": 250}
+        reply = self.client.request("set", change)
+        self.assertEqual((reply.status, [i.code for i in reply.error]), ("warn", ["big_move"]))
+        self.assertEqual(self.client.request("price", "AAPL").content["price"], 187.5)  # unchanged
+
+        reply = self.client.request("set", change, ignore=["big_move"])
+        self.assertEqual(reply.status, "ok")
+        self.assertEqual(self.client.request("price", "AAPL").content["price"], 250)
+
+    def test_status(self):
+        self.assertEqual(self.client.status().level, "ok")
+        self.prices.changed = time.monotonic() - STALE_AFTER - 1
+        st = self.client.status()
+        self.assertEqual(st.level, "warn")
+        self.assertIn("stale", st.summary)
+```
+
+```sh
+cd rmp/examples/python
+python -m unittest test_prices
+```
+
+`make_server` builds the server without starting it or reading `$RATA`,
+which is what lets the tests run it with their own options and state.
+
+## Running under rata
+
+([The ideas](guide.md#running-under-rata).) The program takes its settings
+by name, starts the server, and waits for `rata stop`:
+
+<!-- example: rmp/examples/python/prices_server.py#main -->
+```python
+def main() -> None:
+    server = make_server(ServerOptions.for_service("PRICES"))  # settings from $RATA
+
+    stop = threading.Event()
+    signal.signal(signal.SIGTERM, lambda *_: stop.set())  # `rata stop` on Unix
+    if hasattr(signal, "SIGBREAK"):
+        signal.signal(signal.SIGBREAK, lambda *_: stop.set())  # `rata stop` on Windows
+
+    server.start()
+    print(f"PRICES serving on port {server.port()}", flush=True)
+    try:
+        while not stop.wait(1):  # a timeout, so Windows delivers signals
+            pass
+    except KeyboardInterrupt:
+        pass
+    server.stop()  # clients get an abort with `shutdown`
+```
+
+In `$RATA/core/cfg/service.toml`, with the program copied to
+`$RATA/bin`:
+
+```toml
+[[service]]
+name   = "PRICES"
+start  = ["python3", "${RATA}/bin/prices_server.py"]
+port   = 7770
+secret = "prices.secret"
+```
+
+- `python3` must be on `PATH` for rata, with `rata-rmp` installed. A
+  virtual environment's Python, given by its full path, keeps the service's
+  packages its own.
+- **macOS:** the python.org and Homebrew builds of Python re-launch
+  themselves as `…/Python.app/Contents/MacOS/Python`, so the process
+  doesn't match `start`, and `rata start` reports `FAILED`. Add
+  `psline = ["Python", "${RATA}/bin/prices_server.py"]`.
+
+Then `rata secret $RATA/core/private/prices.secret`, `rata install`, and
+`rata start PRICES`. `rmp test PRICES status` and `rata status -v PRICES`
+show its status.
+
+## API summary
+
+| | |
+|---|---|
+| `Client.connect(opts)`, `Client.connect_service(name, rata=None)` | Connect directly, or by name from `$RATA` (or `rata`) |
+| `client.request(topic, content=…, ignore=[…])` | Send and wait: a `Reply` |
+| `client.send(topic, id=…, content=…, ignore=[…])`, `client.recv()` | Several in flight; replies in any order |
+| `client.status()` | The service's `ServiceStatus` |
+| `client.close()` | Close (or use `with`) |
+| `AsyncClient` | The same, awaited |
+| `ClientOptions(host, port, tls=…, own_ca_dir=…, secret=…, …)`, `ClientOptions.for_service(name)` | How to connect |
+| `Server(options)`, `server.start()`, `server.stop()`, `server.port()` | Run a server (or use `with`) |
+| `@server.topic(name, slow=False)` | Register a handler: `Request` → value or `Reply` |
+| `@server.status`, `server.status(fn, slow=True)` | Register the status handler: `() → ServiceStatus` |
+| `ServerOptions(service, listen=[…], tls=…, secrets=[…], …)`, `ServerOptions.for_service(name)` | How to serve |
+| `req.content`, `req.content_json`, `req.ignore`, `req.secret`, `req.checks()` | The request, in a handler |
+| `checks.warn(code, msg, detail)`, `checks.error(…)`, `checks.finish()` | Collect problems; `None` or the reply |
+| `Reply.ok(content)`, `Reply.raw(json_text)`, `Reply.failure(code, msg, detail)`, `Reply.issues([…])` | Replies a handler returns |
+| `ServiceStatus.ok/warn/error(summary, **fields)` | A status |
+| `RmpError` (`code`, `message`) | Every failure a client raises |
+| `client_tls(…)`, `server_tls(cert, key)` | `ssl.SSLContext`s |
+| `new_secret()` | A new secret's text |

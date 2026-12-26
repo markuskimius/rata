@@ -6,6 +6,18 @@ follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Documentation
+
+- A guide to programming with RMP: `docs/rmp/guide.md` explains the ideas
+  (connecting, requests, handlers, warnings and `ignore`, slow work, the
+  `status` topic, TLS and secrets, testing, running under rata) for every
+  language, and `docs/rmp/python.md` shows them in Python. The guides for
+  the other languages follow, with the same sections. Every code block in
+  a language guide comes from an example program under `rmp/examples/`
+  that CI runs, including the example service started by rata;
+  `cargo test --test docs` checks that the blocks match the examples,
+  that the guides have the same sections, and that their links resolve.
+
 ## [0.10.1] - 2026-12-25
 
 ### Added

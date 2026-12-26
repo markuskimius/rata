@@ -31,7 +31,8 @@ Exit codes:
   3  The request couldn't be made: connecting, TLS, the secret, a timeout,
      or the server aborted
 
-See docs/rmp.md for the protocol.";
+See docs/rmp.md for the protocol, and docs/rmp/guide.md for writing
+programs that use it.";
 
 #[derive(Parser)]
 #[command(

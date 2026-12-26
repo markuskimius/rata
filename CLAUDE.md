@@ -110,6 +110,18 @@ sync with any behavior change.
   the first byte, then `createSocket(raw, consumed, true)` for TLS),
   `RmpJson`. Tests: `rmp/java/test.sh` (plain javac and java, no JUnit);
   `pom.xml` is for packaging (`-P release` signs and publishes).
+- RMP programming guides, `docs/rmp/`: `guide.md` (the ideas, for every
+  language) and one guide per language (`python.md` so far; `rust.md`,
+  `c.md`, `cpp.md`, `js.md`, `java.md` to come), all with the same `##`
+  sections (`SECTIONS` in `tests/docs.rs`). Every code block in a language
+  guide is a region (`[doc: NAME]` … `[/doc]` comments) of a program under
+  `rmp/examples/<lang>/`, marked `<!-- example: PATH#NAME -->`; every
+  region must be shown. `tests/docs.rs` checks blocks, sections, and links;
+  `RATA_WRITE_DOCS=1 cargo test --test docs` rewrites the blocks. The
+  examples build the PRICES service; each language's tests run them
+  (Python: `rmp/python/tests/test_examples.py`, which also starts PRICES
+  with `rata start` in a scratch install). Change an example, then
+  rewrite the blocks, never the reverse.
 - Every RMP server, after its close frame, reads and discards input until
   the client closes (at most 2 s): closing a socket with unread input
   resets the connection, and on Windows the client then loses the close.

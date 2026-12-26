@@ -1,7 +1,11 @@
 # RMP: the rata messaging protocol
 
-**Status: draft.** This describes protocol version 1 as designed. It is
-not implemented yet, and details may change before release.
+**Status: draft.** This describes protocol version 1, which rata and the
+RMP libraries implement. Details may still change before rata 1.0.
+
+This is the wire format, for people writing or debugging an RMP library.
+To write programs that use RMP, start with
+[the programming guide](rmp/guide.md).
 
 RMP is a client-server protocol: JSON messages over WebSocket over TCP.
 On top of one connection it can carry several application protocols.
@@ -10,8 +14,7 @@ topic and the server answers it with a reply. A client may send many
 requests over one connection without waiting, and the replies may come
 back in any order.
 
-Libraries for RMP are planned for C, C++, Rust, Python, Java, and
-JavaScript. rata's own services, starting with the monitor, are RMP
+Libraries for RMP exist for C, C++, Rust, Python, Java, and JavaScript. rata's own services, starting with the monitor, are RMP
 servers, and the `rmp` command is a client. How a rata install configures
 RMP (ports, certificates, secrets) is in the README, under "Messaging".
 
