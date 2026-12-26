@@ -118,7 +118,12 @@ fn parse_help(text: &str) -> Help {
     for l in text.lines() {
         if let Some(u) = l.strip_prefix("Usage: ") {
             if h.usage.is_empty() {
-                h.usage = u.trim().to_string();
+                // On Windows, clap names the program with its `.exe`.
+                let u = u.trim();
+                h.usage = match u.split_once(' ') {
+                    Some((prog, rest)) => format!("{} {rest}", prog.trim_end_matches(".exe")),
+                    None => u.trim_end_matches(".exe").to_string(),
+                };
             }
             block = "";
             continue;
@@ -280,6 +285,9 @@ fn help_parsing() {
     );
     assert_eq!(h.usage, "x run [OPTIONS] <A>");
     assert_eq!(h.commands, ["one"]);
+    // Windows: the program's `.exe` is dropped.
+    let w = parse_help("Usage: rata.exe job start [OPTIONS] <NAME>...\n");
+    assert_eq!(w.usage, "rata job start [OPTIONS] <NAME>...");
     assert_eq!(
         h.options,
         [
