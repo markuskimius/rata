@@ -565,7 +565,7 @@ fn generated() -> Vec<(String, String)> {
     let mut out = Vec::new();
     for (i, ch) in chs.iter().enumerate() {
         let path = docs().join(ch.file);
-        let text = fs::read_to_string(&path).unwrap();
+        let text = fs::read_to_string(&path).unwrap().replace("\r\n", "\n");
         let rest = text.split_once('\n').map_or("", |(_, r)| r);
         let mut text = format!("# {} {}\n{rest}", ch.label, ch.title);
         let mut nav = Vec::new();
@@ -633,7 +633,9 @@ fn generated() -> Vec<(String, String)> {
             }
         }
     }
-    let readme = fs::read_to_string(docs().join("README.md")).unwrap();
+    let readme = fs::read_to_string(docs().join("README.md"))
+        .unwrap()
+        .replace("\r\n", "\n");
     let (t, count) = fill(&readme, "toc", toc.join("\n").trim_start());
     assert_eq!(count, 1, "README.md: needs one toc block");
     out.push(("README.md".into(), t));
@@ -646,7 +648,8 @@ fn book_follows_its_outline() {
     let mut failures = Vec::new();
     for (file, want) in generated() {
         let path = docs().join(&file);
-        if fs::read_to_string(&path).unwrap() != want {
+        // Line endings aside: a Windows checkout may have CRLF.
+        if fs::read_to_string(&path).unwrap().replace("\r\n", "\n") != want {
             if write {
                 fs::write(&path, want).unwrap();
             } else {
