@@ -96,9 +96,14 @@ follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - RMP (Rust): `rmp::shared::SharedClient`, a client many threads use at
   once: a reading thread hands each reply to the request waiting for its
   id (`request`, waiting; `request_then`, with a function called with the
-  reply; `cancel`), next to `send`, `recv`, and `on_unclaimed`. When the
-  connection ends, every waiting request gets the same error. Python's
-  `AsyncClient` is built on it.
+  reply; `cancel`), next to `send`, `recv`, and `on_unclaimed`. A writing
+  thread sends the requests, in order: `request`, `request_then`, and
+  `send` only queue them, so a server slow to read never blocks the
+  caller (such as an event loop); a write that makes no progress for the
+  request timeout ends the connection, and `close()` sends what is queued
+  first, waiting at most 2 seconds. When the connection ends, by a read
+  or a write failing, every waiting request gets the same error. Python's
+  `AsyncClient` and the Node and Java clients are built on it.
 - RMP libraries (Python): `AsyncClient` can have many requests in flight
   on one connection (await several `request()` calls at once, as with
   `asyncio.gather`); a timeout or a cancellation affects only its own
@@ -136,10 +141,10 @@ follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   client, in plain JavaScript.
 - RMP (Rust): `server::Topics::add_deferred` adds a topic whose handler
   answers later, from any thread, through a `server::Deferred` (for
-  handlers on an event loop of their own, as rata-dev for Node's are);
-  deferred requests don't count toward `max_inflight`, which the handler
-  applies itself with `Request::connection`, a number unique to each
-  connection. `setup::server_tls_pem` makes server TLS from PEM text, and
+  handlers on an event loop of their own, as rata-dev for Node's are); a
+  deferred request counts toward `max_inflight` on its connection until
+  its `Deferred` is answered or dropped, and requests beyond it get
+  `busy`. `Request::connection` is a number unique to each connection. `setup::server_tls_pem` makes server TLS from PEM text, and
   `setup::client_settings` gives a service's client options without
   building TLS.
 - rata-dev for Java: `io.github.markuskimius:rata-dev` on Maven Central
@@ -204,6 +209,8 @@ follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   changed with the Rust client and server: rata's network thread reads
   every connection, and `topic` handlers run one at a time on the
   server's dispatch thread (a handler that waits must be a `slowTopic`);
+  `maxInflight` counts every request on a connection, `topic` and
+  `slowTopic` alike, until it is answered (more get `busy`);
   a topic added after `start()` throws `IllegalStateException`; a request
   whose content is `null` reaches handlers with no content;
   `Reply.raw(json)` text that isn't JSON gives `handler_failed`;
@@ -244,8 +251,10 @@ follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   to `dev/js` (JavaScript in `lib/`). `RmpError` is a subclass of
   `RataError`. Behaviour that changed with the Rust client and server:
   rata's network thread does a server's I/O while handlers run on the
-  event loop (`maxInflight` still counts unsettled Promises per
-  connection); `request.peer` is the address and port; a request whose
+  event loop, and `maxInflight` counts every request on a connection, not
+  only unsettled Promises, from when it is handed to the event loop until
+  it is answered (so a client that sends more than `maxInflight` before
+  reading replies gets `busy` for the rest); `request.peer` is the address and port; a request whose
   content is `null` reaches handlers with no content; `ServerReply.raw`
   text that isn't JSON gives `handler_failed`; `close()` rejects waiting
   requests with `closed` at once; `tls: 'default'` trusts the operating

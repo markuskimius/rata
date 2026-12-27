@@ -99,12 +99,14 @@ implemented in rata and the RMP libraries; the protocol is a draft.
   thread-safe callbacks, an ABI version), C++ through a header-only
   wrapper, Python through a PyO3 extension (abi3 wheels, one per
   platform; its asyncio client sits on `rata::rmp::shared::SharedClient`,
-  whose reading thread completes each request's future), Node
+  whose reading thread completes each request's future and whose writing
+  thread sends, so the event loop never waits for a socket), Node
   through a napi-rs addon (one npm package holding the binaries for
   every platform; replies and requests reach the event loop through
   threadsafe functions, and handlers answer through
   `rata::rmp::server::Deferred`, so rata's threads never wait for
-  JavaScript), and Java through a JNI library written in Rust (one jar
+  JavaScript; each such request counts toward `max_inflight` until it is
+  answered, which bounds what waits for the event loop), and Java through a JNI library written in Rust (one jar
   holding the library for every platform, extracted and loaded at first
   use; requests and async replies wait in queues that Java threads read
   with blocking native calls, so no rata thread is ever attached to the

@@ -96,7 +96,8 @@ the file is unchanged.
 Both return a promise of a `Client`; connecting runs on Node's thread
 pool, so the event loop goes on meanwhile. `close()` closes the
 connection: requests still waiting reject with `closed`, as does every
-later call. JavaScript runs on one thread, so any code may use a client,
+later call. What was sent before it still goes out first (it waits for
+that at most 2 seconds, when the service isn't reading). JavaScript runs on one thread, so any code may use a client,
 and its requests may overlap (see [Sending requests](#sending-requests)).
 A thread of rata's reads the connection and hands each reply to the
 event loop; a client that is still open keeps Node running, so close it
@@ -171,7 +172,9 @@ and `id`.
 
 Requests on one connection run concurrently: each `request` gets an id of
 its own and resolves when its own reply arrives, in whatever order the
-replies come. So several in flight is `Promise.all`:
+replies come. Sending only queues the message (a thread of rata's writes
+it, in order), so a service that is slow to read never blocks the event
+loop. So several in flight is `Promise.all`:
 
 <!-- example: rmp/examples/js/prices_client.mjs#pipeline -->
 ```js
@@ -379,10 +382,15 @@ to another service; never a synchronous call such as `readFileSync` or a
 long loop. Move CPU-heavy work to a `worker_threads` worker, and await its
 answer.
 
-A handler's promise counts toward its connection's `maxInflight` (64)
-until it settles; past that, requests whose handlers return a promise get
-`busy`. A handler that answers at once never counts, however many
-requests a client sends at once.
+Every request counts toward its connection's `maxInflight` (64) from
+when rata's thread hands it to the event loop until it is answered: while
+it waits for the event loop, and while its handler's promise is
+unsettled. Past that, rata's thread answers `busy` itself, and the
+handler never sees the request. So a slow event loop, or a client that
+sends far faster than the handlers answer, never piles up requests
+without limit; a client that sends many at once should send at most
+`maxInflight` before reading replies. Other connections have counts of
+their own.
 
 ## Status
 

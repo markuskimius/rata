@@ -256,7 +256,9 @@ export interface ServerOptions {
   /** [file name, secret] pairs; any one is accepted. */
   secrets?: [string, string][];
   maxMessage?: number;
-  /** Unsettled Promises from handlers per connection; more get busy. */
+  /** Requests per connection handed to handlers and not yet answered
+   * (queued for the event loop, or on an unsettled Promise); more get
+   * busy. */
   maxInflight?: number;
   /** Milliseconds. */
   handshakeTimeout?: number;
@@ -302,9 +304,9 @@ export type Handler = (request: Request) => unknown | ServerReply | Promise<unkn
 
 export declare const BUILTIN_TOPICS: readonly string[];
 
-/** An RMP server. Handlers run on the event loop; one returning a Promise
- * counts toward maxInflight until it settles; one that throws gets a
- * handler_failed reply. */
+/** An RMP server. Handlers run on the event loop; every request counts
+ * toward maxInflight on its connection until it is answered (beyond it,
+ * busy); one that throws gets a handler_failed reply. */
 export declare class Server {
   constructor(options?: ServerOptions);
   /** Options for a local service from $RATA (or `rata`). */

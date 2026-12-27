@@ -120,8 +120,14 @@ server:
 
 - **Who does what.** A server's connections are read and written by rata's
   network thread; handlers still run on Node's event loop, one at a time,
-  and may return a Promise. `maxInflight` still counts a connection's
-  unsettled Promises.
+  and may return a Promise.
+- **`maxInflight` counts every request**, not only unsettled Promises: a
+  request counts from when rata's thread hands it to the event loop until
+  it is answered, and requests beyond `maxInflight` on a connection get
+  `busy`, even for handlers that answer at once. A client that sent more
+  than `maxInflight` requests (64 by default) before reading replies got
+  them all answered; now it gets `busy` for the rest. Send at most
+  `maxInflight` at a time, or raise it.
 - **`request.peer`** is the address and port, such as `127.0.0.1:51234`
   or `[::1]:51234` (it was the address alone).
 - **No content and `null`**: a request whose content is `null` reaches a
@@ -184,6 +190,11 @@ and server:
   thread). A handler that waits (on a file, a database, another service)
   must be a `slowTopic`, or it holds up every client, not only its own.
   `slowTopic` handlers run on `workers` threads, as before.
+- **`maxInflight` counts every request** on a connection, `topic` and
+  `slowTopic` alike, from when the network thread queues it until it is
+  answered; beyond it, requests get `busy`. A client that sends more than
+  `maxInflight` (64 by default) before reading replies gets `busy` for
+  the rest; send at most `maxInflight` at a time, or raise it.
 - **Topics** are added before `start()`: adding one after throws
   `IllegalStateException` (it used to be served from then on).
 - **No content and `null`**: a request whose content is `null` reaches a

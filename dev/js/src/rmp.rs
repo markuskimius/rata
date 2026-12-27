@@ -1,13 +1,16 @@
 //! RMP, the rata messaging protocol: clients, servers, TLS, secrets, and
 //! ids, on `rata_rs::rmp`.
 //!
-//! A client is a `SharedClient`: requests are written from Node's thread,
-//! and its reading thread hands each reply (and the error that ends the
-//! connection) to a JavaScript function through a threadsafe function. A
-//! server's topics are deferred (`Topics::add_deferred`): the network
-//! thread hands each request to a JavaScript function the same way, and
-//! JavaScript answers later with `respond`, so the network thread never
-//! waits for JavaScript.
+//! A client is a `SharedClient`: requests are queued from Node's thread
+//! (its writing thread sends them, so a full send buffer never blocks the
+//! event loop), and its reading thread hands each reply (and the error
+//! that ends the connection) to a JavaScript function through a
+//! threadsafe function. A server's topics are deferred
+//! (`Topics::add_deferred`): the network thread hands each request to a
+//! JavaScript function the same way, and JavaScript answers later with
+//! `respond`, so the network thread never waits for JavaScript; each
+//! counts toward `max_inflight` until answered, which bounds what waits
+//! for the event loop.
 
 use napi::Status;
 use napi::bindgen_prelude::{AsyncTask, Unknown};

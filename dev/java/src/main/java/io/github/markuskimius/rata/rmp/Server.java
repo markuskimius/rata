@@ -8,7 +8,6 @@ import java.net.SocketAddress;
 import java.net.UnknownHostException;
 import java.util.ArrayList;
 import java.util.Arrays;
-import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -23,7 +22,11 @@ import java.util.concurrent.RejectedExecutionException;
  * dispatch thread, one request at a time, in the order they arrive; a
  * {@link #slowTopic} handler on a pool of {@code workers} threads, so a
  * slow one holds up nothing else. A handler that waits (on a file, a
- * database, another service) should be slow.
+ * database, another service) should be slow. Every request on a topic
+ * counts toward {@code maxInflight} on its connection from when the
+ * network thread queues it until it is answered (waiting for the dispatch
+ * thread or a worker, or running); beyond that, the network thread answers
+ * {@code busy} itself, so neither queue grows without bound.
  *
  * <pre>{@code
  * Server s = new Server(new ServerOptions().service("HELLO").listen("127.0.0.1:7768"));
@@ -42,8 +45,6 @@ public final class Server implements AutoCloseable {
 
     private final ServerOptions opts;
     private final Map<String, Topic> topics = new LinkedHashMap<>();
-    /** Slow requests waiting or running, by connection. */
-    private final Map<Long, Integer> inflight = new HashMap<>();
     private volatile long id;
     private volatile boolean stopped;
     private List<String> addrs = List.of();
@@ -188,34 +189,14 @@ public final class Server implements AutoCloseable {
         }
     }
 
+    /** On a worker. The network thread counts it toward maxInflight until
+     * it is answered, so the pool's queue holds at most maxInflight per
+     * connection. */
     private void slow(long sid, long token, Request req, Handler h) {
-        Long conn = req.connection();
-        synchronized (inflight) {
-            int n = inflight.getOrDefault(conn, 0);
-            if (n >= opts.maxInflight) {
-                respond(sid, token, Reply.error("busy", opts.maxInflight + " requests already waiting"));
-                return;
-            }
-            inflight.put(conn, n + 1);
-        }
         try {
-            pool.execute(() -> {
-                try {
-                    respond(sid, token, run(req, h));
-                } finally {
-                    done(conn);
-                }
-            });
+            pool.execute(() -> respond(sid, token, run(req, h)));
         } catch (RejectedExecutionException e) {
-            done(conn); // Stopping.
-        }
-    }
-
-    private void done(Long conn) {
-        synchronized (inflight) {
-            int n = inflight.getOrDefault(conn, 1) - 1;
-            if (n > 0) inflight.put(conn, n);
-            else inflight.remove(conn);
+            // Stopping: the server drops the request.
         }
     }
 

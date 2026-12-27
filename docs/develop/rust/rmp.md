@@ -128,9 +128,22 @@ calls `f` with the reply (or the error that ended the connection) on the
 reading thread, which is how an event loop waits without a thread per
 request, and `c.cancel(&id)` stops waiting; `c.send` and `c.recv` work
 alongside, with `c.on_unclaimed(f)` to have replies no request waits for
-passed to `f`. When the connection ends, every waiting request fails with
-the same error, and so does every later call. Python's `AsyncClient` is
-built on it.
+passed to `f`.
+
+A `SharedClient` also writes on a thread of its own: `request`,
+`request_then`, and `send` only queue the message, so a caller (an event
+loop's thread, say) never waits for the network, even when the server is
+slow to read and the socket's send buffer is full. Messages go out in the
+order they were queued. The queue has no limit of its own, as with
+Node's and asyncio's sockets: a server takes it as fast as it reads, and
+the server's `max_inflight` bounds how many requests it is worth sending
+before reading replies. A write that makes no progress for the request
+timeout ends the connection with `timeout`. `c.close()` still sends what
+is queued, then the WebSocket close, waiting at most 2 seconds for the
+server to take it. When the connection ends, by a read or a write
+failing, every waiting request fails with the same error, and so does
+every later call. Python's `AsyncClient` and the Node and Java clients
+are built on it.
 
 ## Sending requests
 
@@ -437,6 +450,19 @@ topics.add_slow("report", move |_req| {
 ```
 
 `server::start` fails if there are slow topics and `workers` is 0.
+
+`add_deferred` is for handlers that do their work elsewhere, such as on
+an event loop of their own: its function is called on the network thread
+with the request and a `server::Deferred`, and must return at once; the
+reply goes out when `deferred.reply(reply)` is called, from any thread (a
+`Deferred` dropped without a reply answers `handler_failed`). rata-dev
+for Node and Java serve their topics this way.
+
+A slow request counts toward its connection's `max_inflight` (64 by
+default) while it waits for a worker or runs; a deferred one, from when
+its function is called until its `Deferred` is answered or dropped.
+Beyond that, the network thread answers `busy` itself. Quick handlers
+never count.
 
 ## Status
 

@@ -250,7 +250,7 @@ public final class RmpTest {
     }
 
     static void handlers() {
-        test("handlers: quick ones in order, slow ones busy per connection", () -> {
+        test("handlers: quick ones in order, requests beyond maxInflight busy per connection", () -> {
             CountDownLatch gate = new CountDownLatch(1);
             Server s = new Server(new ServerOptions().listen("127.0.0.1:0").maxInflight(2).workers(4));
             List<String> threads = java.util.Collections.synchronizedList(new ArrayList<>());
@@ -282,20 +282,44 @@ public final class RmpTest {
                 eq(List.of("127.0.0.1:" + s.port(0)), s.addresses());
                 try (Client c = Client.connect(new ClientOptions("127.0.0.1", s.port(0)));
                         Client other = Client.connect(new ClientOptions("127.0.0.1", s.port(0)))) {
-                    // Far more pipelined quick requests than maxInflight: all answered, in order.
+                    // Far more pipelined requests than maxInflight, even quick ones: two at a
+                    // time are handed to the dispatch thread; the rest of those sent before
+                    // it answers get busy, without reaching a handler.
                     for (int i = 0; i < 300; i++) c.send("quick", "q" + i, i, List.of());
-                    for (int i = 0; i < 300; i++) eq((long) i, c.recv().content());
+                    List<Long> answered = new ArrayList<>();
+                    int busyCount = 0;
+                    for (int i = 0; i < 300; i++) {
+                        Reply r = c.recv();
+                        if (r.isOk()) {
+                            answered.add((Long) r.content());
+                        } else {
+                            eq(List.of("busy", "2 requests already waiting"), List.of(r.error().get(0).code(), r.error().get(0).message()));
+                            busyCount++;
+                        }
+                    }
+                    check(busyCount > 0, "some are busy");
+                    eq(List.of(0L, 1L), answered.subList(0, 2)); // the first two always go
+                    // Up to maxInflight at a time: all answered, in order.
+                    for (int i = 0; i < 300; i += 2) {
+                        c.send("quick", "r" + i, i, List.of());
+                        c.send("quick", "r" + (i + 1), i + 1, List.of());
+                        eq(List.of((long) i, (long) i + 1), List.of(c.recv().content(), c.recv().content()));
+                    }
                     check(threads.stream().allMatch(n -> n.startsWith("rmp-server")), "quick handlers on the dispatch thread: " + threads);
-                    // Two held on one connection: a third is busy; another connection has its own count.
+                    // Two held on one connection: a third is busy, and so is a quick one; another
+                    // connection has its own count.
                     List<CompletableFuture<Reply>> held = List.of(c.requestAsync("held", null, List.of()), c.requestAsync("held", null, List.of()));
                     Thread.sleep(200);
                     Reply busy = c.request("held");
                     eq(List.of("error", "busy"), List.of(busy.status(), busy.error().get(0).code()));
-                    eq(1L, c.request("quick", 1).content()); // quick ones still go
+                    busy = c.request("quick", 1);
+                    eq(List.of("error", "busy"), List.of(busy.status(), busy.error().get(0).code()));
+                    eq("ok", c.request("ping").status()); // built-in topics still go
                     CompletableFuture<Reply> theirs = other.requestAsync("held", null, List.of());
                     Thread.sleep(200);
                     gate.countDown();
                     for (CompletableFuture<Reply> f : List.of(held.get(0), held.get(1), theirs)) eq("released", f.get(10, TimeUnit.SECONDS).content());
+                    eq(1L, c.request("quick", 1).content()); // places freed
                     check(threads.contains("rmp-worker"), "slow handlers on workers: " + threads);
 
                     eq(Map.of("a", List.of(1L)), c.request("raw", "{\"a\": [1]}").content());

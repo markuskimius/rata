@@ -343,15 +343,17 @@ export function defaultServerName() {
 
 /** An RMP server. Its network thread (rata's) reads requests and writes
  * replies; handlers run on Node's event loop, one at a time, and may return
- * a value, a ServerReply, or a Promise of either. A handler whose Promise
- * hasn't settled counts toward maxInflight (more get `busy`); one that
- * throws (or rejects) gets a handler_failed reply. */
+ * a value, a ServerReply, or a Promise of either. A request counts toward
+ * maxInflight on its connection from when the network thread hands it to
+ * the event loop until it is answered, so more than maxInflight waiting
+ * (queued for the loop, or on an unsettled Promise) get `busy`, and never
+ * reach a handler. A handler that throws (or rejects) gets a
+ * handler_failed reply. */
 export class Server {
   #opts;
   #topics = new Map();
   #n = null;
   #addrs = [];
-  #inflight = new Map(); // connection -> unsettled Promises
 
   constructor(options = {}) {
     this.#opts = { ...SERVER_DEFAULTS, server: defaultServerName(), ...options };
@@ -455,16 +457,7 @@ export class Server {
       return failed(e);
     }
     if (!(result && typeof result.then === 'function')) return send(result);
-    const held = this.#inflight.get(r.connection) ?? 0;
-    if (held >= this.#opts.maxInflight) {
-      Promise.resolve(result).catch(() => {});
-      return n.respondIssues(r.token, issuesJson([{ level: 'error', code: 'busy', message: `${this.#opts.maxInflight} requests already waiting` }]));
-    }
-    this.#inflight.set(r.connection, held + 1);
-    Promise.resolve(result).then(send, failed).finally(() => {
-      const left = (this.#inflight.get(r.connection) ?? 1) - 1;
-      if (left > 0) this.#inflight.set(r.connection, left);
-      else this.#inflight.delete(r.connection);
-    });
+    // Counted toward maxInflight by the network thread until answered.
+    Promise.resolve(result).then(send, failed);
   }
 }

@@ -1,14 +1,17 @@
 //! RMP, the rata messaging protocol: clients, servers, TLS, secrets, and
 //! ids, on `rata_rs::rmp`.
 //!
-//! A client is a `SharedClient`: any Java thread may send on it. A
-//! blocking request waits on the calling thread; an async one's reply (or
-//! the error that ends the connection) is queued for the client's Java
-//! event thread, which reads the queue with `clientNextEvent`. A server's
-//! topics are deferred (`Topics::add_deferred`): the network thread queues
-//! each request for the server's Java dispatch thread (`serverNext`), and
-//! Java answers later with `serverRespond`, from any thread. So the network
+//! A client is a `SharedClient`: any Java thread may send on it (sending
+//! only queues; the client's writing thread writes). A blocking request
+//! waits on the calling thread; an async one's reply (or the error that
+//! ends the connection) is queued for the client's Java event thread,
+//! which reads the queue with `clientNextEvent`. A server's topics are
+//! deferred (`Topics::add_deferred`): the network thread queues each
+//! request for the server's Java dispatch thread (`serverNext`), and Java
+//! answers later with `serverRespond`, from any thread. So the network
 //! thread never waits for Java, and no rata thread calls into the JVM.
+//! Each request counts toward `max_inflight` until answered, which bounds
+//! the queue per connection.
 
 use jni::EnvUnowned;
 use jni::objects::{JClass, JObjectArray, JString};

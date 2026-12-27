@@ -16,6 +16,10 @@ an `ok` reply, or a reply of its own, for warnings and errors.
   keeps running.
 - **Topic names** are letters, digits, and `_`, case-sensitive. `info` and
   `ping` are taken.
+- **A limit per connection.** A connection may have `max_inflight`
+  requests waiting for their handlers at once; more get `busy`. Which
+  requests count depends on the library ([Slow work](slow-work.md)): in
+  JavaScript and Java, every request until it is answered.
 - **Settings by name.** A server, like a client, can take its settings
   from the install: where to listen, its certificate, the secrets it
   accepts, and its limits. Then `service.toml` alone decides them.

@@ -60,13 +60,18 @@ to `BOOK` in `tests/docs.rs`, with glossary and index entries.
   replaceable, so nothing may read meaning from it), `server.rs` (one mio
   network thread, sleep or busy-poll, TLS sniffed per connection, handlers
   must be Send + Sync, slow ones on a worker pool, deferred ones answered
-  later from any thread through a `Deferred`, not counted toward
-  `max_inflight`), `client.rs` (blocking),
-  `shared.rs` (`SharedClient`: many threads at once; a reading thread
-  routes replies by id to waiting requests or `request_then` functions;
+  later from any thread through a `Deferred`; slow and deferred requests
+  count toward `max_inflight` per connection until answered (a
+  `Deferred` until replied or dropped), more get `busy`), `client.rs`
+  (blocking), `shared.rs` (`SharedClient`: many threads at once; a
+  reading thread routes replies by id to waiting requests or
+  `request_then` functions; a writing thread sends an unbounded outbox
+  of masked frames in order, so `request`/`send` only queue and never
+  block the caller; a write error ends the connection like a read error;
+  `close()` flushes, at most `CLOSE_FLUSH` (2 s), then shuts the socket;
   with TLS, the rustls state is behind a lock taken only to encrypt or
-  decrypt, never during socket I/O, and writes take the writer lock
-  first; Python's `AsyncClient` and Node's client are built on it),
+  decrypt, never during socket I/O; Python's `AsyncClient` and the Node
+  and Java clients are built on it),
   `pki.rs` (this install's CA and server cert with rcgen; JSON records
   `ca.json`/`host.json` beside them instead of parsing X.509; the CA is
   rebuilt from its saved name and key to sign; never replaced
@@ -177,8 +182,8 @@ to `BOOK` in `tests/docs.rs`, with glossary and index entries.
   threadsafe function per client (`ClientEvent`); the server's topics are
   `Topics::add_deferred` (the network thread hands each request to JS
   through a threadsafe function, JS answers with `respond(token, …)`;
-  `maxInflight` counts unsettled Promises per `Request::connection` in
-  JS); threadsafe functions are let go on `close()`/`stop()` so Node can
+  the Rust server counts each toward `maxInflight` until answered, so JS
+  counts nothing); threadsafe functions are let go on `close()`/`stop()` so Node can
   exit. `lib/` is the package: `index.js` (Node), `native.js` (loads
   `native/rata.<key>.node`, or `RATA_DEV_NATIVE`), `platform.js` (the 8
   keys and their Rust targets; musl detected from `process.report`),
@@ -209,8 +214,9 @@ to `BOOK` in `tests/docs.rs`, with glossary and index entries.
   thread calls into the JVM: a server's topics are `add_deferred`, and
   the network thread queues each request for the Java dispatch thread
   (`serverNext`, a blocking native call), which runs `topic` handlers in
-  order and `slowTopic` ones on a pool, counting `maxInflight` per
-  `Request::connection` itself, and answers with `serverRespond`; the
+  order and `slowTopic` ones on a pool (the Rust server counts each
+  request toward `maxInflight` until answered, which bounds both
+  queues), and answers with `serverRespond`; the
   client is a `SharedClient` (blocking `request` on the caller's thread;
   `requestAsync` replies queue for the client's event thread,
   `clientNextEvent`). Java sources in `src/main/java`: module

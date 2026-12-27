@@ -14,7 +14,9 @@
 //! of worker threads instead, so it can't hold up other clients. A handler
 //! added with [`Topics::add_deferred`] is called on the network thread and
 //! replies later, from any thread, through a [`Deferred`]: for an event
-//! loop (such as Node's) that does the work elsewhere. Handlers must be
+//! loop (such as Node's) that does the work elsewhere. Slow and deferred
+//! requests count toward [`ServerOptions::max_inflight`] until they are
+//! answered; beyond it, a request gets `busy`. Handlers must be
 //! thread-safe either way.
 
 use super::auth::{self, Secret};
@@ -302,11 +304,12 @@ impl Topics {
     /// handlers that run on an event loop of their own, such as
     /// JavaScript's in rata-dev for Node.
     ///
-    /// Deferred requests don't count toward `max_inflight`: only the
-    /// handler knows which of them are quick (answered as soon as its
-    /// event loop gets to them) and which wait, so it applies the limit
-    /// itself, per [`Request::connection`], answering `busy` (rata-dev for
-    /// Node counts the handlers' unsettled Promises).
+    /// A deferred request counts toward `max_inflight` on its connection
+    /// from when it is handed to `f` until its `Deferred` is answered or
+    /// dropped, as a slow handler's does while it waits or runs; beyond the
+    /// limit, the request gets `busy` and `f` isn't called. So the requests
+    /// waiting for an event loop are never more than `max_inflight` per
+    /// connection, however fast a client sends.
     pub fn add_deferred<F>(&mut self, topic: &str, f: F) -> Result<(), String>
     where
         F: Fn(&Request<'_>, Deferred) + Send + Sync + 'static,
@@ -359,7 +362,8 @@ impl Topics {
 
 /// A request's reply, to give later ([`Topics::add_deferred`]): send it
 /// to any thread, and call [`Deferred::reply`] once the answer is known.
-/// Dropping it without a reply answers `handler_failed`.
+/// Dropping it without a reply answers `handler_failed`. Until either, it
+/// holds one of its connection's `max_inflight` places.
 pub struct Deferred {
     to: Option<DeferredTo>,
 }
@@ -398,7 +402,7 @@ impl Deferred {
                 topic: t.topic,
                 id: t.id,
                 reply,
-                counted: false,
+                counted: true,
             };
             if t.results.send(done).is_ok() {
                 let _ = t.waker.wake();
@@ -459,7 +463,8 @@ pub struct ServerOptions {
     pub secrets: Vec<Secret>,
     /// The largest message accepted, in bytes.
     pub max_message: usize,
-    /// Requests that may wait per connection (on slow handlers).
+    /// Requests that may wait per connection: on slow handlers, or for a
+    /// deferred handler's reply. More get `busy`.
     pub max_inflight: usize,
     /// Time allowed for the WebSocket upgrade and, when secrets are
     /// required, the `response`.
@@ -696,7 +701,7 @@ struct Done {
     topic: String,
     id: Option<String>,
     reply: Reply,
-    /// It counted toward `max_inflight` (a slow handler's).
+    /// It counted toward `max_inflight` (a slow or deferred handler's).
     counted: bool,
 }
 
@@ -1385,7 +1390,8 @@ impl Loop {
             Auth::Done(s) => s.clone(),
             _ => None,
         };
-        if matches!(kind, Kind::Slow(_)) && c.inflight >= self.opts.max_inflight {
+        if matches!(kind, Kind::Slow(_) | Kind::Deferred(_)) && c.inflight >= self.opts.max_inflight
+        {
             let issues = [Issue::error(
                 code::BUSY,
                 format!("{} requests already waiting", self.opts.max_inflight),
@@ -1435,6 +1441,8 @@ impl Loop {
                         waker: self.waker.clone(),
                     }),
                 };
+                // Counted until the Deferred is answered or dropped.
+                c.inflight += 1;
                 // A panic drops the Deferred, which answers handler_failed.
                 let _ = catch_unwind(AssertUnwindSafe(|| h(&req, later)));
                 return;

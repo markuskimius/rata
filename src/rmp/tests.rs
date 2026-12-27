@@ -421,7 +421,7 @@ fn deferred_topics_reply_later_from_any_thread() {
     assert!(t.add("later", |_| Reply::ok()).is_err());
     let o = ServerOptions {
         listen: local(),
-        max_inflight: 1, // not applied to deferred requests
+        max_inflight: 4, // the three held and the one that releases them
         ..ServerOptions::default()
     };
     let s = server::start(o, t).unwrap();
@@ -461,9 +461,8 @@ fn deferred_topics_reply_later_from_any_thread() {
     assert_ne!(mine, theirs);
     other.close();
 
-    // Held requests don't count toward max_inflight (the handler limits
-    // its own): a third is held too, and a quick one is answered
-    // meanwhile; each request knows its connection.
+    // Held requests wait while others are answered meanwhile (counting
+    // toward max_inflight is tested below).
     let hold = json!("hold");
     for id in ["h1", "h2", "h3"] {
         c.send(&Outgoing {
@@ -485,6 +484,112 @@ fn deferred_topics_reply_later_from_any_thread() {
     // Held replies to a stopped server are dropped, not sent.
     drop(c);
     answerer.join().unwrap();
+}
+
+/// Requests to a deferred topic that the test holds and answers.
+fn holding_server(
+    max_inflight: usize,
+) -> (ServerHandle, std::sync::mpsc::Receiver<server::Deferred>) {
+    let (tx, rx) = std::sync::mpsc::channel::<server::Deferred>();
+    let tx = std::sync::Mutex::new(tx);
+    let mut t = Topics::new();
+    t.add_deferred("hold", move |_, d| tx.lock().unwrap().send(d).unwrap())
+        .unwrap();
+    let o = ServerOptions {
+        listen: local(),
+        max_inflight,
+        ..ServerOptions::default()
+    };
+    (server::start(o, t).unwrap(), rx)
+}
+
+fn send_hold(c: &mut Client, id: &str) {
+    c.send(&Outgoing {
+        topic: "hold",
+        id: Some(id),
+        ignore: &[],
+        content: None,
+    });
+    c.send_now().unwrap();
+}
+
+#[test]
+fn deferred_requests_count_toward_max_inflight() {
+    let (s, held) = holding_server(2);
+    let next = || held.recv_timeout(Duration::from_secs(10)).unwrap();
+    let none_handed_out = || {
+        assert!(held.recv_timeout(Duration::from_millis(100)).is_err());
+    };
+    let mut c = connect(&s);
+    // Two are handed out; the third is busy at once, without reaching the
+    // handler; built-in topics still go.
+    for id in ["h1", "h2", "h3"] {
+        send_hold(&mut c, id);
+    }
+    c.send(&Outgoing {
+        topic: "ping",
+        id: Some("p"),
+        ignore: &[],
+        content: None,
+    });
+    let (h1, h2) = (next(), next());
+    assert_eq!((h1.id(), h2.id()), (Some("h1"), Some("h2")));
+    let r = c.recv().unwrap();
+    assert_eq!(r.id.as_deref(), Some("h3"));
+    assert_eq!(r.error[0].code, code::BUSY);
+    assert_eq!(r.error[0].message, "2 requests already waiting");
+    assert_eq!(c.recv().unwrap().id.as_deref(), Some("p"));
+    none_handed_out();
+
+    // Per connection: another client's requests have their own count.
+    let mut other = connect(&s);
+    send_hold(&mut other, "o1");
+    let o1 = next();
+    assert_eq!(o1.id(), Some("o1"));
+    o1.reply(Reply::json(&"theirs"));
+    assert_eq!(other.recv().unwrap().content::<String>().unwrap(), "theirs");
+    other.close();
+
+    // An answer frees its place.
+    h1.reply(Reply::json(&1));
+    assert_eq!(c.recv().unwrap().id.as_deref(), Some("h1"));
+    send_hold(&mut c, "h4");
+    let h4 = next();
+    assert_eq!(h4.id(), Some("h4"));
+
+    // So does dropping the Deferred (which answers handler_failed).
+    drop(h2);
+    let r = c.recv().unwrap();
+    assert_eq!(
+        (r.id.as_deref(), r.error[0].code.as_str()),
+        (Some("h2"), code::HANDLER_FAILED)
+    );
+    send_hold(&mut c, "h5");
+    let h5 = next();
+    send_hold(&mut c, "h6");
+    let r = c.recv().unwrap();
+    assert_eq!(
+        (r.id.as_deref(), r.error[0].code.as_str()),
+        (Some("h6"), code::BUSY)
+    );
+    none_handed_out();
+    h4.reply(Reply::ok());
+    h5.reply(Reply::ok());
+    let mut ids: Vec<String> = (0..2).map(|_| c.recv().unwrap().id.unwrap()).collect();
+    ids.sort();
+    assert_eq!(ids, ["h4", "h5"]);
+
+    // Under the limit, a pipelined burst is all answered.
+    for i in 0..2 {
+        send_hold(&mut c, &format!("b{i}"));
+    }
+    for d in [next(), next()] {
+        d.reply(Reply::ok());
+    }
+    for _ in 0..2 {
+        assert_eq!(c.recv().unwrap().status, Status::Ok);
+    }
+    c.close();
 }
 
 // ---------------------------------------------------------------- raw frames
@@ -1208,4 +1313,203 @@ fn shared_client_tls_and_secret() {
     });
     let st = c.status().unwrap_err();
     assert_eq!(st.code, code::UNKNOWN_TOPIC);
+}
+
+/// A server that upgrades one connection, then never reads from it: the
+/// client's send buffer fills. Dropping the returned sender lets it go.
+fn silent_server() -> (
+    u16,
+    std::sync::mpsc::Sender<()>,
+    std::thread::JoinHandle<()>,
+) {
+    let l = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let port = l.local_addr().unwrap().port();
+    let (tx, rx) = std::sync::mpsc::channel::<()>();
+    let t = std::thread::spawn(move || {
+        let (mut s, _) = l.accept().unwrap();
+        let mut head = Vec::new();
+        let mut b = [0u8; 1024];
+        let end = loop {
+            if let Some(e) = ws::head_end(&head) {
+                break e;
+            }
+            let n = s.read(&mut b).unwrap();
+            head.extend_from_slice(&b[..n]);
+        };
+        s.write_all(&ws::accept(&head[..end]).unwrap()).unwrap();
+        let _ = rx.recv();
+    });
+    (port, tx, t)
+}
+
+#[test]
+fn shared_client_never_blocks_on_a_full_send_buffer() {
+    use std::time::Instant;
+    let (port, release, server) = silent_server();
+    let mut o = ClientOptions::new("127.0.0.1", port);
+    // Also the time a write may make no progress before the connection ends.
+    o.request_timeout = Duration::from_secs(2);
+    let c = SharedClient::connect(o).unwrap();
+    let big = raw(json!("x".repeat(1 << 20)));
+    let (tx, rx) = std::sync::mpsc::channel();
+    let started = Instant::now();
+    // Far more than the socket buffers hold: every call only queues.
+    for _ in 0..32 {
+        let tx = tx.clone();
+        c.request_then("echo", &[], Some(&big), move |r| {
+            tx.send(r.map(|_| ()).unwrap_err()).unwrap();
+        })
+        .unwrap();
+    }
+    c.send(&Outgoing {
+        topic: "echo",
+        id: None,
+        ignore: &[],
+        content: Some(&big),
+    })
+    .unwrap();
+    assert!(
+        started.elapsed() < Duration::from_secs(1),
+        "{:?}",
+        started.elapsed()
+    );
+    // A request's own time limit holds while it waits to be written.
+    let started = Instant::now();
+    let e = c
+        .request_timeout("ping", &[], None, Duration::from_millis(200))
+        .unwrap_err();
+    assert_eq!(e.code, code::TIMEOUT);
+    assert!(
+        started.elapsed() < Duration::from_secs(1),
+        "{:?}",
+        started.elapsed()
+    );
+
+    // A write that makes no progress for request_timeout ends the
+    // connection: every waiting request fails with that one error, and
+    // so does every later call.
+    let ends: Vec<_> = (0..32)
+        .map(|_| rx.recv_timeout(Duration::from_secs(10)).unwrap())
+        .collect();
+    assert_eq!(ends[0].code, code::TIMEOUT);
+    assert!(ends[0].message.contains("sending"), "{}", ends[0].message);
+    assert!(ends.iter().all(|e| *e == ends[0]), "{ends:?}");
+    assert_eq!(c.request("ping", &[], None).unwrap_err(), ends[0]);
+    assert_eq!(c.recv().unwrap_err(), ends[0]);
+    let started = Instant::now();
+    c.close();
+    assert!(
+        started.elapsed() < Duration::from_secs(1),
+        "{:?}",
+        started.elapsed()
+    );
+    drop(release);
+    server.join().unwrap();
+}
+
+#[test]
+fn shared_client_close_waits_a_bounded_time_for_the_queue() {
+    use std::time::Instant;
+    let (port, release, server) = silent_server();
+    let mut o = ClientOptions::new("127.0.0.1", port);
+    // Longer than close's 2 seconds. (Even where closing the socket
+    // doesn't stop a blocked write, this ends it.)
+    o.request_timeout = Duration::from_secs(6);
+    let c = SharedClient::connect(o).unwrap();
+    let big = raw(json!("x".repeat(1 << 20)));
+    for _ in 0..32 {
+        c.send(&Outgoing {
+            topic: "echo",
+            id: None,
+            ignore: &[],
+            content: Some(&big),
+        })
+        .unwrap();
+    }
+    // The server takes nothing: close gives up after its 2 seconds,
+    // without waiting for the write timeout.
+    let started = Instant::now();
+    c.close();
+    let took = started.elapsed();
+    assert!(
+        took >= Duration::from_millis(1500) && took < Duration::from_secs(10),
+        "{took:?}"
+    );
+    assert_eq!(c.request("ping", &[], None).unwrap_err().code, "closed");
+    drop(release);
+    server.join().unwrap();
+}
+
+#[test]
+fn shared_client_keeps_each_threads_order_and_close_flushes() {
+    for tls in [false, true] {
+        let ours = cert();
+        let counted = Arc::new(std::sync::atomic::AtomicUsize::new(0));
+        let mut t = topics();
+        let n = counted.clone();
+        t.add("count", move |_| {
+            n.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+            Reply::ok()
+        })
+        .unwrap();
+        let o = ServerOptions {
+            listen: local(),
+            tls: tls.then(|| ours.server.clone()),
+            ..ServerOptions::default()
+        };
+        let s = server::start(o, t).unwrap();
+        let mut o = ClientOptions::new("localhost", s.local_addrs()[0].port());
+        o.tls = tls.then(|| ours.trust.clone());
+        let c = SharedClient::connect(o).unwrap();
+        const THREADS: u64 = 8;
+        const EACH: u64 = 300;
+        std::thread::scope(|scope| {
+            for t in 0..THREADS {
+                let c = &c;
+                scope.spawn(move || {
+                    for i in 0..EACH {
+                        let content = raw(
+                            json!({"t": t, "i": i, "pad": "y".repeat((i % 7) as usize * 1000)}),
+                        );
+                        c.send(&Outgoing {
+                            topic: "echo",
+                            id: None,
+                            ignore: &[],
+                            content: Some(&content),
+                        })
+                        .unwrap();
+                    }
+                });
+            }
+        });
+        // The server answers in the order it reads: each thread's requests
+        // arrived in the order that thread sent them.
+        let mut next = vec![0u64; THREADS as usize];
+        for _ in 0..THREADS * EACH {
+            let v: serde_json::Value = c.recv().unwrap().content().unwrap();
+            let (t, i) = (v["t"].as_u64().unwrap() as usize, v["i"].as_u64().unwrap());
+            assert_eq!(i, next[t], "tls {tls}: thread {t}");
+            next[t] += 1;
+        }
+        // What was queued before close goes out before the close.
+        for _ in 0..1000 {
+            c.send(&Outgoing {
+                topic: "count",
+                id: None,
+                ignore: &[],
+                content: None,
+            })
+            .unwrap();
+        }
+        c.close();
+        let deadline = std::time::Instant::now() + Duration::from_secs(10);
+        while counted.load(std::sync::atomic::Ordering::SeqCst) < 1000 {
+            assert!(
+                std::time::Instant::now() < deadline,
+                "tls {tls}: {counted:?}"
+            );
+            std::thread::sleep(Duration::from_millis(10));
+        }
+        s.stop();
+    }
 }

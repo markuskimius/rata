@@ -128,8 +128,9 @@ public final class ServerOptions {
         return this;
     }
 
-    /** Requests a connection may have waiting on slow handlers; more get
-     * {@code busy}. */
+    /** Requests a connection may have handed to handlers and not yet
+     * answered (waiting for the dispatch thread or a worker, or running);
+     * more get {@code busy}. */
     public ServerOptions maxInflight(int n) {
         this.maxInflight = n;
         return this;

@@ -249,7 +249,7 @@ describe('server', () => {
 });
 
 describe('handlers', () => {
-  test('quick handlers never get busy; Promises count per connection', async () => {
+  test('requests count toward maxInflight per connection until answered', async () => {
     let release;
     const gate = new Promise((r) => (release = r));
     const s = new Server({ listen: ['127.0.0.1:0'], maxInflight: 2 });
@@ -273,21 +273,43 @@ describe('handlers', () => {
     const c = await Client.connect({ host: '127.0.0.1', port: s.port() });
     const other = await Client.connect({ host: '127.0.0.1', port: s.port() });
     try {
-      // Far more pipelined quick requests than maxInflight: all answered.
+      // Far more pipelined requests than maxInflight, even quick ones: the
+      // network thread hands two to the event loop, and the rest, sent
+      // before the loop answers any, get busy without reaching a handler.
       for (let i = 0; i < 300; i++) c.send('quick', { id: `q${i}`, content: i });
-      const got = [];
-      for (let i = 0; i < 300; i++) got.push((await c.recv()).content);
-      assert.deepEqual(got, Array.from({ length: 300 }, (_, i) => i)); // in order
-      // Two held Promises on one connection: a third is busy; another
-      // connection has its own count.
+      const got = new Map();
+      for (let i = 0; i < 300; i++) {
+        const r = await c.recv();
+        got.set(r.id, r);
+      }
+      const answered = [...got.values()].filter((r) => r.status === 'ok').map((r) => r.content);
+      const busy = [...got.values()].filter((r) => r.status === 'error');
+      assert.ok(answered.length >= 2, `${answered.length} answered`);
+      assert.ok(busy.length > 0, 'some are busy');
+      assert.equal(answered.length + busy.length, 300);
+      assert.ok(busy.every((r) => r.error[0].code === 'busy' && r.error[0].message === '2 requests already waiting'));
+      assert.deepEqual(answered.slice(0, 2), [0, 1]); // the first two always go
+      // Up to maxInflight at a time, all are answered, in order.
+      for (let i = 0; i < 300; i += 2) {
+        c.send('quick', { id: `r${i}`, content: i });
+        c.send('quick', { id: `r${i + 1}`, content: i + 1 });
+        const pair = [await c.recv(), await c.recv()];
+        assert.deepEqual(pair.map((r) => r.content), [i, i + 1]);
+      }
+      // Two held Promises on one connection: a third is busy, and so is a
+      // quick one while both are held; another connection has its own
+      // count.
       const held = [c.request('held'), c.request('held')];
-      const busy = await c.request('held');
-      assert.deepEqual([busy.status, busy.error[0].code], ['error', 'busy']);
-      assert.equal((await c.request('quick', 1)).content, 1); // quick ones still go
+      let r = await c.request('held');
+      assert.deepEqual([r.status, r.error[0].code], ['error', 'busy']);
+      r = await c.request('quick', 1);
+      assert.deepEqual([r.status, r.error[0].code], ['error', 'busy']);
+      assert.equal((await c.request('ping')).status, 'ok'); // built-in topics still go
       const theirs = other.request('held');
       release();
       assert.deepEqual((await Promise.all([...held, theirs])).map((r) => r.content), ['released', 'released', 'released']);
-      let r = await c.request('raw', '{"a": [1]}');
+      assert.equal((await c.request('quick', 1)).content, 1); // places freed
+      r = await c.request('raw', '{"a": [1]}');
       assert.deepEqual(r.content, { a: [1] });
       r = await c.request('raw', '{nope');
       assert.deepEqual([r.status, r.error[0].code], ['error', 'handler_failed']);

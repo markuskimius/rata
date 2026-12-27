@@ -176,7 +176,9 @@ def main(argv: list[str]) -> int:
 `async with`. A thread of its own reads the connection and hands each
 reply to the request waiting for its id, completing its future on the
 event loop, so any number of `request` calls can be awaited at once, as
-with `asyncio.gather`, from any task on the event loop that connected:
+with `asyncio.gather`, from any task on the event loop that connected.
+Another thread of its own writes: `request` and `send` only queue the
+message, so a service that is slow to read never blocks the event loop:
 
 <!-- example: rmp/examples/python/prices_async.py#async -->
 ```python
@@ -206,7 +208,12 @@ async def main() -> int:
   connection, go on.
 - `send` and `recv` work alongside: `recv` returns the replies no
   `request` is waiting for (the replies to `send`), in the order they
-  arrive.
+  arrive. Messages go out in the order they were sent.
+- The queue of messages not yet written has no limit: send at most the
+  service's `max_inflight` (its `info` reports it) before awaiting
+  replies, or the extra requests get `busy` anyway. If the service takes
+  nothing for `request_timeout`, the connection ends with `timeout`.
+  `close()` still sends what is queued, waiting at most 2 seconds.
 - When the connection ends (the service stops, the network fails, or
   `close()`), every waiting `request` and `recv` raises the same
   `RmpError`, and so does every later call.

@@ -23,8 +23,17 @@
 //! waits for (the replies to [`SharedClient::send`]) go to
 //! [`SharedClient::recv`], or to [`SharedClient::on_unclaimed`]'s function.
 //!
+//! Requests never wait for the network: [`SharedClient::request_then`]
+//! and [`SharedClient::send`] queue the message, and a writing thread of
+//! the client's sends the queue, in order, so a full send buffer (a server
+//! that has stopped reading) never blocks the caller, such as an event
+//! loop's thread. The queue has no limit of its own: it holds what the
+//! caller sent and the network hasn't taken yet, as Node's and asyncio's
+//! sockets do; a server takes it as fast as it reads, and one that takes
+//! nothing for the options' `request_timeout` ends the connection.
+//!
 //! When the connection ends, every waiting request fails with the same
-//! error, and so does every later call.
+//! error (whether reading or writing failed), and so does every later call.
 
 use super::auth;
 use super::client::{self, CLOSED, Client, ClientOptions, Error, Incoming, Outgoing, Reply};
@@ -37,8 +46,8 @@ use std::collections::{HashMap, HashSet, VecDeque};
 use std::io::{self, Read, Write};
 use std::net::{Shutdown, TcpStream};
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Arc, Condvar, Mutex, MutexGuard, mpsc};
-use std::thread::JoinHandle;
+use std::sync::{Arc, Condvar, Mutex, MutexGuard, OnceLock, mpsc};
+use std::thread::{JoinHandle, ThreadId};
 use std::time::{Duration, Instant};
 
 /// What [`SharedClient::request_then`] calls with the reply, or with the
@@ -55,6 +64,14 @@ pub struct SharedClient {
     inner: Arc<Inner>,
 }
 
+/// How long [`SharedClient::close`] waits for queued messages to go out
+/// before it closes the socket anyway.
+const CLOSE_FLUSH: Duration = Duration::from_secs(2);
+
+/// Write the TLS records of this much plaintext at a time, so the reading
+/// thread can decrypt in between.
+const TLS_CHUNK: usize = 64 << 10;
+
 struct State {
     /// Requests waiting for their replies, by id.
     pending: HashMap<String, OnReply>,
@@ -67,21 +84,58 @@ struct State {
     error: Option<Error>,
 }
 
-struct Writer {
-    sock: TcpStream,
-    rng: u64,
+/// What the writing thread does.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Writing {
+    /// Sends what is queued, and waits for more.
+    Open,
+    /// [`SharedClient::close`]: sends what is queued (the close frame
+    /// last), then closes the socket.
+    Flush,
+    /// The connection ended: drops what is queued, and closes the socket.
+    Stop,
+}
+
+/// The messages waiting for the writing thread.
+struct Outbox {
+    /// Masked WebSocket frames, in the order they are to be sent.
+    frames: Vec<u8>,
+    /// For encoding a message before framing it.
     msg: Vec<u8>,
-    frame: Vec<u8>,
-    tls_out: Vec<u8>,
+    rng: u64,
+    /// The TLS state has records of its own to send (an alert, a key
+    /// update).
+    tls: bool,
+    writing: Writing,
+    /// The writing thread has finished: everything it will write is out.
+    done: bool,
+}
+
+impl Outbox {
+    fn mask(&mut self) -> [u8; 4] {
+        // xorshift64: unpredictable enough for WebSocket masks.
+        let mut x = self.rng;
+        x ^= x << 13;
+        x ^= x >> 7;
+        x ^= x << 17;
+        self.rng = x;
+        (x as u32).to_ne_bytes()
+    }
 }
 
 struct Inner {
     state: Mutex<State>,
     arrived: Condvar,
-    /// Taken for every write, before `tls` when both are needed.
-    writer: Mutex<Writer>,
-    /// The TLS state, shared by the reader (to decrypt) and writers (to
-    /// encrypt); never held during socket I/O.
+    outbox: Mutex<Outbox>,
+    /// Wakes the writing thread.
+    work: Condvar,
+    /// Tells `close` the writing thread has finished.
+    finished: Condvar,
+    /// For closing the socket from any thread (the reading and writing
+    /// threads have clones of their own).
+    sock: TcpStream,
+    /// The TLS state, shared by the reading thread (to decrypt) and the
+    /// writing thread (to encrypt); never held during socket I/O.
     tls: Option<Mutex<rustls::ClientConnection>>,
     ids: IdGen,
     secret: Option<String>,
@@ -89,6 +143,8 @@ struct Inner {
     max_message: usize,
     challenged: AtomicBool,
     reader: Mutex<Option<JoinHandle<()>>>,
+    writer: Mutex<Option<JoinHandle<()>>>,
+    writer_id: OnceLock<ThreadId>,
 }
 
 fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
@@ -117,13 +173,15 @@ impl SharedClient {
     pub fn from_client(c: Client) -> Result<SharedClient, Error> {
         let p = c.into_parts();
         let fail = |e: io::Error| Error::new(code::CONNECT_FAILED, e.to_string());
-        // The reader blocks until a reply comes; a write may take up to the
-        // request timeout. (Both clones share one socket's settings.)
+        // The reader blocks until a reply comes; a write that makes no
+        // progress for the request timeout ends the connection. (The clones
+        // share one socket's settings.)
         p.sock.set_read_timeout(None).map_err(fail)?;
         p.sock
             .set_write_timeout(Some(p.opts.request_timeout.max(Duration::from_millis(1))))
             .map_err(fail)?;
         let rsock = p.sock.try_clone().map_err(fail)?;
+        let wsock = p.sock.try_clone().map_err(fail)?;
         let inner = Arc::new(Inner {
             state: Mutex::new(State {
                 pending: HashMap::new(),
@@ -133,13 +191,17 @@ impl SharedClient {
                 error: None,
             }),
             arrived: Condvar::new(),
-            writer: Mutex::new(Writer {
-                sock: p.sock,
-                rng: p.rng,
+            outbox: Mutex::new(Outbox {
+                frames: Vec::new(),
                 msg: Vec::new(),
-                frame: Vec::new(),
-                tls_out: Vec::new(),
+                rng: p.rng,
+                tls: false,
+                writing: Writing::Open,
+                done: false,
             }),
+            work: Condvar::new(),
+            finished: Condvar::new(),
+            sock: p.sock,
             tls: p.tls.map(Mutex::new),
             ids: p.ids,
             secret: p.opts.secret.clone(),
@@ -147,21 +209,33 @@ impl SharedClient {
             max_message: p.opts.max_message,
             challenged: AtomicBool::new(p.challenged),
             reader: Mutex::new(None),
+            writer: Mutex::new(None),
+            writer_id: OnceLock::new(),
         });
-        let r = inner.clone();
+        let w = inner.clone();
+        let handle = std::thread::Builder::new()
+            .name("rmp-client-writer".into())
+            .spawn(move || w.write_loop(wsock))
+            .map_err(fail)?;
+        let _ = inner.writer_id.set(handle.thread().id());
+        *lock(&inner.writer) = Some(handle);
+        // From here on, dropping the client stops the threads.
+        let client = SharedClient { inner };
+        let r = client.inner.clone();
         let inbuf = p.inbuf;
         let handle = std::thread::Builder::new()
             .name("rmp-client-reader".into())
             .spawn(move || r.read_loop(rsock, inbuf))
             .map_err(fail)?;
-        *lock(&inner.reader) = Some(handle);
-        Ok(SharedClient { inner })
+        *lock(&client.inner.reader) = Some(handle);
+        Ok(client)
     }
 
     /// Send a request with a generated id and wait for its reply, up to
     /// the options' `request_timeout` (then `timeout`; the connection stays
     /// open, and a reply that comes later is dropped). Any number of
-    /// threads may wait at once.
+    /// threads may wait at once. The time limit holds even while the
+    /// request waits to be written.
     pub fn request(
         &self,
         topic: &str,
@@ -196,11 +270,14 @@ impl SharedClient {
         }
     }
 
-    /// Send a request with a generated id and return its id at once; `f`
-    /// is called with the reply when it comes, or with the error that ends
-    /// the connection first. `f` runs on the client's reading thread: it
-    /// must be quick, and must not wait for a reply on this client. There
-    /// is no time limit: [`SharedClient::cancel`] stops waiting.
+    /// Queue a request with a generated id and return its id at once,
+    /// without waiting for the network; `f` is called with the reply when
+    /// it comes, or with the error that ends the connection first. `f`
+    /// runs on one of the client's threads (the reading thread for a
+    /// reply), or on the thread that calls [`SharedClient::close`]: it must
+    /// be quick, and must not wait for a reply on this client. There is no
+    /// time limit: [`SharedClient::cancel`] stops waiting. Fails only if
+    /// the connection has already ended.
     pub fn request_then(
         &self,
         topic: &str,
@@ -223,10 +300,12 @@ impl SharedClient {
             ignore,
             content,
         };
-        if let Err(e) = self.inner.write_request(&req) {
-            lock(&self.inner.state).pending.remove(&id);
-            self.inner.end(e.clone());
-            return Err(e);
+        if !self.inner.queue_request(&req) {
+            // Closing or ended meanwhile. If the end hasn't taken `f` (to
+            // call it with the error), the caller hears it here instead.
+            if lock(&self.inner.state).pending.remove(&id).is_some() {
+                return Err(self.ended());
+            }
         }
         Ok(id)
     }
@@ -244,15 +323,19 @@ impl SharedClient {
         }
     }
 
-    /// Send a request without waiting for its reply, which goes to
-    /// [`SharedClient::recv`] (or [`SharedClient::on_unclaimed`]).
+    /// Queue a request without waiting for its reply, which goes to
+    /// [`SharedClient::recv`] (or [`SharedClient::on_unclaimed`]). Fails
+    /// only if the connection has already ended; an error writing it ends
+    /// the connection, which `recv` and every later call report.
     pub fn send(&self, req: &Outgoing<'_>) -> Result<(), Error> {
         if let Some(e) = &lock(&self.inner.state).error {
             return Err(e.clone());
         }
-        self.inner.write_request(req).inspect_err(|e| {
-            self.inner.end(e.clone());
-        })
+        if self.inner.queue_request(req) {
+            Ok(())
+        } else {
+            Err(self.ended())
+        }
     }
 
     /// The next reply no request waits for, in the order they arrive,
@@ -326,20 +409,50 @@ impl SharedClient {
     }
 
     /// Close the connection: every waiting request fails with `closed`,
-    /// and so does every later call. Waits for the reading thread, unless
-    /// called from it (from a reply's function).
+    /// and so does every later call. What was queued (such as requests
+    /// from [`SharedClient::send`]) still goes out, then a WebSocket close,
+    /// waiting at most 2 seconds for the server to take it; then the
+    /// socket closes. Waits for the client's threads, except the one it is
+    /// called from (from a reply's function).
     pub fn close(&self) {
-        let first = lock(&self.inner.state).error.is_none();
-        if first {
+        let flushing = {
+            let mut ob = lock(&self.inner.outbox);
+            if ob.writing == Writing::Open {
+                let mask = ob.mask();
+                let payload = ws::close_payload(close::NORMAL, "");
+                let was_empty = ob.frames.is_empty();
+                ws::encode(&mut ob.frames, op::CLOSE, &payload, Some(mask));
+                ob.writing = Writing::Flush;
+                if was_empty {
+                    self.inner.work.notify_one();
+                }
+                true
+            } else {
+                false
+            }
+        };
+        if flushing {
             self.inner.end(closed_by_us());
-            let mut w = lock(&self.inner.writer);
-            let payload = ws::close_payload(close::NORMAL, "");
-            let _ = self.inner.write_frame(&mut w, op::CLOSE, &payload);
-            let _ = w.sock.shutdown(Shutdown::Both);
         }
-        let handle = lock(&self.inner.reader).take();
-        if let Some(h) = handle {
-            if h.thread().id() == std::thread::current().id() {
+        let me = std::thread::current().id();
+        // On the writing thread itself (from a function called with its
+        // error), there's nothing left to write.
+        if self.inner.writer_id.get() != Some(&me) {
+            self.inner.wait_written(CLOSE_FLUSH);
+        }
+        // Unblocks a write the server isn't taking, and the reading thread.
+        let _ = self.inner.sock.shutdown(Shutdown::Both);
+        let writer = lock(&self.inner.writer).take();
+        if let Some(h) = writer {
+            if h.thread().id() == me {
+                *lock(&self.inner.writer) = Some(h);
+            } else {
+                let _ = h.join();
+            }
+        }
+        let reader = lock(&self.inner.reader).take();
+        if let Some(h) = reader {
+            if h.thread().id() == me {
                 *lock(&self.inner.reader) = Some(h);
             } else {
                 let _ = h.join();
@@ -378,89 +491,184 @@ impl Inner {
         self.tls.is_some()
     }
 
-    /// Frame and send one message or control frame.
-    fn write_frame(&self, w: &mut Writer, opcode: u8, payload: &[u8]) -> Result<(), Error> {
-        let mut x = w.rng;
-        x ^= x << 13;
-        x ^= x >> 7;
-        x ^= x << 17;
-        w.rng = x;
-        let mask = (x as u32).to_ne_bytes();
-        w.frame.clear();
-        ws::encode(&mut w.frame, opcode, payload, Some(mask));
-        let Writer {
-            sock,
-            frame,
-            tls_out,
-            ..
-        } = w;
-        let r = match &self.tls {
-            None => sock.write_all(frame),
-            Some(tls) => {
-                tls_out.clear();
-                {
-                    // Encrypt it all into `tls_out`: rustls takes plaintext only
-                    // as fast as its records are taken out.
-                    let mut c = lock(tls);
-                    let mut rest: &[u8] = frame;
-                    while !rest.is_empty() {
-                        let n = c.writer().write(rest).map_err(|e| self.io(e, "sending"))?;
-                        rest = &rest[n..];
-                        while c.wants_write() {
-                            c.write_tls(tls_out).map_err(|e| self.io(e, "sending"))?;
-                        }
-                    }
-                }
-                sock.write_all(tls_out)
-            }
-        };
-        r.and_then(|_| sock.flush())
-            .map_err(|e| self.io(e, "sending"))
-    }
-
-    fn write_request(&self, req: &Outgoing<'_>) -> Result<(), Error> {
-        let mut w = lock(&self.writer);
-        let mut m = std::mem::take(&mut w.msg);
+    /// Frame a message and queue it for the writing thread. `false` if
+    /// the client is closing or the connection has ended (nothing is
+    /// queued then).
+    fn queue(&self, opcode: u8, encode: impl FnOnce(&mut Vec<u8>)) -> bool {
+        let mut ob = lock(&self.outbox);
+        if ob.writing != Writing::Open {
+            return false;
+        }
+        let mut m = std::mem::take(&mut ob.msg);
         m.clear();
-        msg::write_request(
-            &mut m,
-            req.topic,
-            req.id,
-            req.ignore,
-            req.content.map(|c| c.get().as_bytes()),
-        );
-        let r = self.write_frame(&mut w, op::TEXT, &m);
-        w.msg = m;
-        r
+        encode(&mut m);
+        let mask = ob.mask();
+        // The writing thread waits only when nothing is queued.
+        let was_empty = ob.frames.is_empty();
+        ws::encode(&mut ob.frames, opcode, &m, Some(mask));
+        ob.msg = m;
+        drop(ob);
+        if was_empty {
+            self.work.notify_one();
+        }
+        true
     }
 
-    /// Send what the TLS state has to send (an alert, a key update).
-    fn flush_tls(&self) -> Result<(), Error> {
-        let Some(tls) = &self.tls else {
-            return Ok(());
-        };
-        let mut w = lock(&self.writer);
-        w.tls_out.clear();
-        {
-            let mut c = lock(tls);
-            while c.wants_write() {
-                c.write_tls(&mut w.tls_out)
-                    .map_err(|e| self.io(e, "sending"))?;
+    fn queue_request(&self, req: &Outgoing<'_>) -> bool {
+        self.queue(op::TEXT, |m| {
+            msg::write_request(
+                m,
+                req.topic,
+                req.id,
+                req.ignore,
+                req.content.map(|c| c.get().as_bytes()),
+            )
+        })
+    }
+
+    /// Have the writing thread send what the TLS state has to send (an
+    /// alert, a key update).
+    fn queue_tls(&self) {
+        let mut ob = lock(&self.outbox);
+        if ob.writing == Writing::Stop || ob.tls {
+            return;
+        }
+        let was_idle = ob.frames.is_empty();
+        ob.tls = true;
+        drop(ob);
+        if was_idle {
+            self.work.notify_one();
+        }
+    }
+
+    /// Tell the writing thread the connection is over: it drops what is
+    /// queued, unless the client is closing (then it is still sent).
+    fn stop_writing(&self) {
+        let mut ob = lock(&self.outbox);
+        if ob.writing == Writing::Open {
+            ob.writing = Writing::Stop;
+            ob.frames.clear();
+            drop(ob);
+            self.work.notify_one();
+        }
+    }
+
+    /// Wait up to `limit` for the writing thread to finish.
+    fn wait_written(&self, limit: Duration) {
+        let deadline = Instant::now() + limit;
+        let mut ob = lock(&self.outbox);
+        while !ob.done {
+            let left = deadline.saturating_duration_since(Instant::now());
+            if left.is_zero() {
+                return;
+            }
+            ob = self
+                .finished
+                .wait_timeout(ob, left)
+                .unwrap_or_else(|e| e.into_inner())
+                .0;
+        }
+    }
+
+    /// Wait for frames to send (or TLS records), and swap them into `out`
+    /// (empty). `false` when the thread is done.
+    fn next_batch(&self, out: &mut Vec<u8>) -> bool {
+        let mut ob = lock(&self.outbox);
+        loop {
+            match ob.writing {
+                Writing::Stop => return false,
+                _ if !ob.frames.is_empty() || ob.tls => break,
+                Writing::Flush => return false,
+                Writing::Open => {}
+            }
+            ob = self.work.wait(ob).unwrap_or_else(|e| e.into_inner());
+        }
+        std::mem::swap(out, &mut ob.frames);
+        ob.tls = false;
+        true
+    }
+
+    /// The writing thread: sends the queue, in order, until the client
+    /// closes or the connection ends; then closes the socket, so the
+    /// reading thread stops too.
+    fn write_loop(self: Arc<Self>, mut sock: TcpStream) {
+        let mut out = Vec::new();
+        let mut tls_out = Vec::new();
+        let mut failed = None;
+        while self.next_batch(&mut out) {
+            let r = match &self.tls {
+                None => sock.write_all(&out).map_err(|e| self.io(e, "sending")),
+                Some(tls) => self.write_tls(tls, &mut sock, &out, &mut tls_out),
+            };
+            out.clear();
+            // Don't keep a large burst's memory.
+            out.shrink_to(1 << 20);
+            tls_out.shrink_to(1 << 20);
+            if let Err(e) = r {
+                failed = Some(e);
+                break;
             }
         }
-        let Writer { sock, tls_out, .. } = &mut *w;
-        if tls_out.is_empty() {
-            return Ok(());
+        // The write error, before the reading thread sees the socket close,
+        // is what every waiting request hears.
+        if let Some(e) = failed {
+            self.end(e);
         }
-        sock.write_all(tls_out).map_err(|e| self.io(e, "sending"))
+        let _ = sock.shutdown(Shutdown::Both);
+        {
+            let mut ob = lock(&self.outbox);
+            ob.done = true;
+            ob.writing = Writing::Stop;
+            ob.frames = Vec::new();
+        }
+        self.finished.notify_all();
+    }
+
+    /// Encrypt `plain` and send it, a part at a time, after any records
+    /// of the TLS state's own (with no `plain`, just those).
+    fn write_tls(
+        &self,
+        tls: &Mutex<rustls::ClientConnection>,
+        sock: &mut TcpStream,
+        plain: &[u8],
+        tls_out: &mut Vec<u8>,
+    ) -> Result<(), Error> {
+        let mut parts = plain.chunks(TLS_CHUNK);
+        let mut part = parts.next().unwrap_or(&[]);
+        loop {
+            tls_out.clear();
+            {
+                // Encrypt the part into `tls_out`: rustls takes plaintext
+                // only as fast as its records are taken out.
+                let mut c = lock(tls);
+                let mut rest = part;
+                loop {
+                    while c.wants_write() {
+                        c.write_tls(tls_out).map_err(|e| self.io(e, "sending"))?;
+                    }
+                    if rest.is_empty() {
+                        break;
+                    }
+                    let n = c.writer().write(rest).map_err(|e| self.io(e, "sending"))?;
+                    rest = &rest[n..];
+                }
+            }
+            if !tls_out.is_empty() {
+                sock.write_all(tls_out).map_err(|e| self.io(e, "sending"))?;
+            }
+            match parts.next() {
+                Some(p) => part = p,
+                None => return Ok(()),
+            }
+        }
     }
 
     fn io(&self, e: io::Error, during: &str) -> Error {
         client::io_error(e, during, self.tls_on())
     }
 
-    /// The connection is over: record why (the first reason wins), and
-    /// fail every waiting request with it.
+    /// The connection is over: record why (the first reason wins), stop
+    /// writing, and fail every waiting request with it.
     fn end(&self, e: Error) {
         let (pending, err, tell) = {
             let mut st = lock(&self.state);
@@ -473,6 +681,9 @@ impl Inner {
             let tell = st.unclaimed.take();
             (std::mem::take(&mut st.pending), err, tell)
         };
+        // After the error is recorded, so a request that finds the queue
+        // shut also finds the error.
+        self.stop_writing();
         self.arrived.notify_all();
         for (_, f) in pending {
             f(Err(err.clone()));
@@ -541,8 +752,8 @@ impl Inner {
     fn frame(&self, opcode: u8, payload: &[u8]) -> Result<(), Error> {
         match opcode {
             op::PING => {
-                let mut w = lock(&self.writer);
-                self.write_frame(&mut w, op::PONG, payload)
+                self.queue(op::PONG, |m| m.extend_from_slice(payload));
+                Ok(())
             }
             op::PONG => Ok(()),
             op::CLOSE => {
@@ -564,10 +775,9 @@ impl Inner {
                         // Asked for a secret we don't have: the server will abort.
                         None => Ok(()),
                         Some(s) => {
-                            let mut w = lock(&self.writer);
-                            let mut m = Vec::new();
-                            msg::write_response(&mut m, &auth::proof(s, &nonce));
-                            self.write_frame(&mut w, op::TEXT, &m)
+                            let proof = auth::proof(s, &nonce);
+                            self.queue(op::TEXT, |m| msg::write_response(m, &proof));
+                            Ok(())
                         }
                     }
                 }
@@ -631,7 +841,7 @@ impl Inner {
             c.wants_write()
         };
         if wants_write {
-            self.flush_tls()?;
+            self.queue_tls();
         }
         Ok(())
     }

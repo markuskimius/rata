@@ -142,8 +142,10 @@ writer, which reads its documents and REX values too;
 `io.github.markuskimius.rata.rmp.Json` is the same class under its old
 name.
 
-To have several requests in flight, use `requestAsync`, which sends at
-once and returns a `CompletableFuture<Reply>`. Replies may come back in
+To have several requests in flight, use `requestAsync`, which queues the
+request and returns a `CompletableFuture<Reply>` at once (a thread of the
+client's writes requests, in order, so no caller waits for a service that
+is slow to read). Replies may come back in
 any order; each future completes with its own:
 
 <!-- example: rmp/examples/java/PricesClient.java#pipeline -->
@@ -344,8 +346,13 @@ connection and writes the replies; handlers run on Java threads. A
 time, in the order they arrive, so it should be quick: a handler that
 waits holds up every client, not only its own. `slowTopic` handlers run
 on a pool of `workers` threads (2 by default), so a slow `report` holds
-up nothing else; a connection may have `maxInflight` of them waiting (64
-by default), and more get `busy`.
+up nothing else. A connection may have `maxInflight` requests (64 by
+default) handed to Java and not yet answered, `topic` and `slowTopic`
+alike: waiting for the dispatch thread or a worker, or running. More get
+`busy` from rata's network thread, without reaching a handler, so a client
+that sends faster than the handlers answer never piles up requests
+without limit; a client that sends many at once should send at most
+`maxInflight` before reading replies.
 
 <!-- example: rmp/examples/java/PricesServer.java#report -->
 ```java
