@@ -1,0 +1,33 @@
+# rata-dev for Java: the JNI library, which wraps the rata crate, so Java
+# programs get the same implementation as Rust. The Java library around it
+# is in ../src/main/java; its loader (internal/NativeLoader.java) finds this
+# library in the jar (io/github/markuskimius/rata/native/<target>/), or the
+# file RATA_DEV_NATIVE (or -Drata.dev.native) names.
+[package]
+name = "rata-dev-java"
+version = "0.0.6"
+edition = "2024"
+rust-version = "1.89"
+license = "MIT OR Apache-2.0"
+publish = false
+
+[workspace]
+
+[lib]
+name = "rata_dev_java"
+crate-type = ["cdylib"]
+
+[dependencies]
+# The rata crate, under another name, as dev/c, dev/python, and dev/js do.
+rata_rs = { package = "rata", path = "../../..", default-features = false, features = ["service", "monitor", "cron", "rex", "rmp"] }
+jni = "0.22"
+jiff = "1"
+serde_json = { version = "1", features = ["raw_value"] }
+rustls = { version = "0.23", default-features = false }
+
+# The libraries ship in the jar, eight of them: keep them small.
+[profile.release]
+lto = true
+codegen-units = 1
+strip = true
+panic = "unwind"

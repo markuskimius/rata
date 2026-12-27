@@ -1,11 +1,11 @@
 // A program that is a module requires the library's module.
-// docs/develop/java/rmp.md shows it under "Install"; rmp/java/test.sh
-// compiles it against the library's jar on the module path:
+// docs/develop/java/getting-started.md shows it under "Modules";
+// dev/java/test.sh compiles it against the library's jar on the module path:
 //
-//     javac --module-path rata-rmp.jar -d classes module-info.java
+//     javac --module-path rata-dev.jar -d classes module-info.java
 
 // [doc: module]
 module com.example.prices {
-    requires io.github.markuskimius.rata.rmp;
+    requires io.github.markuskimius.rata;
 }
 // [/doc]

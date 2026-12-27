@@ -1,7 +1,7 @@
-# 71. archive.toml
+# 74. archive.toml
 
 <!-- nav -->
-[← 70. cron.toml](cron-toml.md) · [Contents](../README.md) · [72. Files and directories →](files.md)
+[← 73. cron.toml](cron-toml.md) · [Contents](../README.md) · [75. Files and directories →](files.md)
 <!-- /nav -->
 
 `$RATA/work/cfg/archive.toml` holds the rules `rata archive` applies to
@@ -130,5 +130,5 @@ invalid age, `move_after` without `move_to` or the other way round, both
 `compress_after` that is not shorter than the age that follows it.
 
 <!-- nav -->
-[← 70. cron.toml](cron-toml.md) · [Contents](../README.md) · [72. Files and directories →](files.md)
+[← 73. cron.toml](cron-toml.md) · [Contents](../README.md) · [75. Files and directories →](files.md)
 <!-- /nav -->

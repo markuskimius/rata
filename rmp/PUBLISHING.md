@@ -9,7 +9,7 @@ for other languages, all with one version:
 | `rata-dev` (C, C++) | a Homebrew formula in the tap, for the macOS and Linux (glibc) archives |
 | `rata-dev` (Python, from `dev/python`; imported as `rata`) | PyPI: an abi3 wheel (every Python from 3.10) for each of 8 targets (Linux x86-64 and ARM64 as manylinux 2.28 and musllinux 1.2, macOS x86-64 and arm64, Windows x86-64 and ARM64), built by maturin, and an sdist |
 | `rata-dev` (Node, from `dev/js`; the browser's RMP client is in it too) | npm: one package holding the native addon for 8 targets (Linux x86-64 and ARM64 with glibc and with musl, macOS x86-64 and arm64, Windows x86-64 and ARM64), each built and tried on its own runner (the musl ones in Alpine with `docker run`), then packed together and checked |
-| `rata-rmp` (Java), group `io.github.OWNER` | Maven Central |
+| `rata-dev` (Java, from `dev/java`), group `io.github.OWNER` | Maven Central: one jar holding the JNI library for 8 targets (as for Node), each built and tried on its own runner (the musl ones in Alpine with `docker run`), then put in one jar and checked (all 8 in it, its size, and the jar tried as a module), with a sources jar and a javadoc jar |
 
 Rust users get RMP from the `rata` crate (feature `rmp`), released with
 rata itself (see CLAUDE.md, "Releasing").
@@ -28,7 +28,7 @@ The tag must match the packages' version. Each destination publishes as
 soon as its own package is built: the GitHub Release once all eight C builds
 are done, PyPI once all eight wheels and the sdist are, npm once all
 eight Node builds and the package made from them are, and Maven Central
-once its package is. A version
+once all eight Java builds and the jar made from them are. A version
 already published is skipped, so after a partial failure the whole
 workflow can be re-run. The library releases are never marked "Latest" on GitHub: rata's
 installers are downloaded from `releases/latest`, so that must stay a rata
@@ -109,11 +109,15 @@ when this was written), the package needs another name in
 package: `npm deprecate rata-rmp "replaced by rata-dev"`, and remove
 `rata-rmp`'s trusted publisher.
 
-**Maven Central** (stored credentials).
+**Maven Central** (stored credentials). Java's package is `rata-dev`, a
+new artifact in the same namespace (up to 0.0.6 it was the pure-Java
+`rata-rmp`, which is no longer published). A verified namespace takes any
+new artifact, so nothing more is needed for it; the steps below are the
+namespace's own setup, already done for `rata-rmp`.
 
 1. Sign in to central.sonatype.com with GitHub as `OWNER`; the namespace
    `io.github.OWNER` is verified from the GitHub account. It must match
-   `groupId` in `rmp/java/pom.xml`.
+   `groupId` in `dev/java/pom.xml`.
 2. Generate a user token (Account → Generate User Token) and store its two
    parts as the `maven-central` environment's secrets `CENTRAL_USERNAME`
    and `CENTRAL_PASSWORD`.
@@ -121,7 +125,7 @@ package: `npm deprecate rata-rmp "replaced by rata-dev"`, and remove
    signatures against (it can take up to an hour to appear):
 
    ```sh
-   gpg --quick-generate-key "Mark Kim (rata-rmp releases)" rsa4096 sign 5y
+   gpg --quick-generate-key "Mark Kim (rata-dev releases)" rsa4096 sign 5y
    gpg --list-secret-keys --keyid-format long     # the KEYID follows rsa4096/
    gpg --keyserver keyserver.ubuntu.com --send-keys KEYID
    ```
@@ -140,6 +144,12 @@ package: `npm deprecate rata-rmp "replaced by rata-dev"`, and remove
 
    Keep a backup of the private key; future releases should use the same
    key.
+
+`mvn -P release deploy` (the `maven` job) first checks that all eight
+native libraries are in `dev/java/natives` (the `maven-enforcer-plugin`
+in the release profile), so a jar missing one can't be published. The
+jar is large (every platform's library); `rata-rmp`'s releases stay on
+Central, and its page there can't be edited.
 
 **GitHub Release.** Nothing to set up: the workflow uses its own token.
 Anyone can check an archive came from this workflow with

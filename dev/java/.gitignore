@@ -1,0 +1,4 @@
+build/
+target/
+# Native libraries for the jar, gathered by the publish workflow (see pom.xml).
+natives/

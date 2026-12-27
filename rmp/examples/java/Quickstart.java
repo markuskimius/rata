@@ -1,7 +1,7 @@
 // The quick start in docs/develop/java/rmp.md: a service with one topic, and a
 // client asking it, in one program.
 //
-//     java -cp rata-rmp.jar:. Quickstart [PORT]
+//     java -cp rata-dev.jar:. Quickstart [PORT]
 
 // [doc: imports]
 import io.github.markuskimius.rata.rmp.*;

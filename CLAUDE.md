@@ -161,9 +161,9 @@ to `BOOK` in `tests/docs.rs`, with glossary and index entries.
   `target/debug`); with mypy installed, a test runs `mypy --strict` over
   the package and the examples. In `dev/python`: `cargo fmt --check` and
   `cargo clippy --all-targets -- -D warnings`. `work/cfg/rmp.json`
-  (`rmp::setup::compile`, written by `rata install`) is what the Java
-  library reads; it holds no secret (Python and Node read the
-  configuration through the crate).
+  (`rmp::setup::compile`, written by `rata install`) is for programs
+  that use no rata library; it holds no secret (every rata library reads
+  the configuration through the crate).
 - `dev/js/` (its own crate and workspace, `rata-dev-js`, not on
   crates.io; `rata-dev` on npm, Node 22+, ESM; was `rmp/js`): rata-dev for
   Node, a napi-rs addon (`src/*.rs`, like `dev/python/src`: `install.rs`,
@@ -195,16 +195,51 @@ to `BOOK` in `tests/docs.rs`, with glossary and index entries.
   `testsvc` binaries (`*_BIN`, or `target/debug`). In `dev/js`: `cargo
   fmt --check` and `cargo clippy --all-targets -- -D warnings`. The local
   Node may be older than 22: use a Node 22 for the tests.
-- `rmp/java/` (`rata-rmp` on Maven Central, Java 17+, no
-  dependencies): `Json` (own reader and writer), `Wire` (frames, upgrade,
-  messages, secrets), `Tls` (PEM files to JSSE), `Client` (a reader thread
-  completes each request's future), `Server` (thread per connection; reads
-  the first byte, then `createSocket(raw, consumed, true)` for TLS),
-  `RmpJson`, `Secrets`, `Rmp.VERSION` (kept by `rmp/set-version.sh`); a
-  named module (`module-info.java`, left out of the class-path compiles).
-  Tests: `rmp/java/test.sh` (plain javac and java, no JUnit; it also
-  checks the module on the module path);
-  `pom.xml` is for packaging (`-P release` signs and publishes).
+- `dev/java/` (`rata-dev` on Maven Central, `io.github.markuskimius`,
+  Java 17+, no dependencies; was `rmp/java`, `rata-rmp`): rata-dev for
+  Java, a JNI library written in Rust (`native/`, its own crate and
+  workspace `rata-dev-java`, the `jni` crate 0.22; `src/*.rs` like
+  `dev/js/src`: `install.rs`, `rex.rs`, `datetime.rs`, `rmp.rs`, and
+  `handles.rs`, the registry: Java holds a `long` id, every call works on
+  its own `Arc`, so a release (from `close()` or a `Cleaner`) never frees
+  memory in use; values cross as strings, documents and content as JSON;
+  every function goes through `run` (`with_env` plus the `Throw` error
+  policy: a `Fail` is thrown as `RataException`/`RmpException` with
+  code, message, source, line, column; a panic as `internal`). No rata
+  thread calls into the JVM: a server's topics are `add_deferred`, and
+  the network thread queues each request for the Java dispatch thread
+  (`serverNext`, a blocking native call), which runs `topic` handlers in
+  order and `slowTopic` ones on a pool, counting `maxInflight` per
+  `Request::connection` itself, and answers with `serverRespond`; the
+  client is a `SharedClient` (blocking `request` on the caller's thread;
+  `requestAsync` replies queue for the client's event thread,
+  `clientNextEvent`). Java sources in `src/main/java`: module
+  `io.github.markuskimius.rata` exporting `rata` (`Install`, records
+  `Service`, `Remote`, `ServiceState`, `ReportEntry`, `Report`,
+  `RataTime`, `RataException`, `Json`, `Rata.VERSION`, kept by
+  `rmp/set-version.sh`), `rata.rex` (`Env`), and `rata.rmp` (the old
+  `rata-rmp` API; `rmp.Json` is a subclass of `rata.Json`, so old code
+  compiles; `RmpException` extends `RataException`); `rata.internal`
+  (not exported): `Native` (the `native` methods; checks the library's
+  version), `NativeLoader` (the jar's
+  `io/github/markuskimius/rata/native/<rust target>/<lib>`, musl
+  detected from `/proc/self/maps`; Unix: a private temp copy deleted once
+  loaded; Windows: `%LOCALAPPDATA%\rata-dev\native\<version>-<sha>`;
+  `-Drata.dev.native` or `RATA_DEV_NATIVE` loads another file), and
+  `Handle` (ids with a `Cleaner`). Tests: `dev/java/test.sh` (builds
+  `native/` with cargo, `CARGO_FLAGS`; then plain javac and java, no
+  JUnit; `JAVA_TEST_OPTS` for the JVMs): `RmpTest` (conformance through a
+  Java server with Java handlers, clients against `rmp
+  conformance-server`, handlers, TLS and by name), `InstallTest`
+  (scratch installs from `Scratch.java`: testsvc services, a monitor
+  copy, jobs; REX, `RataTime`, errors from Rust), the module check
+  (`src/test/module/rata.consumer`, from a jar holding the native
+  library, so the loader is tested), `PricesTest`, and `ExamplesTest`;
+  `TestKit.java` has the helpers, `Smoke.java` is the publish workflow's
+  check. In `dev/java/native`: `cargo fmt --check` and `cargo clippy
+  --all-targets -- -D warnings`. `pom.xml` is for packaging (resources
+  from `natives/`; `-P release` requires all eight libraries, signs, and
+  publishes); Maven doesn't compile the tests.
 - The rata book, `docs/`: `README.md` (cover and generated contents),
   `preface.md`; five Parts, each opened by a `README.md`: I Rata Basics
   (`basics/`, with groups `intro/`, `services/`, `monitoring/`, `jobs/`,
@@ -259,8 +294,10 @@ to `BOOK` in `tests/docs.rs`, with glossary and index entries.
   monitor copy and jobs); JS: `dev/js/tests/examples.test.js`
   (`.mjs` files; links `node_modules/rata-dev` to `dev/js`; also the
   library chapters' examples in a scratch install); Java:
-  `ExamplesTest.java` via `rmp/java/test.sh` (`-Xrs` on Windows, since a
-  JVM ignores CTRL_BREAK). Package READMEs keep only a quick start, which
+  `ExamplesTest.java` via `dev/java/test.sh` (PRICES from one jar with
+  the native library in it; `-Xrs` on Windows, since a JVM ignores
+  CTRL_BREAK; also the library chapters' `Services`, `Jobs`, and `Rex` in
+  a scratch install with a monitor copy and jobs). Package READMEs keep only a quick start, which
   their tests run. Change an example, then rewrite the blocks, never the
   reverse. Scratch installs have a read-only `work/cfg`: make the tree
   writable before deleting it.
@@ -455,7 +492,8 @@ released separately, with tags `rmp-vX.Y.Z`, by `rmp-publish.yml`; see
 "Latest", run `gh release edit vX.Y.Z --latest` on the newest rata
 release). `rmp/set-version.sh` sets all their versions, which must match
 (and the C header's version macros, the Node addon's `Cargo.toml`, and
-the Java chapter's commands; the C library's are in `dev/c`). The C library (rata-dev) release also gets
+the Java library's `Rata.VERSION`, JNI crate, and chapters; the C
+library's are in `dev/c`). The C library (rata-dev) release also gets
 `SHA256SUMS` and build attestations, 8 targets (the musl ones built in
 Alpine with `docker run`, then the quick start built and run against
 the archive), and the `homebrew` job pushes `Formula/rata-dev.rb` to the
@@ -471,12 +509,17 @@ with the addon for the same 8 targets (`js-native` builds each with
 `js-build` packs them together, checks all 8 are in, prints the sizes,
 and tries the tarball); the `npm` job publishes it with provenance by
 trusted publishing, which can't create a package, so its first version
-is published by hand (`rmp/PUBLISHING.md`). rata-dev is to
+is published by hand (`rmp/PUBLISHING.md`). Java's `rata-dev` is one jar
+with the JNI library for the same 8 targets (`java-native` builds each
+with cargo, musl in Alpine with `openjdk17-jdk`, and runs `Smoke.java`
+with the library laid out as the jar has it, so the loader picks it;
+`java-build` runs `mvn package` with all 8 in `natives/`, checks they
+are in the jar, prints its size, and tries it as a module); the `maven`
+job publishes with `mvn -P release deploy` (stored credentials). rata-dev is to
 move to rata's own release train (same version, `vX.Y.Z` tag); the
 workflows don't do that yet. Unless a program sets its own name, `info`
-reports `rata-dev X.Y.Z (c)`, `(python)`, and `(node)` from rata-dev,
-`rata-rmp X.Y.Z (java)` from the Java library, and `rata X.Y.Z` from
-Rust's.
+reports `rata-dev X.Y.Z (c)`, `(python)`, `(node)`, and `(java)` from
+rata-dev, and `rata X.Y.Z` from Rust's.
 
 `release.yml` is generated by `dist` from `dist-workspace.toml`. Run
 `scripts/dist-generate.sh`, never plain `dist generate` and never hand

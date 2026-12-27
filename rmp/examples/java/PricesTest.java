@@ -1,11 +1,11 @@
 // Tests for the example PRICES service, run in-process with no rata install.
 // docs/develop/java/rmp.md shows them under "Testing". Plain java, no test framework:
 //
-//     java -cp rata-rmp.jar:. PricesTest
+//     java -cp rata-dev.jar:. PricesTest
 
+import io.github.markuskimius.rata.Json;
 import io.github.markuskimius.rata.rmp.Client;
 import io.github.markuskimius.rata.rmp.ClientOptions;
-import io.github.markuskimius.rata.rmp.Json;
 import io.github.markuskimius.rata.rmp.Reply;
 import io.github.markuskimius.rata.rmp.RmpException;
 import io.github.markuskimius.rata.rmp.Server;

@@ -166,6 +166,14 @@ and an optional detail. See
 
 What a check judges: a mount point, a network interface, a service, a job, or the host. See [Health checks](monitoring/health-checks.md#levels).
 
+### JNI library
+
+A shared library a Java program loads to call native code, through the
+Java Native Interface. rata-dev for Java is a jar around one, built from
+rata's Rust code; the jar holds one for each platform it supports, and
+loads the one for the machine it runs on. See [Getting started with
+Java](develop/java/getting-started.md#the-native-libraries).
+
 ### Job
 
 A command in `cron.toml`, run on a schedule or by hand. See [Schedules](jobs/schedules.md#a-job).
@@ -272,8 +280,9 @@ How rata writes times: local time with nanoseconds, the UTC offset, and a mark f
 rata's libraries for developers. For C and C++ it is librata (`rata.h`,
 `rata.hpp`), with release archives `rata-dev-X.Y.Z-TARGET` and the
 Homebrew formula `rata-dev`; for Python it is the `rata-dev` package on
-PyPI, imported as `rata`, and for JavaScript the `rata-dev` package on
-npm (both were `rata-rmp`, with RMP only, up to 0.0.6); Rust programs use
+PyPI, imported as `rata`, for JavaScript the `rata-dev` package on npm,
+and for Java `io.github.markuskimius:rata-dev` on Maven Central (all
+three were `rata-rmp`, with RMP only, up to 0.0.6); Rust programs use
 the `rata` crate. See [Developing with
 rata](develop/overview.md).
 
@@ -318,8 +327,9 @@ prints the reply; its exit code follows the reply's status. See
 ### `rmp.json`
 
 `work/cfg/rmp.json`, which `rata install` writes from `service.toml`: every
-RMP service's settings, resolved, for the Java library (the others read
-`service.toml` through the rata crate). It holds no secret. See [Files and directories](reference/files.md#rmpjson).
+RMP service's settings, resolved, for programs that use no rata library
+(rata's libraries read `service.toml` through the rata crate). It holds
+no secret. See [Files and directories](reference/files.md#rmpjson).
 
 ### rpath
 

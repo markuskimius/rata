@@ -142,11 +142,44 @@ follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   connection. `setup::server_tls_pem` makes server TLS from PEM text, and
   `setup::client_settings` gives a service's client options without
   building TLS.
-- RMP libraries (Java): the jar is a named module,
-  `io.github.markuskimius.rata.rmp`; its manifest has
-  `Implementation-Version`, and `Rmp.VERSION` gives the version at run
-  time. `ServerOptions.server(program)` sets the name `info` reports.
-  `Client.connectService(name, rata)`. `Reply.error`, `Checks.warn` and
+- rata-dev for Java: `io.github.markuskimius:rata-dev` on Maven Central
+  (source in `dev/java`) replaces `rata-rmp`. It is a JNI library written
+  in Rust (`dev/java/native`, the `jni` crate) over the rata crate, for
+  Java 17 and later, and one jar carries it for Linux x86-64 and ARM64
+  with glibc and with musl, macOS x86-64 and arm64, and Windows x86-64 and
+  ARM64 (a loader picks this platform's, on Linux the musl one for a JVM
+  on musl, and loads a private copy; `-Drata.dev.native` or
+  `RATA_DEV_NATIVE` names another; building from source needs Rust 1.89).
+  It offers what the Python and Node libraries do (book: Part IV, the Java
+  chapters), in a named module, `io.github.markuskimius.rata`, that needs
+  only `java.base`:
+  - `Install.open()` and `Install.open(root)`: `root()`, `path(name)`
+    (camelCase names), `services()`, `service(name)`, `remotes()`,
+    `remote(name)` (records `Service`, `Remote`), `reload()`,
+    `status(names)` (`ServiceState`) and `statusDocument()` (also as
+    JSON text), and `start`, `stop`, and `restart` (with `all` and a
+    `Duration` timeout), which take the rata lock and return a `Report`
+    of `ReportEntry` records;
+  - `monDocument()`, `monLevel()`, `jobDocument()`, `jobStart(name,
+    wait)` (an `OptionalLong`, the exit code when waiting), and
+    `jobStop(name)`;
+  - `rex.Env`: `set`, `setJson`, `define`, `eval` and `evalJson`,
+    `render`, `fileRoot`, `systemFunctions`, and limits;
+  - `RataTime`: `now`, `of(Instant)`, `format`, and `parse` (an `Instant`
+    with every nanosecond, the offset, and daylight saving time);
+  - `RataException` (`code`, `detail`, `source`, `line`, `column`),
+    unchecked, the error of every call; `Json`, the library's JSON reader
+    and writer; and `Rata.VERSION`, `nativeVersion()`, and
+    `nativeLibrary()`;
+  - RMP (`io.github.markuskimius.rata.rmp`): the API of `rata-rmp` (see
+    Changed), on rata's own client and server; new:
+    `Server.addresses()`, `ServerOptions.busyPoll` and `plain()`,
+    `ClientOptions.plain()`, `Request.connection()`, and
+    `Secrets.newSecret`, `proof`, and `valid`.
+  The publish workflow builds the JNI library for the 8 targets (musl in
+  Alpine), tries each through the loader, and checks the jar holds all 8.
+- RMP libraries (Java): `ServerOptions.server(program)` sets the name
+  `info` reports; `Client.connectService(name, rata)`. `Reply.error`, `Checks.warn` and
   `error`, and `Issue.warn` and `error` take an optional `detail`.
   `Secrets.read(path)` and `Secrets.readFirst(path)` read a `.secret` file.
 - RMP releases: the rata-dev C and C++ archives come with `SHA256SUMS` and build
@@ -158,7 +191,34 @@ follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - RMP libraries (C, Python, JavaScript, Java): a server's default program
   name, which `info` reports, includes the library's version:
   `rata-dev X.Y.Z (c)`, `rata-dev X.Y.Z (python)`, `rata-dev X.Y.Z (node)`,
-  `rata-rmp X.Y.Z (java)`.
+  `rata-dev X.Y.Z (java)`.
+- The Java library is renamed for rata-dev and moved onto the Rust core:
+  `io.github.markuskimius:rata-dev` (was `rata-rmp`), module
+  `io.github.markuskimius.rata` (was `io.github.markuskimius.rata.rmp`);
+  the source moved from `rmp/java` to `dev/java`. The package
+  `io.github.markuskimius.rata.rmp` keeps its names; `RmpException` is a
+  subclass of `RataException`, and `Json` moved to
+  `io.github.markuskimius.rata` (`rmp.Json` is the same class). `Tls` and
+  the `tls(SSLContext)` setters are gone (`trust`, `trustDefault`,
+  `plain()`, and `ServerOptions.tls(cert, key)` remain). Behaviour that
+  changed with the Rust client and server: rata's network thread reads
+  every connection, and `topic` handlers run one at a time on the
+  server's dispatch thread (a handler that waits must be a `slowTopic`);
+  a topic added after `start()` throws `IllegalStateException`; a request
+  whose content is `null` reaches handlers with no content;
+  `Reply.raw(json)` text that isn't JSON gives `handler_failed`;
+  `trustDefault` trusts the operating system's authorities plus `ca.crt`
+  (not the JDK's `cacerts`), and TLS files are read and checked at once;
+  by name, settings come from the install's configuration (not
+  `work/cfg/rmp.json`), an unknown name says `unknown service "NAME" (RMP
+  services: …)`, and a server started with `ServerOptions.forService`'s
+  options picks up new TLS settings and secrets after `rata install`; a
+  blocking request isn't interruptible (its timeout bounds it); a client
+  nobody holds is closed by the garbage collector; one id counter per
+  process, the default prefix from `USER`/`LOGNAME`/`USERNAME`; a bad
+  listen address throws `RmpException` `invalid_argument`; error
+  messages are rata's; the default `info` name is `rata-dev X.Y.Z
+  (java)`. See the book's upgrading notes.
 - The Python library is renamed for rata-dev and moved onto the Rust
   core: `pip install rata-dev`, `import rata.rmp` (was `rata-rmp`,
   `import rata_rmp`); the source moved from `rmp/python` to `dev/python`.

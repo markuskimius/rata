@@ -1,7 +1,7 @@
 // The first program in docs/develop/java/getting-started.md: ask a service of
 // the rata install in $RATA for its status, by name.
 //
-//     java -cp rata-rmp.jar:. MonitorStatus [SERVICE]
+//     java -cp rata-dev.jar:. MonitorStatus [SERVICE]
 
 // [doc: imports]
 import io.github.markuskimius.rata.rmp.Client;

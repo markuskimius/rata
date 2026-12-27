@@ -1,7 +1,7 @@
-# 60. Sending requests
+# 63. Sending requests
 
 <!-- nav -->
-[← 59. Connecting](connecting.md) · [Contents](../../README.md) · [61. Serving topics →](serving-topics.md)
+[← 62. Connecting](connecting.md) · [Contents](../../README.md) · [64. Serving topics →](serving-topics.md)
 <!-- /nav -->
 
 There are two ways to send:
@@ -22,5 +22,5 @@ with `timeout`.
 <!-- /in-code -->
 
 <!-- nav -->
-[← 59. Connecting](connecting.md) · [Contents](../../README.md) · [61. Serving topics →](serving-topics.md)
+[← 62. Connecting](connecting.md) · [Contents](../../README.md) · [64. Serving topics →](serving-topics.md)
 <!-- /nav -->

@@ -4,10 +4,10 @@
 // rata" there), or by hand with RATA set to a rata install whose
 // service.toml has a PRICES service with a port:
 //
-//     java -cp rata-rmp.jar:. PricesServer
+//     java -cp rata-dev.jar:. PricesServer
 
+import io.github.markuskimius.rata.Json;
 import io.github.markuskimius.rata.rmp.Checks;
-import io.github.markuskimius.rata.rmp.Json;
 import io.github.markuskimius.rata.rmp.Reply;
 import io.github.markuskimius.rata.rmp.Server;
 import io.github.markuskimius.rata.rmp.ServerOptions;

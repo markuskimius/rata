@@ -1,7 +1,7 @@
-# 68. service.toml
+# 71. service.toml
 
 <!-- nav -->
-[← 67. Commands](commands.md) · [Contents](../README.md) · [69. monitor.toml →](monitor-toml.md)
+[← 70. Commands](commands.md) · [Contents](../README.md) · [72. monitor.toml →](monitor-toml.md)
 <!-- /nav -->
 
 `$RATA/work/cfg/service.toml` lists the services of an install: the ones
@@ -188,5 +188,5 @@ line, and column. These are errors:
 - an RMP setting on the wrong kind of service, or out of range.
 
 <!-- nav -->
-[← 67. Commands](commands.md) · [Contents](../README.md) · [69. monitor.toml →](monitor-toml.md)
+[← 70. Commands](commands.md) · [Contents](../README.md) · [72. monitor.toml →](monitor-toml.md)
 <!-- /nav -->

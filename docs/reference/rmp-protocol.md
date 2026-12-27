@@ -1,7 +1,7 @@
-# 77. The RMP protocol
+# 80. The RMP protocol
 
 <!-- nav -->
-[← 76. REX error codes](rex-errors.md) · [Contents](../README.md) · [78. RMP errors a client sees →](rmp-errors.md)
+[← 79. REX error codes](rex-errors.md) · [Contents](../README.md) · [81. RMP errors a client sees →](rmp-errors.md)
 <!-- /nav -->
 
 **Status: draft.** This describes protocol version 1, which rata and the
@@ -414,5 +414,5 @@ Services configure these in `service.toml`.
 `rmp conformance` plays them against any server; see its README.
 
 <!-- nav -->
-[← 76. REX error codes](rex-errors.md) · [Contents](../README.md) · [78. RMP errors a client sees →](rmp-errors.md)
+[← 79. REX error codes](rex-errors.md) · [Contents](../README.md) · [81. RMP errors a client sees →](rmp-errors.md)
 <!-- /nav -->

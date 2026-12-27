@@ -187,7 +187,13 @@ const BOOK: &[(Kind, &str, Option<&str>, &[Group])] = &[
             (
                 "Java",
                 None,
-                &["develop/java/getting-started.md", "develop/java/rmp.md"],
+                &[
+                    "develop/java/getting-started.md",
+                    "develop/java/install-and-services.md",
+                    "develop/java/monitor-and-jobs.md",
+                    "develop/java/rex.md",
+                    "develop/java/rmp.md",
+                ],
             ),
             (
                 "RMP in depth (all languages)",

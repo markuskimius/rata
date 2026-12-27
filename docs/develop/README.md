@@ -98,24 +98,30 @@ to its code in each.
 *Java*
 
 - [56. Getting started with Java](java/getting-started.md)
-  <br>[What you need](java/getting-started.md#what-you-need) · [Adding the library](java/getting-started.md#adding-the-library) · [In your IDE](java/getting-started.md#in-your-ide) · [RATA](java/getting-started.md#rata) · [A first program](java/getting-started.md#a-first-program) · [Testing](java/getting-started.md#testing) · [Where next](java/getting-started.md#where-next)
-- [57. RMP in Java](java/rmp.md)
+  <br>[The library](java/getting-started.md#the-library) · [Requirements](java/getting-started.md#requirements) · [Adding the library](java/getting-started.md#adding-the-library) · [The native libraries](java/getting-started.md#the-native-libraries) · [RATA](java/getting-started.md#rata) · [A first program](java/getting-started.md#a-first-program) · [Modules](java/getting-started.md#modules) · [In your IDE](java/getting-started.md#in-your-ide) · [Testing](java/getting-started.md#testing) · [Where next](java/getting-started.md#where-next)
+- [57. The install and its services](java/install-and-services.md)
+  <br>[Opening an install](java/install-and-services.md#opening-an-install) · [Services and remote services](java/install-and-services.md#services-and-remote-services) · [Which services are running](java/install-and-services.md#which-services-are-running) · [Starting and stopping](java/install-and-services.md#starting-and-stopping) · [The program](java/install-and-services.md#the-program) · [API summary](java/install-and-services.md#api-summary)
+- [58. The monitor and jobs](java/monitor-and-jobs.md)
+  <br>[The system's health](java/monitor-and-jobs.md#the-systems-health) · [Timestamps](java/monitor-and-jobs.md#timestamps) · [Jobs](java/monitor-and-jobs.md#jobs) · [Running a job](java/monitor-and-jobs.md#running-a-job) · [Stopping a job](java/monitor-and-jobs.md#stopping-a-job) · [The program](java/monitor-and-jobs.md#the-program) · [API summary](java/monitor-and-jobs.md#api-summary)
+- [59. Evaluating REX](java/rex.md)
+  <br>[An environment](java/rex.md#an-environment) · [Evaluating an expression](java/rex.md#evaluating-an-expression) · [Rendering a template](java/rex.md#rendering-a-template) · [Errors](java/rex.md#errors) · [Files, system functions, and limits](java/rex.md#files-system-functions-and-limits) · [The program](java/rex.md#the-program) · [API summary](java/rex.md#api-summary)
+- [60. RMP in Java](java/rmp.md)
   <br>[A first service](java/rmp.md#a-first-service) · [Connecting](java/rmp.md#connecting) · [Sending requests](java/rmp.md#sending-requests) · [Serving topics](java/rmp.md#serving-topics) · [Warnings and errors](java/rmp.md#warnings-and-errors) · [Slow work](java/rmp.md#slow-work) · [Status](java/rmp.md#status) · [TLS and secrets](java/rmp.md#tls-and-secrets) · [Testing](java/rmp.md#testing) · [Running under rata](java/rmp.md#running-under-rata) · [API summary](java/rmp.md#api-summary)
 
 *RMP in depth (all languages)*
 
-- [58. The PRICES example](rmp/prices.md)
+- [61. The PRICES example](rmp/prices.md)
   <br>[How the chapters fit together](rmp/prices.md#how-the-chapters-fit-together) · [PRICES](rmp/prices.md#prices)
-- [59. Connecting](rmp/connecting.md)
+- [62. Connecting](rmp/connecting.md)
   <br>[Connection lifetime](rmp/connecting.md#connection-lifetime) · [Threads](rmp/connecting.md#threads)
-- [60. Sending requests](rmp/sending-requests.md)
-- [61. Serving topics](rmp/serving-topics.md)
-- [62. Warnings and errors](rmp/warnings-and-errors.md)
-- [63. Slow work](rmp/slow-work.md)
-- [64. Reporting status](rmp/status.md)
+- [63. Sending requests](rmp/sending-requests.md)
+- [64. Serving topics](rmp/serving-topics.md)
+- [65. Warnings and errors](rmp/warnings-and-errors.md)
+- [66. Slow work](rmp/slow-work.md)
+- [67. Reporting status](rmp/status.md)
   <br>[Answering](rmp/status.md#answering) · [Asking](rmp/status.md#asking)
-- [65. Testing a service](rmp/testing.md)
-- [66. Running your service under rata](rmp/running-under-rata.md)
+- [68. Testing a service](rmp/testing.md)
+- [69. Running your service under rata](rmp/running-under-rata.md)
   <br>[Deploying](rmp/running-under-rata.md#deploying) · [What the program must do](rmp/running-under-rata.md#what-the-program-must-do) · [On other hosts](rmp/running-under-rata.md#on-other-hosts)
 <!-- /part-contents -->
 

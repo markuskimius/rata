@@ -202,6 +202,10 @@ jobs:
           npm install --no-save --no-audit --no-fund typescript@5 @types/node@24
           npx tsc -p tests
 
+  # rata-dev for Java (dev/java): the JNI library, built in place by
+  # test.sh (cargo, into dev/java/native/target), then the tests with plain
+  # javac and java; on Ubuntu, also the Maven package, with this platform's
+  # native library in it, tried as a module.
   java:
     name: Java ${{ matrix.java }} (${{ matrix.os }})
     strategy:
@@ -209,9 +213,12 @@ jobs:
       matrix:
         include:
           - { os: ubuntu-latest, java: "17" }
-          - { os: ubuntu-latest, java: "25" }
+          - { os: ubuntu-latest, java: "25", lint: true }
           - { os: windows-latest, java: "25" }
     runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-java@v6
@@ -220,15 +227,37 @@ jobs:
           java-version: ${{ matrix.java }}
           cache: maven
       - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt, clippy
       - uses: Swatinem/rust-cache@v2
-      # The tests use the rata and rmp binaries (conformance, rata init).
-      - run: cargo build --locked --bin rata --bin rmp
-      - run: rmp/java/test.sh
-        shell: bash
-      - name: Package (jar, sources, javadoc)
+        with:
+          workspaces: |
+            .
+            dev/java/native
+      # The tests use the rata and rmp binaries (conformance, rata init), and
+      # rata-cron, rata-monitor, and testsvc (services and jobs).
+      - run: cargo build --locked --bin rata --bin rmp --bin rata-cron --bin rata-monitor --example testsvc
+      - if: matrix.lint
+        working-directory: dev/java/native
+        run: |
+          cargo fmt --check
+          cargo clippy --locked --all-targets -- -D warnings
+          cargo test --locked
+      - run: dev/java/test.sh
+        env:
+          CARGO_FLAGS: --locked
+      - name: Package (jar, sources, javadoc), and try it as a module
         if: matrix.os == 'ubuntu-latest'
-        run: mvn -B -ntp package
-        working-directory: rmp/java
+        working-directory: dev/java
+        run: |
+          d=natives/io/github/markuskimius/rata/native/x86_64-unknown-linux-gnu
+          mkdir -p "$d" && cp native/target/debug/librata_dev_java.so "$d/"
+          mvn -B -ntp package
+          v=$(sed -n 's|^  <version>\(.*\)</version>|\1|p' pom.xml | head -1)
+          ls -l target/*.jar
+          unzip -l "target/rata-dev-$v.jar" | grep -F "$d/librata_dev_java.so"
+          if unzip -l "target/rata-dev-$v-sources.jar" | grep -q librata_dev_java; then echo "::error::the sources jar has the native library"; exit 1; fi
+          java --module-path "target/rata-dev-$v.jar:build/modules/rata.consumer" -m rata.consumer/rata.consumer.Main
 
   # The RMP libraries on macOS, in one job, on Intel: Apple Silicon runners
   # are often scarce, and a job waiting for one can be cancelled ("not
@@ -261,8 +290,9 @@ jobs:
             dev/c
             dev/python
             dev/js
-      # The Python, Node, and Java tests use the rata and rmp binaries; the C,
-      # C++, Python, and Node tests also rata-cron, rata-monitor, and testsvc.
+            dev/java/native
+      # The tests use the rata and rmp binaries, and rata-cron, rata-monitor,
+      # and testsvc (services and jobs).
       - run: cargo build --locked --bin rata --bin rmp --bin rata-cron --bin rata-monitor --example testsvc
       - name: C and C++
         if: success() || failure()
@@ -307,7 +337,9 @@ jobs:
           npm test
       - name: Java
         if: success() || failure()
-        run: rmp/java/test.sh
+        env:
+          CARGO_FLAGS: --locked
+        run: dev/java/test.sh
 
   # A minute each of examples/rmp-fuzz.rs: the parsers, then the Rust
   # conformance server over the network. Longer runs: see CLAUDE.md.
@@ -335,11 +367,13 @@ jobs:
         with:
           distribution: temurin
           java-version: "25"
-      # The Python and Node clients are rata-dev's (on the Rust client), built
-      # in place.
+      # The Python, Node, and Java clients are rata-dev's (on the Rust
+      # client), built in place.
       - run: python -m pip install -e dev/python
       - run: npm run build:debug -- --locked
         working-directory: dev/js
+      - run: cargo build --locked
+        working-directory: dev/java/native
       # The clients against a server that answers wrongly (rmp/fuzz/).
       - name: Clients
         run: |
@@ -348,8 +382,8 @@ jobs:
           sleep 2
           python rmp/fuzz/client.py 47951 30
           node rmp/fuzz/client.mjs 47951 30
-          javac -d /tmp/fz $(find rmp/java/src/main -name '*.java' ! -name module-info.java) rmp/fuzz/FuzzClient.java
-          java -cp /tmp/fz FuzzClient 47951 30
+          javac -d /tmp/fz $(find dev/java/src/main -name '*.java' ! -name module-info.java) rmp/fuzz/FuzzClient.java
+          java -Drata.dev.native=dev/java/native/target/debug/librata_dev_java.so -cp /tmp/fz FuzzClient 47951 30
       - uses: actions/upload-artifact@v7
         if: failure()
         with:

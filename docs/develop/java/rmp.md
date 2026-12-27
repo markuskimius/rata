@@ -1,14 +1,14 @@
-# 57. RMP in Java
+# 60. RMP in Java
 
 <!-- nav -->
-[← 56. Getting started with Java](getting-started.md) · [Contents](../../README.md) · [58. The PRICES example →](../rmp/prices.md)
+[← 59. Evaluating REX](rex.md) · [Contents](../../README.md) · [61. The PRICES example →](../rmp/prices.md)
 <!-- /nav -->
 
-RMP is one feature of rata's Java library, `rata-rmp`, for Java 17 and
-later: an RMP client and server, with no dependencies (its own small JSON
-reader and writer, and the JDK's TLS). [Getting started with
-Java](getting-started.md) covers adding the library to a project, and a
-first program.
+RMP is one feature of rata's Java library, rata-dev, for Java 17 and
+later: an RMP client and server, which are rata's own (the Rust code,
+through the jar's native library), with TLS and secrets. [Getting
+started with Java](getting-started.md) covers adding the library to a
+project, and a first program.
 
 This chapter builds the PRICES example service and its client; the chapters
 of [RMP in depth](../rmp/prices.md) explain the ideas behind each
@@ -71,7 +71,7 @@ static Client connectDirect(int port) throws IOException {
     Path rata = Path.of(System.getenv("RATA"));
     Path secretFile = rata.resolve("work").resolve("private").resolve("prices.secret");
     ClientOptions opts = new ClientOptions("localhost", port)
-            .trustDefault(rata.resolve("work").resolve("public")) // the JDK's authorities, plus this install's ca.crt
+            .trustDefault(rata.resolve("work").resolve("public")) // the system's authorities, plus this install's ca.crt
             .secret(Secrets.readFirst(secretFile)) // a client proves the first secret in the file
             .requestTimeout(Duration.ofSeconds(5));
     return Client.connect(opts);
@@ -84,19 +84,23 @@ a client proves (`Secrets.read(file)` returns them all). It throws
 `invalid_argument` if it holds no secret or a line that isn't one.
 
 `new ClientOptions(host, port)` makes plain (no TLS) options; its setters
-return the options: `trustDefault(ownCaDir)` (TLS, trusting the JDK's
-authorities plus `ca.crt` in `ownCaDir`), `trust(caFile)` (TLS, trusting
-only that PEM file's authorities), `tls(sslContext)`, `secret` (the
-secret's text, `rmp1_…`), `connectTimeout` (5 s), `requestTimeout`
-(10 s), `maxMessage`, `partition` (for generated ids), and `nodelay`.
+return the options: `trustDefault(ownCaDir)` (TLS, trusting the operating
+system's authorities plus `ca.crt` in `ownCaDir`), `trust(caFile)` (TLS,
+trusting only that PEM file's authorities), `plain()` (no TLS again),
+`secret` (the secret's text, `rmp1_…`), `connectTimeout` (5 s),
+`requestTimeout` (10 s), `maxMessage`, `partition` (for generated ids),
+and `nodelay`. `trust` and `trustDefault` read the certificates at once,
+and throw `IOException` if they can't.
 `ClientOptions.forService(name)` gives the options connecting by name
 uses, to change before `Client.connect`; `forService(name, rata)` reads
 another install than `$RATA`, as `Client.connectService(name, rata)`
 does.
 
-`Client` is `AutoCloseable`; `close()` closes the connection. Unlike the
-other languages' clients, a Java `Client` may be shared between threads:
-a reader thread of its own hands each reply to the request it answers.
+`Client` is `AutoCloseable`; `close()` closes the connection, and the
+garbage collector closes a client nothing holds. Unlike most languages'
+clients, a Java `Client` may be shared between threads: rata's client
+reads the connection on a thread of its own and hands each reply to the
+request it answers.
 
 ## Sending requests
 
@@ -132,7 +136,11 @@ booleans, and `Json.NULL` (Java null means no content). `Json.parse`, which
 `content()` uses, gives `Map<String, Object>` for objects (in order),
 `List<Object>`, `String`, `Long`, `BigInteger`, or `BigDecimal` for numbers
 (`187.5` is a `BigDecimal`, `250` a `Long`), `Boolean`, and `Json.NULL`.
-`Json.object(value)` casts an object.
+`Json.object(value)` casts an object. `Json` is
+`io.github.markuskimius.rata.Json`, the library's own small reader and
+writer, which reads its documents and REX values too;
+`io.github.markuskimius.rata.rmp.Json` is the same class under its old
+name.
 
 To have several requests in flight, use `requestAsync`, which sends at
 once and returns a `CompletableFuture<Reply>`. Replies may come back in
@@ -173,7 +181,9 @@ Anything that keeps a request from getting a reply (no connection, a
 wrong secret, a timeout, the service stopping) throws `RmpException`,
 whose `code()` is one of those in [the
 guide](../../reference/rmp-errors.md); its message ends with the code. A
-future fails with it instead. Replies with status `warn` or `error` are
+future fails with it instead. After any failure but a `timeout`, the
+connection is broken for good: every later call throws the same
+`RmpException`, so connect again. Replies with status `warn` or `error` are
 not exceptions: they are answers. The client's `main`:
 
 <!-- example: rmp/examples/java/PricesClient.java#main -->
@@ -198,8 +208,8 @@ public static void main(String[] args) throws IOException {
 ## Serving topics
 
 ([The ideas](../rmp/serving-topics.md).) The service's state, which every
-handler shares, is guarded by a lock, because handlers run on several
-threads at once. Prices are `BigDecimal`s, so `187.5` stays `187.5`:
+handler shares, is guarded by a lock, because handlers run on more than
+one thread (see [Slow work](#slow-work)). Prices are `BigDecimal`s, so `187.5` stays `187.5`:
 
 <!-- example: rmp/examples/java/PricesServer.java#state -->
 ```java
@@ -224,9 +234,10 @@ install`'s settings, by name (`ServerOptions.forService("PRICES")`, see
 Server server = new Server(options);
 ```
 
-`server.topic(name, handler)` registers a handler. It gets a `Request`
-(`content()`, `contentJson()`, `ignore()`, `secret()`: the name of the
-secret file the client proved, or null; `peer()`) and returns any value
+`server.topic(name, handler)` registers a handler, before `start()`. It
+gets a `Request` (`content()`, `contentJson()`, `ignore()`, `secret()`:
+the name of the secret file the client proved, or null; `peer()`; and
+`connection()`, a number no other connection has had) and returns any value
 `Json.write` takes, or null, for an `ok` reply; or a `Reply`.
 `Reply.error(code, message)` is a reply with one error, and
 `Reply.error(code, message, detail)` one with a `detail` (any value
@@ -251,9 +262,11 @@ server.topic("price", req -> {
 
 An exception in a handler becomes a `handler_failed` reply with the
 exception's text, and the server goes on. `server.start()` listens and
-returns; the server runs on its own (daemon) threads until
-`server.close()`. `server.port(0)` is the port of the first listen
-address, useful with port 0.
+returns, or throws `IOException` if it can't (a port in use); the server
+runs on its own threads until `server.close()`, which gives its clients
+an abort with `shutdown`. `server.port(0)` is the port of the first
+listen address, useful with port 0, and `server.addresses()` lists them
+all.
 
 ## Warnings and errors
 
@@ -325,10 +338,14 @@ static boolean setPrice(Client client, String symbol, BigDecimal price, boolean 
 
 ## Slow work
 
-([The ideas](../rmp/slow-work.md).) The server reads each connection on its
-own thread, and runs a `topic` handler there; `slowTopic` handlers run on
-a pool of `workers` threads (2 by default), so a slow `report` doesn't
-hold up the next request on the same connection.
+([The ideas](../rmp/slow-work.md).) rata's network thread reads every
+connection and writes the replies; handlers run on Java threads. A
+`topic` handler runs on the server's dispatch thread, one request at a
+time, in the order they arrive, so it should be quick: a handler that
+waits holds up every client, not only its own. `slowTopic` handlers run
+on a pool of `workers` threads (2 by default), so a slow `report` holds
+up nothing else; a connection may have `maxInflight` of them waiting (64
+by default), and more get `busy`.
 
 <!-- example: rmp/examples/java/PricesServer.java#report -->
 ```java
@@ -399,15 +416,19 @@ static void showStatus(Client client) {
 ([The ideas](../../rmp/tls-and-secrets.md).) By name, both come from `rata
 install`'s settings, on both ends. Written out:
 
-- Client: `trustDefault(ownCaDir)` trusts the JDK's authorities and
-  `ca.crt` in `ownCaDir`; `trust(caFile)` trusts only that file's; no TLS
-  setter (or `tls(null)`) means plain. `secret(text)` is the secret's text
-  (the first one in the file: `Secrets.readFirst(file)`, under
-  [Connecting](#connecting)).
+- Client: `trustDefault(ownCaDir)` trusts the operating system's
+  authorities and `ca.crt` in `ownCaDir`; `trust(caFile)` trusts only
+  that file's; no TLS setter (or `plain()`) means plain. `secret(text)`
+  is the secret's text (the first one in the file:
+  `Secrets.readFirst(file)`, under [Connecting](#connecting)).
 - Server: `new ServerOptions().tls(certFile, keyFile).secret(name, text)`.
-  `tls` reads PEM files (`Tls.server` makes the `SSLContext`); call
-  `secret` once for each secret accepted; `name` is what `req.secret()`
-  reports.
+  `tls` reads PEM files (a certificate chain and its key) and checks them
+  at once, throwing `IOException` if it can't; call `secret` once for
+  each secret accepted; `name` is what `req.secret()` reports.
+  `ServerOptions.forService(name)` gives both from the install, and a
+  server started with them picks up new certificates and secrets from its
+  next connection after `rata install`, unless `tls` or `secret` changed
+  them.
 
 ## Testing
 
@@ -482,8 +503,8 @@ static void tests() {
 
 ```sh
 cd rmp/examples/java
-javac -cp rata-rmp-0.0.6.jar -d classes *.java
-java -cp rata-rmp-0.0.6.jar:classes PricesTest     # on Windows, ; for :
+javac -cp rata-dev-0.0.6.jar -d classes *.java
+java -cp rata-dev-0.0.6.jar:classes PricesTest     # on Windows, ; for :
 ```
 
 `makeServer` builds the server without starting it or reading `$RATA`,
@@ -520,10 +541,14 @@ assembly plugin's `jar-with-dependencies`); with Gradle, the Shadow
 plugin. By hand:
 
 ```sh
-javac -cp rata-rmp-0.0.6.jar -d classes PricesServer.java
-(cd classes && jar --extract --file ../rata-rmp-0.0.6.jar)
+javac -cp rata-dev-0.0.6.jar -d classes PricesServer.java
+(cd classes && jar --extract --file ../rata-dev-0.0.6.jar)
 jar --create --file $RATA/bin/prices.jar --main-class PricesServer -C classes .
 ```
+
+The library's native libraries come along (they are resources of its
+jar), so the one jar runs on every platform the library does. Keep
+`io/github/markuskimius/rata/native/` when a plugin trims resources.
 
 Then, in `$RATA/core/cfg/service.toml`:
 
@@ -569,23 +594,23 @@ show its status.
 | `client.requestAsync(topic, content, ignore)` | Send now: a `CompletableFuture<Reply>` |
 | `client.send(topic, id, content, ignore)`, `client.recv()` | Several in flight with ids of your own; replies in arrival order |
 | `client.status()`, `client.statusAsync()` | The service's `ServiceStatus` |
-| `client.close()` | Close (or use try-with-resources) |
-| `new ClientOptions(host, port)` `.trustDefault(dir)` `.trust(ca)` `.secret(s)` `.requestTimeout(d)` …, `ClientOptions.forService(name[, rata])` | How to connect |
-| `new Server(options)`, `server.start()`, `server.close()`, `server.port(i)` | Run a server |
+| `client.challenged()`, `client.close()` | Whether it proved a secret; close (or use try-with-resources) |
+| `new ClientOptions(host, port)` `.trustDefault(dir)` `.trust(ca)` `.plain()` `.secret(s)` `.requestTimeout(d)` …, `ClientOptions.forService(name[, rata])` | How to connect |
+| `new Server(options)`, `server.start()`, `server.close()`, `server.port(i)`, `server.addresses()` | Run a server |
 | `server.topic(name, handler)`, `server.slowTopic(name, handler)` | Register a handler: `Request` → value or `Reply` |
 | `server.status(handler)`, `server.slowStatus(handler)` | Register the status handler: `() → ServiceStatus` |
-| `new ServerOptions()` `.service(n)` `.server(program)` `.listen(addr…)` `.tls(cert, key)` `.secret(name, s)` `.workers(n)` …, `ServerOptions.forService(name[, rata])` | How to serve |
-| `req.content()`, `req.contentJson()`, `req.ignore()`, `req.secret()`, `req.checks()` | The request, in a handler |
+| `new ServerOptions()` `.service(n)` `.server(program)` `.listen(addr…)` `.tls(cert, key)` `.secret(name, s)` `.workers(n)` `.maxInflight(n)` `.busyPoll(on)` …, `ServerOptions.forService(name[, rata])` | How to serve |
+| `req.content()`, `req.contentJson()`, `req.ignore()`, `req.secret()`, `req.peer()`, `req.connection()`, `req.checks()` | The request, in a handler |
 | `checks.warn(code, msg[, detail])`, `checks.error(code, msg[, detail])`, `checks.add(issue)`, `checks.finish()` | Collect problems; null or the reply |
 | `Reply.ok(content)`, `Reply.raw(json)`, `Reply.error(code, msg[, detail])`, `Reply.issues(list)` | Replies a handler returns |
 | `new Issue(level, code, msg, detail)`, `Issue.warn(code, msg[, detail])`, `Issue.error(…)` | A warning or an error |
 | `ServiceStatus.ok/warn/error(summary)`, `.with(name, value)` | A status |
-| `RmpException` (`code()`, `getMessage()`) | Every failure a client throws |
+| `RmpException` (`code()`, `detail()`, `getMessage()`), a `RataException` | Every failure a client throws |
 | `Json.parse(text)`, `Json.write(value)`, `Json.object(value)`, `Json.NULL` | JSON values |
-| `Tls.server(cert, key)`, `Tls.clientTrusting(ca)`, `Tls.clientDefault(dir)` | `SSLContext`s from PEM files |
-| `Secrets.readFirst(file)`, `Secrets.read(file)` | A `.secret` file's first secret (a client's), or all (a server's) |
-| `Rmp.VERSION` | This library's version |
+| `Secrets.readFirst(file)`, `Secrets.read(file)`, `Secrets.newSecret()`, `Secrets.proof(secret, nonce)` | A `.secret` file's first secret (a client's), or all (a server's); a new secret; a proof |
+| `new IdGen()`, `IdGen.defaultPrefix(user)`, `IdGen.split(id)` | Generated ids |
+| `Rata.VERSION` (also `Rmp.VERSION`) | This library's version |
 
 <!-- nav -->
-[← 56. Getting started with Java](getting-started.md) · [Contents](../../README.md) · [58. The PRICES example →](../rmp/prices.md)
+[← 59. Evaluating REX](rex.md) · [Contents](../../README.md) · [61. The PRICES example →](../rmp/prices.md)
 <!-- /nav -->

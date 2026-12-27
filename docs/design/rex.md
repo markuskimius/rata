@@ -212,8 +212,9 @@ its own implementation, so results are identical everywhere.
 - **C++**: a header-only RAII wrapper over the C ABI.
 - **Python**: a PyO3 module. int, float, str, list, dict, None, and
   callables map directly.
-- **Java**: the FFM API (Java 22+) over the C ABI; `Long`, `Double`,
-  `String`, `List`, `Map`, `null`, and a `RexFunction` interface.
+- **Java**: a JNI library over the crate (Java 17+; FFM would need Java
+  22); values cross as JSON, read into `Long`, `BigDecimal`, `String`,
+  `List`, `Map`, and `Json.NULL`.
 - **JavaScript**: `napi-rs` for Node and a WebAssembly build for
   browsers. An int comes back as a `number` when it is within ±(2^53 − 1)
   and is an error beyond that unless the caller asks for `BigInt`.

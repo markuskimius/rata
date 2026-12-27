@@ -1,0 +1,142 @@
+package io.github.markuskimius.rata.rmp;
+
+import io.github.markuskimius.rata.internal.Native;
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.time.Duration;
+import java.util.LinkedHashMap;
+import java.util.Map;
+import java.util.Objects;
+
+/** How a {@link Client} connects. Setters return {@code this}. */
+public final class ClientOptions {
+    String host;
+    int port = 7767;
+    /** null: plain; "default": the system's authorities plus ownCaDir's
+     * ca.crt; else a PEM file of the only authorities trusted. */
+    String tls;
+    String ownCaDir;
+    String secret;
+    Duration connectTimeout = Duration.ofSeconds(5);
+    Duration requestTimeout = Duration.ofSeconds(10);
+    long maxMessage = 1 << 20;
+    Character partition;
+    boolean nodelay = true;
+    /** TCP settings from a rata install's configuration (JSON), or null. */
+    Object tuning;
+
+    public ClientOptions(String host, int port) {
+        this.host = Objects.requireNonNull(host, "host");
+        this.port = port;
+    }
+
+    /** Options for a service in a rata install: a remote service's host, or
+     * localhost for a local one; its port, TLS, the secret to prove,
+     * timeouts, and TCP settings. {@code rata} null means {@code $RATA}.
+     * Throws {@link RmpException} {@code invalid_argument} if there is no
+     * such service, or it doesn't serve RMP. */
+    public static ClientOptions forService(String name, String rata) {
+        Map<String, Object> c = Json.object(Json.parse(Native.rmpClientSettings(rata, name)));
+        ClientOptions o = new ClientOptions((String) c.get("host"), ((Number) c.get("port")).intValue());
+        String tls = (String) c.get("tls");
+        o.tls = "plain".equals(tls) ? null : tls;
+        o.ownCaDir = (String) c.get("ownCaDir");
+        if (c.get("secret") instanceof String s) o.secret = s;
+        o.connectTimeout = Duration.ofMillis(((Number) c.get("connectTimeout")).longValue());
+        o.requestTimeout = Duration.ofMillis(((Number) c.get("requestTimeout")).longValue());
+        o.maxMessage = ((Number) c.get("maxMessage")).longValue();
+        o.nodelay = Boolean.TRUE.equals(c.get("nodelay"));
+        o.tuning = c.get("tuning");
+        return o;
+    }
+
+    /** Options for a service in the rata install in {@code $RATA}. */
+    public static ClientOptions forService(String name) {
+        return forService(name, null);
+    }
+
+    /** No TLS (the default). */
+    public ClientOptions plain() {
+        this.tls = null;
+        return this;
+    }
+
+    /** TLS trusting only the authorities in a PEM file. Throws
+     * {@link IOException} if it can't be read or holds no certificate. */
+    public ClientOptions trust(Path caFile) throws IOException {
+        String path = caFile.toAbsolutePath().toString();
+        if (!Files.isReadable(caFile)) throw new java.nio.file.NoSuchFileException(path, null, "can't read the CA file");
+        check(path, null);
+        this.tls = path;
+        return this;
+    }
+
+    /** TLS trusting the operating system's authorities, plus
+     * {@code ca.crt} in {@code ownCaDir} (may be null). */
+    public ClientOptions trustDefault(Path ownCaDir) throws IOException {
+        String dir = ownCaDir == null ? null : ownCaDir.toAbsolutePath().toString();
+        check("default", dir);
+        this.tls = "default";
+        this.ownCaDir = dir;
+        return this;
+    }
+
+    private static void check(String tls, String dir) throws IOException {
+        try {
+            Native.rmpCheckClientTls(tls, dir);
+        } catch (RmpException e) {
+            throw new IOException(e.detail(), e);
+        }
+    }
+
+    /** The secret to prove (its text, {@code rmp1_...}). */
+    public ClientOptions secret(String secret) {
+        this.secret = secret;
+        return this;
+    }
+
+    public ClientOptions connectTimeout(Duration d) {
+        this.connectTimeout = Objects.requireNonNull(d);
+        return this;
+    }
+
+    public ClientOptions requestTimeout(Duration d) {
+        this.requestTimeout = Objects.requireNonNull(d);
+        return this;
+    }
+
+    public ClientOptions maxMessage(long bytes) {
+        this.maxMessage = bytes;
+        return this;
+    }
+
+    /** The partition letter in generated ids, A to Z (default
+     * {@code $RMP_PARTITION}, or A). */
+    public ClientOptions partition(char p) {
+        if (p < 'A' || p > 'Z') throw new IllegalArgumentException("partition must be A to Z");
+        this.partition = p;
+        return this;
+    }
+
+    public ClientOptions nodelay(boolean on) {
+        this.nodelay = on;
+        return this;
+    }
+
+    String toJson() {
+        Map<String, Object> m = new LinkedHashMap<>();
+        m.put("host", host);
+        m.put("port", port);
+        m.put("tls", tls == null ? "plain" : tls);
+        m.put("ownCaDir", ownCaDir);
+        m.put("secret", secret);
+        m.put("connectTimeout", connectTimeout.toMillis());
+        m.put("requestTimeout", requestTimeout.toMillis());
+        m.put("maxMessage", maxMessage);
+        m.put("partition", partition == null ? null : String.valueOf(partition));
+        m.put("nodelay", nodelay);
+        m.put("tuning", tuning);
+        return Json.write(m);
+    }
+}

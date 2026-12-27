@@ -47,7 +47,7 @@ tour. Its Parts:
 | I. [Rata Basics](docs/basics/README.md) | What rata is, installing it, a tour; services, monitoring and alerts, scheduled jobs, archiving |
 | II. [The Rata Expression Language (REX)](docs/rex/README.md) | The expression language that makes config files templates |
 | III. [The Rata Messaging Protocol (RMP)](docs/rmp/README.md) | How services answer requests, their status, TLS and secrets, `rmp test` |
-| IV. [Developing with Rata](docs/develop/README.md) | Programming with RMP in Rust, C, C++, Python, JavaScript, and Java; the `rata` crate, embedding REX, and rata-dev for C, C++, Python, and JavaScript (installs, services, the monitor, jobs, and REX) |
+| IV. [Developing with Rata](docs/develop/README.md) | Programming with RMP in Rust, C, C++, Python, JavaScript, and Java; the `rata` crate, embedding REX, and rata-dev for C, C++, Python, JavaScript, and Java (installs, services, the monitor, jobs, and REX) |
 | V. [References](docs/reference/README.md) | Every command, setting, file, and exit code |
 
 The appendices hold the [upgrade notes](docs/upgrading.md), the design

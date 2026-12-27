@@ -17,7 +17,7 @@ to start.
 | C++ | `librata` (rata-dev), with `rata.hpp` | The same as C | A C++17 compiler |
 | Python | `rata-dev` on PyPI (imported as `rata`) | `pip install rata-dev` | Python 3.10 |
 | JavaScript | `rata-dev` on npm | `npm install rata-dev` | Node 22; or a browser, for the RMP client |
-| Java | `io.github.markuskimius:rata-rmp` on Maven Central | Maven or Gradle | Java 17 |
+| Java | `io.github.markuskimius:rata-dev` (rata-dev) on Maven Central | Maven or Gradle | Java 17 |
 
 Each language's **Getting started** chapter covers installing its library,
 setting up a project, and a first program.
@@ -25,20 +25,20 @@ setting up a project, and a first program.
 ## What each one offers
 
 The Rust library is rata itself: the same code as the `rata` command, the
-monitor, and the scheduler. rata-dev's libraries for C, Python, and Node
+monitor, and the scheduler. rata-dev's libraries for the other languages
 are interfaces over that code (`librata` for C, a native extension for
-Python, a native addon for Node), so C, C++, Python, and JavaScript on
-Node offer what Rust does. The Java library, and the JavaScript client
-for browsers, offer RMP today.
+Python, a native addon for Node, a JNI library for Java), so every
+language offers what Rust does. Only the JavaScript client for browsers,
+which can't load native code, offers RMP alone.
 
-| | Rust | C, C++, Python, JavaScript (Node) | Java; JavaScript in browsers |
+| | Rust | C, C++, Python, JavaScript (Node), Java | JavaScript in browsers |
 |---|---|---|---|
-| RMP: clients, services, the `status` topic | Yes | Yes | Yes (browsers: a client) |
-| A rata install: its folders and settings | Yes ([the rata crate](rust/crate.md)) | Yes ([C](c/install-and-services.md), [C++](cpp/install-and-services.md), [Python](python/install-and-services.md), [JavaScript](js/install-and-services.md)) | Through RMP's connecting by name (Java) |
+| RMP: clients, services, the `status` topic | Yes | Yes | A client |
+| A rata install: its folders and settings | Yes ([the rata crate](rust/crate.md)) | Yes ([C](c/install-and-services.md), [C++](cpp/install-and-services.md), [Python](python/install-and-services.md), [JavaScript](js/install-and-services.md), [Java](java/install-and-services.md)) | — |
 | Services: finding, starting, and stopping them | Yes | Yes | — |
-| The monitor's data and health checks | Yes | The system's level and `rata mon --json` ([C](c/monitor-and-jobs.md), [C++](cpp/monitor-and-jobs.md), [Python](python/monitor-and-jobs.md), [JavaScript](js/monitor-and-jobs.md)) | Through the monitor's `status` topic |
+| The monitor's data and health checks | Yes | The system's level and `rata mon --json` ([C](c/monitor-and-jobs.md), [C++](cpp/monitor-and-jobs.md), [Python](python/monitor-and-jobs.md), [JavaScript](js/monitor-and-jobs.md), [Java](java/monitor-and-jobs.md)) | Through the monitor's `status` topic |
 | Scheduled jobs | Yes | `rata job --json`; starting and stopping jobs | Through the scheduler's `status` topic |
-| Evaluating REX | Yes ([embedding REX](rust/embedding-rex.md)) | Yes ([C](c/rex.md), [C++](cpp/rex.md), [Python](python/rex.md), [JavaScript](js/rex.md)) | — |
+| Evaluating REX | Yes ([embedding REX](rust/embedding-rex.md)) | Yes ([C](c/rex.md), [C++](cpp/rex.md), [Python](python/rex.md), [JavaScript](js/rex.md), [Java](java/rex.md)) | — |
 | The rata datetime format | Yes | Yes | — |
 
 The monitor (RATA_MONITOR) and the scheduler (RATA_CRON) answer RMP's
@@ -68,14 +68,15 @@ a port, a certificate, and a secret.
 - Writing a service, or a client of one: your language's RMP chapter,
   then [RMP in depth](rmp/prices.md) for the ideas behind each section.
 - Working with an install from Rust: [the rata crate](rust/crate.md).
-- Working with an install from C, C++, Python, or JavaScript: [the
+- Working with an install from C, C++, Python, JavaScript, or Java: [the
   install and its services](c/install-and-services.md)
   ([C++](cpp/install-and-services.md),
   [Python](python/install-and-services.md),
-  [JavaScript](js/install-and-services.md)).
+  [JavaScript](js/install-and-services.md),
+  [Java](java/install-and-services.md)).
 - Evaluating REX in your own program: [embedding REX](rust/embedding-rex.md),
-  or [in C](c/rex.md), [C++](cpp/rex.md), [Python](python/rex.md), and
-  [JavaScript](js/rex.md).
+  or [in C](c/rex.md), [C++](cpp/rex.md), [Python](python/rex.md),
+  [JavaScript](js/rex.md), and [Java](java/rex.md).
 
 <!-- nav -->
 [← Part IV. Developing with Rata](README.md) · [Contents](../README.md) · [32. Getting started with Rust →](rust/getting-started.md)

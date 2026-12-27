@@ -1,31 +1,60 @@
 # 56. Getting started with Java
 
 <!-- nav -->
-[← 55. RMP in JavaScript](../js/rmp.md) · [Contents](../../README.md) · [57. RMP in Java →](rmp.md)
+[← 55. RMP in JavaScript](../js/rmp.md) · [Contents](../../README.md) · [57. The install and its services →](install-and-services.md)
 <!-- /nav -->
 
-rata's Java library is `rata-rmp`, on Maven Central as
-`io.github.markuskimius:rata-rmp`. Today it offers one thing: RMP, the rata
-messaging protocol, with a client and a server. A later release will cover
-more of rata, under a new name.
+rata-dev for Java is rata's library for Java 17 and later, part of
+rata-dev, rata's libraries for developers. It runs the Rust code that
+rata itself runs, through JNI, so a program gets the same behavior as
+rata's own commands. This chapter adds the library to a project, writes
+and runs a first program, and covers the jar's native libraries, modules,
+IDEs, and testing. The chapters after it cover what the library offers.
 
-This chapter sets up a project that uses the library and runs a first
-program, which asks a service of your rata install for its status.
-[RMP in Java](rmp.md) then covers clients and services in full.
+## The library
 
-## What you need
+The library offers what the [rata crate](../rust/crate.md) offers Rust
+programs, as `librata` does for C:
 
-- **Java 17 or later**, any JDK (`java -version` shows yours). The
-  library has no other dependencies: it has its own small JSON reader and
-  writer, and uses the JDK's TLS.
-- **A rata install**, for the first program: rata installed
-  ([Installing rata](../../intro/installing.md)), an install made with
-  `rata init`, and its monitor, RATA_MONITOR, running (`rata start
-  RATA_MONITOR`). [A tour of rata](../../intro/tour.md) does all three.
+- **A rata install and its services** (`Install`): its folders and its
+  `service.toml`, which services are running, and starting, stopping,
+  and restarting them, as `rata status`, `rata start`, `rata stop`, and
+  `rata restart` do ([The install and its
+  services](install-and-services.md)).
+- **The monitor and jobs**: the documents `rata mon --json` and `rata job
+  --json` print, and starting and stopping jobs, as `rata job` does ([The
+  monitor and jobs](monitor-and-jobs.md)).
+- **REX** (`rex.Env`): evaluating an expression, and rendering a TOML
+  template, as `rata install` does ([Evaluating REX](rex.md)). The [rata
+  datetime format](../../intro/conventions.md#the-rata-datetime-format)
+  too (`RataTime`).
+- **[RMP](../../rmp/what-is-rmp.md)**, the rata messaging protocol: a
+  client and a server, TLS and secrets, connecting to a service by its
+  name in a rata install, and the [`status` topic](../../rmp/status.md)
+  ([RMP in Java](rmp.md)).
+
+The package is `io.github.markuskimius:rata-dev` on Maven Central; its
+classes are in `io.github.markuskimius.rata` (the install, its services,
+the datetime format, JSON, errors), `io.github.markuskimius.rata.rex`, and
+`io.github.markuskimius.rata.rmp`. Every failure is a `RataException`,
+which is unchecked, with a `code()` a program can test, a message for
+people, and, for an error in a file or a text, where it is; RMP's are
+`RmpException`, a subclass.
+
+## Requirements
+
+- **Java 17 or later**, any JDK (`java -version` shows yours), on Linux
+  (x86-64 and ARM64, with glibc or musl), macOS 11 and later (Intel and
+  Apple silicon), or Windows (x86-64 and ARM64). The library needs
+  nothing but `java.base`: it reads and writes JSON itself.
+- **A rata install**, for programs that work with one, as the first
+  program here does, with `RATA` set to its folder (the one `rata init`
+  made). The first program needs its monitor, RATA_MONITOR, running.
+  [Installing rata](../../intro/installing.md) and [the
+  tour](../../intro/tour.md) set one up. Tests that start their own
+  server need no install.
 
 ## Adding the library
-
-The package is `io.github.markuskimius.rata.rmp`.
 
 ### Maven
 
@@ -34,7 +63,7 @@ In `pom.xml`:
 ```xml
 <dependency>
   <groupId>io.github.markuskimius</groupId>
-  <artifactId>rata-rmp</artifactId>
+  <artifactId>rata-dev</artifactId>
   <version>0.0.6</version>
 </dependency>
 ```
@@ -45,7 +74,7 @@ In `build.gradle.kts` (Kotlin DSL):
 
 ```kotlin
 dependencies {
-    implementation("io.github.markuskimius:rata-rmp:0.0.6")
+    implementation("io.github.markuskimius:rata-dev:0.0.6")
 }
 ```
 
@@ -53,7 +82,7 @@ In `build.gradle` (Groovy DSL):
 
 ```groovy
 dependencies {
-    implementation "io.github.markuskimius:rata-rmp:0.0.6"
+    implementation "io.github.markuskimius:rata-dev:0.0.6"
 }
 ```
 
@@ -62,60 +91,86 @@ have.
 
 ### Without a build tool
 
-The library is one jar. Download `rata-rmp-0.0.6.jar` from
-[Maven Central](https://repo1.maven.org/maven2/io/github/markuskimius/rata-rmp/)
+The library is one jar. Download `rata-dev-0.0.6.jar` from
+[Maven Central](https://repo1.maven.org/maven2/io/github/markuskimius/rata-dev/)
 (the folder of the version you want) and put it on the class path:
 
 ```sh
-javac -cp rata-rmp-0.0.6.jar -d classes MonitorStatus.java
-java -cp rata-rmp-0.0.6.jar:classes MonitorStatus     # on Windows, ; for :
+javac -cp rata-dev-0.0.6.jar -d classes MonitorStatus.java
+java -cp rata-dev-0.0.6.jar:classes MonitorStatus     # on Windows, ; for :
 ```
 
 A program in one source file can also run without compiling it first:
 
 ```sh
-java -cp rata-rmp-0.0.6.jar MonitorStatus.java
+java -cp rata-dev-0.0.6.jar MonitorStatus.java
 ```
 
-### Modules
+The library is young: before 1.0, any release may change its API. Pin
+the version you test with, and read the [changelog](../../../CHANGELOG.md)
+before moving to a newer one.
 
-The jar is a module, `io.github.markuskimius.rata.rmp`, which needs only
-`java.base`. A program that is a module requires it:
+**Upgrading from `rata-rmp`.** Up to 0.0.6, the Java library was
+`io.github.markuskimius:rata-rmp`, RMP only, in plain Java. Its API lives
+on in `io.github.markuskimius.rata.rmp`, with the same names;
+[Upgrading Java programs to
+rata-dev](../../upgrading.md#upgrading-java-programs-to-rata-dev) lists
+what changed.
 
-<!-- example: rmp/examples/java/module/module-info.java#module -->
-```java
-module com.example.prices {
-    requires io.github.markuskimius.rata.rmp;
-}
+## The native libraries
+
+**The jar carries the native library for every platform it supports**:
+Linux on x86-64 and ARM64, for glibc and for musl (Alpine); macOS on
+Intel and Apple silicon; and Windows on x86-64 and ARM64. The first time
+a program uses the library, it picks the one for the machine it runs on
+(on Linux, the musl one when the JVM itself runs on musl), copies it out
+of the jar, and loads it:
+
+- On Linux and macOS, into a new folder of the temporary directory
+  (`java.io.tmpdir`) that only your account can read, deleted again once
+  loaded.
+- On Windows, which can't delete a library in use, into your account's
+  `%LOCALAPPDATA%\rata-dev\native`, in a folder named by its version and
+  checksum, reused by later runs while it matches.
+
+Nothing is downloaded or compiled, so the jar works the same offline,
+from a mirror, and inside a single jar with your program (see [Running
+under rata](rmp.md#running-under-rata)). The jar is larger than a plain
+Java library's for it: every platform's library is in it.
+`Rata.nativeLibrary()` says which one was loaded.
+
+On a platform the jar has no library for (another operating system or
+processor), the first call throws `UnsatisfiedLinkError`, saying so.
+
+### From source
+
+To build the native library yourself, for another platform or to work on
+the library, you need Rust 1.89 or later, and CMake and a C compiler for
+the TLS library:
+
+```sh
+git clone https://github.com/markuskimius/rata
+cd rata/dev/java/native
+cargo build --release      # target/release/librata_dev_java.so (.dylib on macOS, rata_dev_java.dll on Windows)
 ```
 
-On the class path, it works as any jar does. A runtime made with `jlink`
-for Java 17 to 21 also needs `--add-modules jdk.crypto.ec` for TLS with a
-rata install's certificates (from Java 22, that is part of `java.base`).
+Then name the file with the system property `rata.dev.native`, or the
+environment variable `RATA_DEV_NATIVE`: the library loads that file
+instead of the jar's (the property wins).
 
-### Versions
+```sh
+java -Drata.dev.native=$HOME/rata/dev/java/native/target/release/librata_dev_java.so -cp rata-dev-0.0.6.jar:classes MonitorStatus
+```
 
-`Rmp.VERSION` is the version of the library a program runs with; the
-jar's manifest has it as `Implementation-Version`.
-
-## In your IDE
-
-IntelliJ IDEA, Eclipse, and VS Code (with the Extension Pack for Java)
-each open a Maven or Gradle project as it is: open the folder with the
-`pom.xml` or `build.gradle(.kts)`, or in Eclipse, import it (File →
-Import → Existing Maven Projects, or Existing Gradle Project). The IDE
-downloads the library from Maven Central, with its sources and Javadoc,
-so completion and the documentation of each class work.
-
-Set `RATA` (below) in the run configuration's environment variables, or
-start the IDE from a shell that has it.
+The file must be built from the same version as the jar: the library
+checks, and refuses one that isn't.
 
 ## RATA
 
-A program connects to a service by name, such as RATA_MONITOR. The library
-finds the service's settings in the install that `RATA` names: its host,
-its port, whether it uses TLS, and the secret to prove. They are in
-`$RATA/work/cfg/rmp.json`, which `rata install` writes.
+A program connects to a service by name, such as RATA_MONITOR, and opens
+an install with `Install.open()`. The library finds both in the install
+that `RATA` names, reading its `work/cfg/service.toml` (and a service's
+secret from `work/private`), as `rata` does.
 
 ```sh
 export RATA=$HOME/rata            # sh, bash, zsh
@@ -123,6 +178,7 @@ $env:RATA = "$HOME\rata"          # PowerShell
 ```
 
 To name the install in code instead, pass its path:
+`Install.open(Path.of("/home/me/rata"))`, or
 `Client.connectService("RATA_MONITOR", "/home/me/rata")`.
 
 ## A first program
@@ -155,21 +211,24 @@ public static void main(String[] args) {
 ```
 
 - `Client.connectService(name)` connects with the service's settings from
-  `$RATA`. The program names no host, port, certificate, or secret.
+  `$RATA`. The program names no host, port, certificate, or secret. The
+  name matches without regard to case when only one service has it.
 - `client.status()` asks the service's `status` topic. rata's own
   services answer it, and services you write can too
   ([Status](../../rmp/status.md)). The reply is a `ServiceStatus`: a
   `level()` (`ok`, `warn`, or `error`) and a one-line `summary()`.
 - `try (…)` closes the connection at the end.
 - Everything that can go wrong throws `RmpException`, which is unchecked.
-  Its message ends with a code in parentheses, which `e.code()` returns.
+  Its message ends with a code in parentheses, which `e.code()` returns;
+  `e.detail()` is the text alone. A `warn` or `error` level is not an
+  error: it is the service's answer.
 
 Run it with `RATA` set and the monitor running:
 
 ```text
-$ java -cp rata-rmp-0.0.6.jar MonitorStatus.java
+$ java -cp rata-dev-0.0.6.jar MonitorStatus.java
 RATA_MONITOR: ok  4 checks ok
-$ java -cp rata-rmp-0.0.6.jar MonitorStatus.java RATA_CRON
+$ java -cp rata-dev-0.0.6.jar MonitorStatus.java RATA_CRON
 RATA_CRON: ok  1 job, none running
 ```
 
@@ -180,13 +239,54 @@ same level and summary for each service with a port.
 When it can't ask, it says why and exits with 1:
 
 ```text
-RATA_MONITOR: RATA is not set (invalid_argument)
-RATA_MONITOR: localhost:7767: Connection refused (connect_failed)
-NOPE: no RMP service 'NOPE' in /home/me/rata (configured: RATA_CRON, RATA_MONITOR) (invalid_argument)
+RATA_MONITOR: localhost:7767: Connection refused (os error 61) (connect_failed)
+NOPE: unknown service "NOPE" (RMP services: RATA_MONITOR, RATA_CRON) (invalid_argument)
 ```
 
-The second means the monitor isn't running; the third, that the install
-has no service by that name with a port.
+The first means the monitor isn't running; the second, that the install
+has no service by that name with a port. Without `RATA`, it says how to
+set it.
+
+## Modules
+
+The jar is a module, `io.github.markuskimius.rata`, which needs only
+`java.base`. A program that is a module requires it:
+
+<!-- example: rmp/examples/java/module/module-info.java#module -->
+```java
+module com.example.prices {
+    requires io.github.markuskimius.rata;
+}
+```
+
+It exports `io.github.markuskimius.rata`, `io.github.markuskimius.rata.rex`,
+and `io.github.markuskimius.rata.rmp`; its internal package, with the
+native functions and their loader, is not exported. On the class path,
+the jar works as any jar does. A runtime made with `jlink` needs only the
+module (and `java.base`): the library does its TLS in the native library,
+not with the JDK's.
+
+### Versions
+
+`Rata.VERSION` is the version of the library a program runs with (the
+jar's manifest has it as `Implementation-Version`), and
+`Rata.nativeVersion()` that of the native library, which is always the
+same. Calling either loads nothing more than the library itself, so a
+program can call `Rata.nativeVersion()` at start to fail early on a
+platform the jar doesn't cover.
+
+## In your IDE
+
+IntelliJ IDEA, Eclipse, and VS Code (with the Extension Pack for Java)
+each open a Maven or Gradle project as it is: open the folder with the
+`pom.xml` or `build.gradle(.kts)`, or in Eclipse, import it (File →
+Import → Existing Maven Projects, or Existing Gradle Project). The IDE
+downloads the library from Maven Central, with its sources and Javadoc,
+so completion and the documentation of each class work. The native
+libraries need nothing from the IDE: they are in the jar.
+
+Set `RATA` (above) in the run configuration's environment variables, or
+start the IDE from a shell that has it.
 
 ## Testing
 
@@ -198,14 +298,26 @@ in Maven's `test` scope, or Gradle's `testImplementation` with
 A test that needs a service doesn't need a rata install: it can start a
 `Server` in the same JVM on a free port, and connect to it with
 `Client.connect(new ClientOptions("127.0.0.1", port))`. [RMP in
-Java](rmp.md#testing) shows how, for the PRICES example service.
+Java](rmp.md#testing) shows how, for the PRICES example service. A test
+of a program that works with an install, like the first program here,
+needs one: make a scratch install with `rata init` in a temporary folder
+(or write its `work/cfg` files directly), start what it needs by name,
+and set `RATA` for the program. The library's own tests do this for the
+examples, in
+[ExamplesTest.java](../../../dev/java/src/test/java/io/github/markuskimius/rata/rmp/ExamplesTest.java).
 
 ## Where next
 
-- [RMP in Java](rmp.md): writing a service, and clients of it.
-- [Running under rata](rmp.md#running-under-rata): packaging a Java
-  service as one jar, and the `service.toml` entry that runs it.
+- [The install and its services](install-and-services.md): an
+  install's configuration, and its services' state.
+- [The monitor and jobs](monitor-and-jobs.md): the system's health, and
+  running jobs.
+- [Evaluating REX](rex.md): expressions and templates in a program.
+- [RMP in Java](rmp.md): a first service, then a complete one, PRICES,
+  with its clients and tests.
+- [RMP in depth](../rmp/prices.md): the ideas behind each part, for
+  every language.
 
 <!-- nav -->
-[← 55. RMP in JavaScript](../js/rmp.md) · [Contents](../../README.md) · [57. RMP in Java →](rmp.md)
+[← 55. RMP in JavaScript](../js/rmp.md) · [Contents](../../README.md) · [57. The install and its services →](install-and-services.md)
 <!-- /nav -->

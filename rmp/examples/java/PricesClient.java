@@ -3,14 +3,14 @@
 // docs/develop/java/rmp.md walks through it. RATA must name the rata install that
 // runs PRICES.
 //
-//     java -cp rata-rmp.jar:. PricesClient                 # connect by name, from $RATA
-//     java -cp rata-rmp.jar:. PricesClient --yes           # also confirm warnings
-//     java -cp rata-rmp.jar:. PricesClient --direct PORT   # build the options by hand
+//     java -cp rata-dev.jar:. PricesClient                 # connect by name, from $RATA
+//     java -cp rata-dev.jar:. PricesClient --yes           # also confirm warnings
+//     java -cp rata-dev.jar:. PricesClient --direct PORT   # build the options by hand
 
+import io.github.markuskimius.rata.Json;
 import io.github.markuskimius.rata.rmp.Client;
 import io.github.markuskimius.rata.rmp.ClientOptions;
 import io.github.markuskimius.rata.rmp.Issue;
-import io.github.markuskimius.rata.rmp.Json;
 import io.github.markuskimius.rata.rmp.Reply;
 import io.github.markuskimius.rata.rmp.RmpException;
 import io.github.markuskimius.rata.rmp.Secrets;
@@ -44,7 +44,7 @@ public final class PricesClient {
         Path rata = Path.of(System.getenv("RATA"));
         Path secretFile = rata.resolve("work").resolve("private").resolve("prices.secret");
         ClientOptions opts = new ClientOptions("localhost", port)
-                .trustDefault(rata.resolve("work").resolve("public")) // the JDK's authorities, plus this install's ca.crt
+                .trustDefault(rata.resolve("work").resolve("public")) // the system's authorities, plus this install's ca.crt
                 .secret(Secrets.readFirst(secretFile)) // a client proves the first secret in the file
                 .requestTimeout(Duration.ofSeconds(5));
         return Client.connect(opts);

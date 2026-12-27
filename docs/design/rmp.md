@@ -99,17 +99,21 @@ implemented in rata and the RMP libraries; the protocol is a draft.
   thread-safe callbacks, an ABI version), C++ through a header-only
   wrapper, Python through a PyO3 extension (abi3 wheels, one per
   platform; its asyncio client sits on `rata::rmp::shared::SharedClient`,
-  whose reading thread completes each request's future), and Node
+  whose reading thread completes each request's future), Node
   through a napi-rs addon (one npm package holding the binaries for
   every platform; replies and requests reach the event loop through
   threadsafe functions, and handlers answer through
   `rata::rmp::server::Deferred`, so rata's threads never wait for
-  JavaScript). Python and Node were written natively at first, and moved
-  onto the core with rata-dev, so that one implementation serves them.
-  Java is written natively, because its users expect a plain package,
-  and so is the browser client, because browsers can't load native code.
-- **aws-lc-rs only matters to the Rust family.** The other languages use
-  their own TLS (the JDK, browsers) and only need to
+  JavaScript), and Java through a JNI library written in Rust (one jar
+  holding the library for every platform, extracted and loaded at first
+  use; requests and async replies wait in queues that Java threads read
+  with blocking native calls, so no rata thread is ever attached to the
+  JVM, and handlers answer through `Deferred`). Python, Node, and Java
+  were written natively at first, and moved onto the core with rata-dev,
+  so that one implementation serves them; the browser client stays
+  plain JavaScript, because browsers can't load native code.
+- **aws-lc-rs only matters to the Rust family.** The browser client uses
+  the browser's TLS, and only needs to
   match the wire: TLS 1.3, HMAC-SHA256, base64url, SHA-1 for the
   WebSocket handshake, JSON. AWS-LC's symbols are prefixed
   (`aws_lc_0_48_0_…`), so C and C++ programs that also link OpenSSL don't
@@ -119,8 +123,8 @@ implemented in rata and the RMP libraries; the protocol is a draft.
   `content`, `error`; `Server` with `topic`, `slow_topic`; handlers get a
   `Request` with `checks()`.
 - **Minimum versions**: C99, C++17, Python 3.10, Java 17, Node 22.
-- **Java has its own small JSON reader** for the envelope, passing
-  `content` as raw text, so the library has no dependency.
+- **Java has its own small JSON reader** for documents and content
+  (`io.github.markuskimius.rata.Json`), so the library has no dependency.
 - **Browsers** get a client only, trust only the browser's certificate
   store (no per-service `cert`), and carry a small SHA-256 for pages not
   served over HTTPS, where `crypto.subtle` is unavailable.
@@ -129,7 +133,8 @@ implemented in rata and the RMP libraries; the protocol is a draft.
   GitHub release, `rata-dev` on PyPI (which grew from `rata-rmp`; it is
   imported as `rata`, though PyPI's `rata` is someone else's), `rata-dev`
   on npm (which grew from `rata-rmp`; `rmp` and `rata` are taken there),
-  and `rata-rmp` on Maven Central (under the owner's `io.github` group).
+  and `rata-dev` on Maven Central (under the owner's `io.github` group;
+  it grew from `rata-rmp`).
 - **Consistency**: `docs/reference/rmp-protocol.md` is the authority; a conformance suite
   (`rmp/conformance/`, scripted frames and expected answers) runs against
   every server, every client runs against the Rust server, and a CI job

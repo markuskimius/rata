@@ -28,7 +28,7 @@ end-to-end tests also need the examples built first (`cargo build
 
 The libraries for other languages have their own tests, which use the
 `rata` and `rmp` binaries (`cargo build --bin rata --bin rmp` first; the
-C, C++, Python, and JavaScript tests also use `rata-cron`, `rata-monitor`,
+C, C++, Python, JavaScript, and Java tests also use `rata-cron`, `rata-monitor`,
 and the `testsvc` example, which the C and C++ tests build if they are
 missing):
 
@@ -37,7 +37,7 @@ missing):
 | C and C++ (`dev/c`) | `cargo test` in `dev/c` |
 | Python (`dev/python`) | in a virtual environment: `pip install maturin mypy`, `(cd dev/python && maturin develop)`, then `python -m unittest discover -s dev/python/tests` |
 | JavaScript (`dev/js`) | in `dev/js`: `npm run build` (the native addon; `npm run build:debug` is quicker), then `npm test` |
-| Java (`rmp/java`) | `rmp/java/test.sh` |
+| Java (`dev/java`) | `dev/java/test.sh` (it builds the JNI library with cargo first) |
 
 CI runs all of them on Linux, macOS, and Windows.
 

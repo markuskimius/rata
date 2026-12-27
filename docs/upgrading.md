@@ -1,7 +1,7 @@
 # Appendix A. Upgrading
 
 <!-- nav -->
-[← 78. RMP errors a client sees](reference/rmp-errors.md) · [Contents](README.md) · [Appendix B. Design: health checks, system status, and alerts →](design/alerts.md)
+[← 81. RMP errors a client sees](reference/rmp-errors.md) · [Contents](README.md) · [Appendix B. Design: health checks, system status, and alerts →](design/alerts.md)
 <!-- /nav -->
 
 To upgrade rata, install the new version the way you installed the old
@@ -152,6 +152,72 @@ server:
 
 New: `Server.addresses`, the `busyPoll` server option, and everything
 outside RMP: `Install`, `rex`, `datetime`, `RataError`, and `version`.
+
+## Upgrading Java programs to rata-dev
+
+The Java library `io.github.markuskimius:rata-rmp` (up to 0.0.6) is now
+`io.github.markuskimius:rata-dev`, and offers all of rata, not only RMP
+([Getting started with Java](develop/java/getting-started.md)). It runs
+rata's Rust code through JNI instead of being plain Java; the jar carries
+the native library for Linux, macOS, and Windows on x86-64 and ARM64
+(glibc and musl on Linux), and another platform needs it built from
+source, with Rust. Change the dependency, and a module's `requires`:
+
+| Before | Now |
+|---|---|
+| `io.github.markuskimius:rata-rmp:…` | `io.github.markuskimius:rata-dev:…` |
+| `requires io.github.markuskimius.rata.rmp;` | `requires io.github.markuskimius.rata;` |
+| `RmpException` | `RmpException`, a subclass of the new `RataException` (`catch (RmpException e)` works as before) |
+| `io.github.markuskimius.rata.rmp.Json` | `io.github.markuskimius.rata.Json` (the old name is the same class, and still works) |
+| `Tls.server`, `Tls.clientTrusting`, `Tls.clientDefault` (`SSLContext`s); `ClientOptions.tls(SSLContext)`, `ServerOptions.tls(SSLContext)` | gone: `ClientOptions.trust(caFile)`, `trustDefault(dir)`, and `plain()`; `ServerOptions.tls(certFile, keyFile)` and `plain()` |
+| `Rmp.VERSION` | the same, or `Rata.VERSION` |
+| `info` reports `rata-rmp X.Y.Z (java)` | `rata-dev X.Y.Z (java)` |
+
+The package `io.github.markuskimius.rata.rmp` keeps every other name
+`rata-rmp` had, with the same calls, so most programs need only the new
+dependency. What behaves differently, because it is now rata's own client
+and server:
+
+- **Who runs a handler.** rata's network thread reads every connection;
+  a `topic` handler runs on the server's dispatch thread, one request at
+  a time in the order they arrive (it used to run on its connection's own
+  thread). A handler that waits (on a file, a database, another service)
+  must be a `slowTopic`, or it holds up every client, not only its own.
+  `slowTopic` handlers run on `workers` threads, as before.
+- **Topics** are added before `start()`: adding one after throws
+  `IllegalStateException` (it used to be served from then on).
+- **No content and `null`**: a request whose content is `null` reaches a
+  handler with no content (`req.contentJson()` is null), as in every rata
+  server.
+- **`Reply.raw(json)`** is checked: text that isn't JSON gives the client
+  `handler_failed` (it was sent as it was).
+- **TLS.** `trustDefault(dir)` trusts the operating system's authorities
+  plus the install's `ca.crt`, not the JDK's `cacerts`, so
+  `javax.net.ssl.trustStore` no longer applies (add a CA to the system,
+  or name its file with `trust`). `trust` and `trustDefault`, and a
+  server's `tls(cert, key)`, read and check the files at once, throwing
+  `IOException`. A `jlink` runtime no longer needs `jdk.crypto.ec`.
+- **By name**, `ClientOptions.forService`, `ServerOptions.forService`, and
+  `Client.connectService` read the install's configuration directly, not
+  `work/cfg/rmp.json`; an unknown name says `unknown service "NAME" (RMP
+  services: …)`. A server started with `ServerOptions.forService`'s
+  options picks up new TLS settings and secrets after `rata install`,
+  unless the program changed them with `tls` or `secret`.
+- **A blocking request** isn't interrupted by `Thread.interrupt()`; its
+  timeout bounds the wait.
+- **A client nobody holds** is closed by the garbage collector (it used
+  to stay connected).
+- **Ids** come from one counter per process, shared by `IdGen` and every
+  client, and the default prefix's two letters from `USER`, `LOGNAME`, or
+  `USERNAME` (it used `user.name`).
+- **A bad listen address** throws `RmpException` `invalid_argument`; a
+  port in use still makes `start()` throw `IOException`.
+- **Error messages** come from rata's client and server, so their text
+  differs; the codes are the same.
+
+New: `Server.addresses()`, `ServerOptions.busyPoll`, `Request.connection()`,
+`Secrets.newSecret`, `proof`, and `valid`, and everything outside RMP:
+`Install`, `rex.Env`, `RataTime`, `RataException`, and `Rata`.
 
 ## Upgrading to rata 0.10
 
@@ -333,5 +399,5 @@ but a job that runs `rata` itself (such as `rata archive`) keeps `rata.exe`
 in use while it runs. Linux and macOS need nothing like this.
 
 <!-- nav -->
-[← 78. RMP errors a client sees](reference/rmp-errors.md) · [Contents](README.md) · [Appendix B. Design: health checks, system status, and alerts →](design/alerts.md)
+[← 81. RMP errors a client sees](reference/rmp-errors.md) · [Contents](README.md) · [Appendix B. Design: health checks, system status, and alerts →](design/alerts.md)
 <!-- /nav -->

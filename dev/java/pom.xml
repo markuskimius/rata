@@ -1,0 +1,196 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project xmlns="http://maven.apache.org/POM/4.0.0"
+         xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 https://maven.apache.org/xsd/maven-4.0.0.xsd">
+  <modelVersion>4.0.0</modelVersion>
+
+  <groupId>io.github.markuskimius</groupId>
+  <artifactId>rata-dev</artifactId>
+  <version>0.0.6</version>
+  <packaging>jar</packaging>
+
+  <name>rata-dev</name>
+  <description>rata-dev for Java 17 and later: a rata install and its services, the monitor and jobs, REX, and RMP (the rata messaging protocol), on rata's own Rust code through JNI, with the native library for Linux (glibc and musl), macOS, and Windows on x86-64 and ARM64.</description>
+  <url>${rata.repository}</url>
+
+  <licenses>
+    <license>
+      <name>MIT</name>
+      <url>${rata.repository}/blob/main/LICENSE-MIT</url>
+    </license>
+    <license>
+      <name>Apache-2.0</name>
+      <url>${rata.repository}/blob/main/LICENSE-APACHE</url>
+    </license>
+  </licenses>
+
+  <developers>
+    <developer>
+      <name>Mark Kim</name>
+    </developer>
+  </developers>
+
+  <scm>
+    <url>${rata.repository}</url>
+    <connection>scm:git:${rata.repository}.git</connection>
+  </scm>
+
+  <properties>
+    <!-- The source repository, used in the URLs below. -->
+    <rata.repository>https://github.com/markuskimius/rata</rata.repository>
+    <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
+    <maven.compiler.release>17</maven.compiler.release>
+    <!-- The tests are plain main classes run by test.sh (no JUnit), which
+         also builds the native library: Maven neither compiles nor runs them. -->
+    <maven.test.skip>true</maven.test.skip>
+    <!-- The native libraries, as the jar carries them:
+         io/github/markuskimius/rata/native/<rust target>/<library>. The
+         publish workflow puts all eight here; a jar built without them
+         holds none, and needs -Drata.dev.native (see README.md). -->
+    <rata.natives>${project.basedir}/natives</rata.natives>
+    <rata.native.dir>${rata.natives}/io/github/markuskimius/rata/native</rata.native.dir>
+  </properties>
+
+  <build>
+    <resources>
+      <resource>
+        <directory>${rata.natives}</directory>
+      </resource>
+    </resources>
+    <plugins>
+      <plugin>
+        <groupId>org.apache.maven.plugins</groupId>
+        <artifactId>maven-compiler-plugin</artifactId>
+        <version>3.16.0</version>
+        <configuration>
+          <compilerArgs>
+            <arg>-Xlint:all,-try</arg>
+            <arg>-Werror</arg>
+          </compilerArgs>
+        </configuration>
+      </plugin>
+      <plugin>
+        <groupId>org.apache.maven.plugins</groupId>
+        <artifactId>maven-jar-plugin</artifactId>
+        <version>3.5.1</version>
+        <configuration>
+          <archive>
+            <!-- Implementation-Title and Implementation-Version (also
+                 Rata.VERSION). The module's name is in module-info.java. -->
+            <manifest>
+              <addDefaultImplementationEntries>true</addDefaultImplementationEntries>
+            </manifest>
+          </archive>
+        </configuration>
+      </plugin>
+      <plugin>
+        <groupId>org.apache.maven.plugins</groupId>
+        <artifactId>maven-source-plugin</artifactId>
+        <version>3.4.0</version>
+        <configuration>
+          <!-- Sources only: the native libraries are in the main jar. -->
+          <excludeResources>true</excludeResources>
+        </configuration>
+        <executions>
+          <execution>
+            <id>attach-sources</id>
+            <goals>
+              <goal>jar-no-fork</goal>
+            </goals>
+          </execution>
+        </executions>
+      </plugin>
+      <plugin>
+        <groupId>org.apache.maven.plugins</groupId>
+        <artifactId>maven-javadoc-plugin</artifactId>
+        <version>3.12.0</version>
+        <configuration>
+          <doclint>all,-missing</doclint>
+        </configuration>
+        <executions>
+          <execution>
+            <id>attach-javadocs</id>
+            <goals>
+              <goal>jar</goal>
+            </goals>
+          </execution>
+        </executions>
+      </plugin>
+    </plugins>
+  </build>
+
+  <profiles>
+    <!-- mvn -P release deploy: checks that all eight native libraries are in
+         natives/, signs, and uploads to Maven Central (needs the credentials
+         and key described in rmp/PUBLISHING.md). -->
+    <profile>
+      <id>release</id>
+      <build>
+        <plugins>
+          <plugin>
+            <groupId>org.apache.maven.plugins</groupId>
+            <artifactId>maven-enforcer-plugin</artifactId>
+            <version>3.5.0</version>
+            <executions>
+              <execution>
+                <id>native-libraries</id>
+                <phase>validate</phase>
+                <goals>
+                  <goal>enforce</goal>
+                </goals>
+                <configuration>
+                  <rules>
+                    <requireFilesExist>
+                      <message>The jar needs the native library for every platform in natives/ (rmp-publish.yml gathers them).</message>
+                      <files>
+                        <file>${rata.native.dir}/x86_64-unknown-linux-gnu/librata_dev_java.so</file>
+                        <file>${rata.native.dir}/aarch64-unknown-linux-gnu/librata_dev_java.so</file>
+                        <file>${rata.native.dir}/x86_64-unknown-linux-musl/librata_dev_java.so</file>
+                        <file>${rata.native.dir}/aarch64-unknown-linux-musl/librata_dev_java.so</file>
+                        <file>${rata.native.dir}/x86_64-apple-darwin/librata_dev_java.dylib</file>
+                        <file>${rata.native.dir}/aarch64-apple-darwin/librata_dev_java.dylib</file>
+                        <file>${rata.native.dir}/x86_64-pc-windows-msvc/rata_dev_java.dll</file>
+                        <file>${rata.native.dir}/aarch64-pc-windows-msvc/rata_dev_java.dll</file>
+                      </files>
+                    </requireFilesExist>
+                  </rules>
+                </configuration>
+              </execution>
+            </executions>
+          </plugin>
+          <plugin>
+            <groupId>org.apache.maven.plugins</groupId>
+            <artifactId>maven-gpg-plugin</artifactId>
+            <version>3.2.8</version>
+            <executions>
+              <execution>
+                <id>sign-artifacts</id>
+                <phase>verify</phase>
+                <goals>
+                  <goal>sign</goal>
+                </goals>
+                <configuration>
+                  <gpgArguments>
+                    <arg>--pinentry-mode</arg>
+                    <arg>loopback</arg>
+                  </gpgArguments>
+                </configuration>
+              </execution>
+            </executions>
+          </plugin>
+          <plugin>
+            <groupId>org.sonatype.central</groupId>
+            <artifactId>central-publishing-maven-plugin</artifactId>
+            <version>0.12.0</version>
+            <extensions>true</extensions>
+            <configuration>
+              <publishingServerId>central</publishingServerId>
+              <autoPublish>true</autoPublish>
+              <waitUntil>published</waitUntil>
+            </configuration>
+          </plugin>
+        </plugins>
+      </build>
+    </profile>
+  </profiles>
+</project>

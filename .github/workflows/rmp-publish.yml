@@ -6,7 +6,8 @@
 #   and an sdist
 # - rata-dev on npm (Node, from dev/js): one package holding the native
 #   addon for 8 targets, and the browser's RMP client
-# - rata-rmp on Maven Central (Java)
+# - rata-dev on Maven Central (Java, from dev/java): one jar holding the JNI
+#   library for 8 targets
 #
 # Pushing a tag rmp-vX.Y.Z publishes all of them; every package's version
 # must be X.Y.Z (rmp/set-version.sh sets them). Running the workflow by hand,
@@ -47,10 +48,12 @@ jobs:
           pyrs=$(sed -n 's/^version = "\(.*\)"/\1/p' dev/python/Cargo.toml)
           js=$(node -p "require('./dev/js/package.json').version")
           jsrs=$(sed -n 's/^version = "\(.*\)"/\1/p' dev/js/Cargo.toml)
-          java=$(sed -n 's|^  <version>\(.*\)</version>|\1|p' rmp/java/pom.xml | head -1)
+          java=$(sed -n 's|^  <version>\(.*\)</version>|\1|p' dev/java/pom.xml | head -1)
+          javars=$(sed -n 's/^version = "\(.*\)"/\1/p' dev/java/native/Cargo.toml)
+          javatext=$(sed -n 's/^    private static final String VERSION_TEXT = "\(.*\)";/\1/p' dev/java/src/main/java/io/github/markuskimius/rata/Rata.java)
           c=$(sed -n 's/^version = "\(.*\)"/\1/p' dev/c/Cargo.toml)
-          echo "python $py (native $pyrs), javascript $js (native $jsrs), java $java, c $c"
-          if [ "$py" != "$pyrs" ] || [ "$py" != "$js" ] || [ "$py" != "$jsrs" ] || [ "$py" != "$java" ] || [ "$py" != "$c" ]; then
+          echo "python $py (native $pyrs), javascript $js (native $jsrs), java $java (native $javars, Rata.VERSION $javatext), c $c"
+          if [ "$py" != "$pyrs" ] || [ "$py" != "$js" ] || [ "$py" != "$jsrs" ] || [ "$py" != "$java" ] || [ "$py" != "$javars" ] || [ "$py" != "$javatext" ] || [ "$py" != "$c" ]; then
             echo "::error::the RMP packages' versions differ; run rmp/set-version.sh"
             exit 1
           fi
@@ -337,10 +340,86 @@ jobs:
           name: javascript
           path: dist/
 
-  java-build:
-    name: Maven package
+  # rata-dev for Java: the JNI library for each target (dev/java/native),
+  # laid out as the jar carries it (natives/io/github/markuskimius/rata/
+  # native/<target>/), each loaded through the library's own loader and
+  # tried where the runner can run it (musl in Alpine, with Alpine's JDK, as
+  # for C and Node); then java-build puts all 8 in one jar.
+  java-native:
+    name: rata-dev Java (${{ matrix.target }})
     needs: version
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { target: x86_64-unknown-linux-gnu, runner: ubuntu-22.04, lib: librata_dev_java.so }
+          - { target: aarch64-unknown-linux-gnu, runner: ubuntu-22.04-arm, lib: librata_dev_java.so }
+          - { target: x86_64-unknown-linux-musl, runner: ubuntu-24.04, lib: librata_dev_java.so, alpine: true }
+          - { target: aarch64-unknown-linux-musl, runner: ubuntu-24.04-arm, lib: librata_dev_java.so, alpine: true }
+          - { target: x86_64-apple-darwin, runner: macos-15-intel, lib: librata_dev_java.dylib }
+          - { target: aarch64-apple-darwin, runner: macos-latest, lib: librata_dev_java.dylib }
+          - { target: x86_64-pc-windows-msvc, runner: windows-latest, lib: rata_dev_java.dll }
+          # Microsoft's OpenJDK: a JDK 17 for Windows on ARM64.
+          - { target: aarch64-pc-windows-msvc, runner: windows-11-arm, lib: rata_dev_java.dll, jdk: microsoft }
+    runs-on: ${{ matrix.runner }}
+    defaults:
+      run:
+        shell: bash
+        working-directory: dev/java
+    steps:
+      - uses: actions/checkout@v7
+      - if: ${{ !matrix.alpine }}
+        uses: actions/setup-java@v6
+        with:
+          distribution: ${{ matrix.jdk || 'temurin' }}
+          java-version: "17"
+      - if: ${{ !matrix.alpine }}
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ matrix.target }}
+      # glibc: built on Ubuntu 22.04 (glibc 2.35), so it loads on that and
+      # later. musl: built natively in Alpine (rust:alpine, the runner's own
+      # architecture) with -C target-feature=-crt-static, without which Rust
+      # makes no shared library for musl. The check (Smoke.java) runs with
+      # the library on the class path as the jar has it, so the loader must
+      # pick this target (on Alpine, the musl one) and extract it.
+      - name: Build and check
+        env:
+          VERSION: ${{ needs.version.outputs.version }}
+          T: ${{ matrix.target }}
+          LIB: ${{ matrix.lib }}
+          CARGO_TERM_COLOR: never
+        run: |
+          check='d=natives/io/github/markuskimius/rata/native/$T
+            mkdir -p "$d" && cp "native/target/$T/release/$LIB" "$d/"
+            javac --release 17 -d build/smoke $(find src/main/java -name "*.java" ! -name module-info.java) src/test/java/io/github/markuskimius/rata/Smoke.java
+            java -cp "build/smoke${SEP}natives" io.github.markuskimius.rata.Smoke "$VERSION" "$T"'
+          if [ "${{ matrix.alpine }}" = true ]; then
+            docker run --rm -v "$PWD/../..:/w" -w /w/dev/java -e VERSION -e T -e LIB -e SEP=: -e CARGO_TERM_COLOR rust:1-alpine sh -euc "
+              apk add --no-cache build-base cmake perl openjdk17-jdk
+              export PATH=\$(ls -d /usr/lib/jvm/java-17-openjdk*/bin | head -1):\$PATH
+              (cd native && RUSTFLAGS='-C target-feature=-crt-static' cargo build --release --locked --target \$T)
+              $check
+              chown -R $(id -u):$(id -g) natives build native/target"
+          else
+            (cd native && cargo build --release --locked --target "$T")
+            if [[ "$T" == *windows* ]]; then export SEP=';'; else export SEP=':'; fi
+            sh -euc "$check"
+          fi
+          ls -l "natives/io/github/markuskimius/rata/native/$T"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: java-native-${{ matrix.target }}
+          path: dev/java/natives/
+          if-no-files-found: error
+
+  java-build:
+    name: Maven package (rata-dev)
+    needs: [version, java-native]
     runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: dev/java
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-java@v6
@@ -348,12 +427,42 @@ jobs:
           distribution: temurin
           java-version: "17"
           cache: maven
-      - run: mvn -B -ntp package
-        working-directory: rmp/java
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: java-native-*
+          merge-multiple: true
+          path: dev/java/natives
+      # The jar, with every native library in it; the sizes; then the jar
+      # tried on its own: the smoke check and the module check, loading this
+      # runner's library (x86_64-unknown-linux-gnu) from it.
+      - name: Package and check
+        env:
+          VERSION: ${{ needs.version.outputs.version }}
+        run: |
+          find natives -type f | sort | xargs ls -l
+          mvn -B -ntp package
+          jar=target/rata-dev-$VERSION.jar
+          ls -l target/*.jar
+          missing=0
+          for t in x86_64-unknown-linux-gnu/librata_dev_java.so aarch64-unknown-linux-gnu/librata_dev_java.so \
+                   x86_64-unknown-linux-musl/librata_dev_java.so aarch64-unknown-linux-musl/librata_dev_java.so \
+                   x86_64-apple-darwin/librata_dev_java.dylib aarch64-apple-darwin/librata_dev_java.dylib \
+                   x86_64-pc-windows-msvc/rata_dev_java.dll aarch64-pc-windows-msvc/rata_dev_java.dll; do
+            if ! unzip -l "$jar" | grep -qF "io/github/markuskimius/rata/native/$t"; then
+              echo "::error::the jar lacks $t"; missing=1
+            fi
+          done
+          [ "$missing" = 0 ]
+          unzip -l "$jar" | grep native/
+          echo "$jar: $(du -h "$jar" | cut -f1)"
+          javac --release 17 -cp "$jar" -d build/smoke src/test/java/io/github/markuskimius/rata/Smoke.java
+          java -cp "$jar:build/smoke" io.github.markuskimius.rata.Smoke "$VERSION" x86_64-unknown-linux-gnu
+          javac --release 17 --module-path "$jar" -d build/consumer $(find src/test/module/rata.consumer -name '*.java')
+          java --module-path "$jar:build/consumer" -m rata.consumer/rata.consumer.Main
       - uses: actions/upload-artifact@v7
         with:
           name: java
-          path: rmp/java/target/*.jar
+          path: dev/java/target/*.jar
 
   # ------------------------------------------------------------ publishing
   # Each publishing job runs in an environment that only rmp-v* tags may
@@ -396,7 +505,7 @@ jobs:
           # the README's installer links download from releases/latest.
           gh release create "$TAG" dist/* --repo "$GITHUB_REPOSITORY" --latest=false \
             --title "RMP libraries ${TAG#rmp-v}" \
-            --notes "rata-dev for C and C++ (librata) for 8 targets: each archive an install prefix with the static and shared library, rata.h and rata.hpp, and pkg-config and CMake files. The same version is on PyPI and npm as rata-dev (Python and Node), and on Maven Central as rata-rmp (Java)."
+            --notes "rata-dev for C and C++ (librata) for 8 targets: each archive an install prefix with the static and shared library, rata.h and rata.hpp, and pkg-config and CMake files. The same version is on PyPI and npm as rata-dev (Python and Node), and on Maven Central as io.github.markuskimius:rata-dev (Java)."
 
   homebrew:
     name: Homebrew formula (rata-dev)
@@ -485,7 +594,7 @@ jobs:
           fi
 
   maven:
-    name: Publish to Maven Central
+    name: Publish to Maven Central (rata-dev)
     if: startsWith(github.ref, 'refs/tags/rmp-v')
     needs: [version, java-build]
     runs-on: ubuntu-latest
@@ -502,13 +611,20 @@ jobs:
           server-password: CENTRAL_PASSWORD
           gpg-private-key: ${{ secrets.MAVEN_GPG_PRIVATE_KEY }}
           gpg-passphrase: MAVEN_GPG_PASSPHRASE
+      # The same native libraries java-build checked; the release profile
+      # refuses to build without all eight.
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: java-native-*
+          merge-multiple: true
+          path: dev/java/natives
       - name: Deploy (unless this version is already on Central)
-        working-directory: rmp/java
+        working-directory: dev/java
         run: |
           v="${GITHUB_REF_NAME#rmp-v}"
           g=$(sed -n 's|^  <groupId>\(.*\)</groupId>|\1|p' pom.xml | head -1)
-          if curl -sfI "https://repo1.maven.org/maven2/${g//.//}/rata-rmp/$v/rata-rmp-$v.pom" > /dev/null; then
-            echo "rata-rmp $v is already on Maven Central; skipping"
+          if curl -sfI "https://repo1.maven.org/maven2/${g//.//}/rata-dev/$v/rata-dev-$v.pom" > /dev/null; then
+            echo "rata-dev $v is already on Maven Central; skipping"
           else
             mvn -B -ntp -P release deploy
           fi

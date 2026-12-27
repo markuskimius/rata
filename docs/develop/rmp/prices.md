@@ -1,7 +1,7 @@
-# 58. The PRICES example
+# 61. The PRICES example
 
 <!-- nav -->
-[← 57. RMP in Java](../java/rmp.md) · [Contents](../../README.md) · [59. Connecting →](connecting.md)
+[← 60. RMP in Java](../java/rmp.md) · [Contents](../../README.md) · [62. Connecting →](connecting.md)
 <!-- /nav -->
 
 The chapters of RMP in depth explain the ideas behind each language's RMP
@@ -44,5 +44,5 @@ warnings and `ignore`, `report` work too slow for the network thread, and
 client, and tests.
 
 <!-- nav -->
-[← 57. RMP in Java](../java/rmp.md) · [Contents](../../README.md) · [59. Connecting →](connecting.md)
+[← 60. RMP in Java](../java/rmp.md) · [Contents](../../README.md) · [62. Connecting →](connecting.md)
 <!-- /nav -->
