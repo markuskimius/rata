@@ -39,7 +39,8 @@ public final class InstallTest {
     /** A child JVM's command line, with this one's class path and native
      * library. */
     static List<String> java(String... args) {
-        List<String> cmd = new ArrayList<>(List.of(Paths.get(System.getProperty("java.home"), "bin", "java").toString()));
+        List<String> cmd = new ArrayList<>(List.of(Paths.get(System.getProperty("java.home"), "bin", "java").toString(),
+                "--enable-native-access=ALL-UNNAMED"));
         String own = System.getProperty(NativeLoader.PROPERTY);
         if (own != null) cmd.add("-D" + NativeLoader.PROPERTY + "=" + own);
         cmd.addAll(List.of("-cp", System.getProperty("java.class.path")));
@@ -86,7 +87,8 @@ public final class InstallTest {
             java.util.regex.Matcher m = java.util.regex.Pattern.compile("(?m)^  <version>([^<]+)</version>").matcher(pom);
             check(m.find(), "no version in pom.xml");
             eq(m.group(1), Rata.VERSION);
-            String cargo = Files.readString(TestKit.REPO.resolve("dev/java/native/Cargo.toml"));
+            // A Windows checkout may have CRLF line endings.
+            String cargo = Files.readString(TestKit.REPO.resolve("dev/java/native/Cargo.toml")).replace("\r\n", "\n");
             check(cargo.contains("\nversion = \"" + Rata.VERSION + "\"\n"), "native/Cargo.toml's version");
             eq(Rata.VERSION, io.github.markuskimius.rata.rmp.Rmp.VERSION);
             eq("rata-dev " + Rata.VERSION + " (java)", Native.rmpDefaultServerName());

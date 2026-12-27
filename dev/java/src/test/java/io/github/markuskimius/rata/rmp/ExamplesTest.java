@@ -55,7 +55,7 @@ public final class ExamplesTest {
 
     /** java with the examples on the class path, and this JVM's native library. */
     static List<String> java(String... args) {
-        List<String> cmd = new ArrayList<>(List.of(JAVA.toString()));
+        List<String> cmd = new ArrayList<>(List.of(JAVA.toString(), "--enable-native-access=ALL-UNNAMED"));
         String own = System.getProperty(NativeLoader.PROPERTY);
         if (own != null) cmd.add("-D" + NativeLoader.PROPERTY + "=" + Paths.get(own).toAbsolutePath());
         cmd.addAll(List.of("-cp", EXAMPLES.toString()));
@@ -120,7 +120,7 @@ public final class ExamplesTest {
                 eq(0, code);
                 TestKit.run(List.of(rata.toString(), "secret", root.resolve("core/private/prices.secret").toString()), env);
                 // The service.toml entry from docs/develop/java/rmp.md, with this JVM and a free port.
-                String start = "[" + toml(JAVA.toString()) + (WINDOWS ? ", \"-Xrs\"" : "") + ", \"-jar\", \"${RATA}/bin/prices.jar\"]";
+                String start = "[" + toml(JAVA.toString()) + (WINDOWS ? ", \"-Xrs\"" : "") + ", \"--enable-native-access=ALL-UNNAMED\", \"-jar\", \"${RATA}/bin/prices.jar\"]";
                 Path cfg = root.resolve("core/cfg/service.toml");
                 Files.writeString(cfg, Files.readString(cfg) + "\n[[service]]\nname   = \"PRICES\"\nstart  = " + start
                         + "\nport   = " + port + "\nsecret = \"prices.secret\"\n");

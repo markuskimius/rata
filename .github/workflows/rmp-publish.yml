@@ -393,7 +393,7 @@ jobs:
           check='d=natives/io/github/markuskimius/rata/native/$T
             mkdir -p "$d" && cp "native/target/$T/release/$LIB" "$d/"
             javac --release 17 -d build/smoke $(find src/main/java -name "*.java" ! -name module-info.java) src/test/java/io/github/markuskimius/rata/Smoke.java
-            java -cp "build/smoke${SEP}natives" io.github.markuskimius.rata.Smoke "$VERSION" "$T"'
+            java --enable-native-access=ALL-UNNAMED -cp "build/smoke${SEP}natives" io.github.markuskimius.rata.Smoke "$VERSION" "$T"'
           if [ "${{ matrix.alpine }}" = true ]; then
             docker run --rm -v "$PWD/../..:/w" -w /w/dev/java -e VERSION -e T -e LIB -e SEP=: -e CARGO_TERM_COLOR rust:1-alpine sh -euc "
               apk add --no-cache build-base cmake perl openjdk17-jdk
@@ -456,9 +456,9 @@ jobs:
           unzip -l "$jar" | grep native/
           echo "$jar: $(du -h "$jar" | cut -f1)"
           javac --release 17 -cp "$jar" -d build/smoke src/test/java/io/github/markuskimius/rata/Smoke.java
-          java -cp "$jar:build/smoke" io.github.markuskimius.rata.Smoke "$VERSION" x86_64-unknown-linux-gnu
+          java --enable-native-access=ALL-UNNAMED -cp "$jar:build/smoke" io.github.markuskimius.rata.Smoke "$VERSION" x86_64-unknown-linux-gnu
           javac --release 17 --module-path "$jar" -d build/consumer $(find src/test/module/rata.consumer -name '*.java')
-          java --module-path "$jar:build/consumer" -m rata.consumer/rata.consumer.Main
+          java --enable-native-access=io.github.markuskimius.rata --module-path "$jar:build/consumer" -m rata.consumer/rata.consumer.Main
       - uses: actions/upload-artifact@v7
         with:
           name: java

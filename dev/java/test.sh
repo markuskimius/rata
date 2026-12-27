@@ -38,7 +38,7 @@ javac -Xlint:all,-try -Werror --release 17 -d build/examples $lib_src ../../rmp/
 javac -Xlint:all,-try -Werror --release 17 -d build/module $(find src/main/java -name '*.java')
 
 # The native library where the jar has it, for this platform's target.
-target=$(java $JAVA_TEST_OPTS -cp build/test-classes io.github.markuskimius.rata.Target | tr -d '\r')
+target=$(java $JAVA_TEST_OPTS --enable-native-access=ALL-UNNAMED -cp build/test-classes io.github.markuskimius.rata.Target | tr -d '\r')
 mkdir -p "build/natives/io/github/markuskimius/rata/native/$target"
 cp "$native" "build/natives/io/github/markuskimius/rata/native/$target/"
 
@@ -51,13 +51,13 @@ javac -Xlint:all,-try -Werror --release 17 --module-path build/modules -d build/
 opts="$JAVA_TEST_OPTS -Drata.dev.native=$native -Drata.repo=../.."
 status=0
 echo "== RMP (RmpTest)"
-java $opts -cp build/test-classes io.github.markuskimius.rata.rmp.RmpTest || status=1
+java $opts --enable-native-access=ALL-UNNAMED -cp build/test-classes io.github.markuskimius.rata.rmp.RmpTest || status=1
 echo "== the install, services, monitor, jobs, REX, and datetime (InstallTest)"
-java $opts -cp build/test-classes io.github.markuskimius.rata.InstallTest || status=1
+java $opts --enable-native-access=ALL-UNNAMED -cp build/test-classes io.github.markuskimius.rata.InstallTest || status=1
 echo "== the library as a module, from its jar (src/test/module)"
-(unset RATA_DEV_NATIVE; java $JAVA_TEST_OPTS --module-path build/modules -m rata.consumer/rata.consumer.Main) || status=1
+(unset RATA_DEV_NATIVE; java $JAVA_TEST_OPTS --enable-native-access=io.github.markuskimius.rata --module-path build/modules -m rata.consumer/rata.consumer.Main) || status=1
 echo "== the examples' own tests (rmp/examples/java/PricesTest.java)"
-java $opts -cp build/examples PricesTest || status=1
+java $opts --enable-native-access=ALL-UNNAMED -cp build/examples PricesTest || status=1
 echo "== the examples: quick starts, PRICES under rata (with MonitorStatus), and the library chapters'"
-java $opts -Drata.examples=build/examples -Drata.natives=build/natives -cp build/test-classes io.github.markuskimius.rata.rmp.ExamplesTest || status=1
+java $opts --enable-native-access=ALL-UNNAMED -Drata.examples=build/examples -Drata.natives=build/natives -cp build/test-classes io.github.markuskimius.rata.rmp.ExamplesTest || status=1
 exit $status

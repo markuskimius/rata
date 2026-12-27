@@ -97,13 +97,13 @@ The library is one jar. Download `rata-dev-0.0.6.jar` from
 
 ```sh
 javac -cp rata-dev-0.0.6.jar -d classes MonitorStatus.java
-java -cp rata-dev-0.0.6.jar:classes MonitorStatus     # on Windows, ; for :
+java --enable-native-access=ALL-UNNAMED -cp rata-dev-0.0.6.jar:classes MonitorStatus     # on Windows, ; for :
 ```
 
 A program in one source file can also run without compiling it first:
 
 ```sh
-java -cp rata-dev-0.0.6.jar MonitorStatus.java
+java --enable-native-access=ALL-UNNAMED -cp rata-dev-0.0.6.jar MonitorStatus.java
 ```
 
 The library is young: before 1.0, any release may change its API. Pin
@@ -142,6 +142,29 @@ Java library's for it: every platform's library is in it.
 On a platform the jar has no library for (another operating system or
 processor), the first call throws `UnsatisfiedLinkError`, saying so.
 
+### Native access
+
+Loading a native library is a *restricted* operation in Java. From Java
+22, the JVM prints a warning to standard error when a program loads one
+without being allowed to, and a later Java release is to refuse it. So
+allow it when you start Java (the option exists from Java 17, so the
+same command works on every version rata-dev supports):
+
+```sh
+java --enable-native-access=ALL-UNNAMED -cp rata-dev-0.0.6.jar:classes MyProgram
+```
+
+- On the class path, as above, the option names `ALL-UNNAMED`.
+- On the module path, name the module instead:
+  `--enable-native-access=io.github.markuskimius.rata`.
+- An application started with `java -jar app.jar` can say it in its own
+  manifest instead, from Java 22: `Enable-Native-Access: ALL-UNNAMED`.
+- Build tools pass it like any JVM option: Gradle's `application` plugin
+  takes `applicationDefaultJvmArgs = listOf("--enable-native-access=ALL-UNNAMED")`,
+  and Maven's `exec:exec` takes it in its `arguments`.
+
+The commands in this book include it.
+
 ### From source
 
 To build the native library yourself, for another platform or to work on
@@ -159,7 +182,7 @@ environment variable `RATA_DEV_NATIVE`: the library loads that file
 instead of the jar's (the property wins).
 
 ```sh
-java -Drata.dev.native=$HOME/rata/dev/java/native/target/release/librata_dev_java.so -cp rata-dev-0.0.6.jar:classes MonitorStatus
+java --enable-native-access=ALL-UNNAMED -Drata.dev.native=$HOME/rata/dev/java/native/target/release/librata_dev_java.so -cp rata-dev-0.0.6.jar:classes MonitorStatus
 ```
 
 The file must be built from the same version as the jar: the library
@@ -226,9 +249,9 @@ public static void main(String[] args) {
 Run it with `RATA` set and the monitor running:
 
 ```text
-$ java -cp rata-dev-0.0.6.jar MonitorStatus.java
+$ java --enable-native-access=ALL-UNNAMED -cp rata-dev-0.0.6.jar MonitorStatus.java
 RATA_MONITOR: ok  4 checks ok
-$ java -cp rata-dev-0.0.6.jar MonitorStatus.java RATA_CRON
+$ java --enable-native-access=ALL-UNNAMED -cp rata-dev-0.0.6.jar MonitorStatus.java RATA_CRON
 RATA_CRON: ok  1 job, none running
 ```
 

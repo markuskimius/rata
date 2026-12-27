@@ -287,6 +287,12 @@ follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
+- RMP libraries (Java): on Java 22 and later, loading the native library
+  printed a "restricted method" warning (and a later Java will refuse
+  it). The book now runs every program with
+  `--enable-native-access=ALL-UNNAMED` (or the module's name on the
+  module path) and explains why, in Getting started with Java.
+
 - The crate published to crates.io included every `README.md` in the
   repository (the book's pages among them): `include` now names the top
   folder's `README.md`, `CHANGELOG.md`, and licenses only.

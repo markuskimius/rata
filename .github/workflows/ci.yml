@@ -255,9 +255,10 @@ jobs:
           mvn -B -ntp package
           v=$(sed -n 's|^  <version>\(.*\)</version>|\1|p' pom.xml | head -1)
           ls -l target/*.jar
-          unzip -l "target/rata-dev-$v.jar" | grep -F "$d/librata_dev_java.so"
+          # In the jar, the library's path has no natives/ prefix.
+          unzip -l "target/rata-dev-$v.jar" | grep -F "${d#natives/}/librata_dev_java.so"
           if unzip -l "target/rata-dev-$v-sources.jar" | grep -q librata_dev_java; then echo "::error::the sources jar has the native library"; exit 1; fi
-          java --module-path "target/rata-dev-$v.jar:build/modules/rata.consumer" -m rata.consumer/rata.consumer.Main
+          java --enable-native-access=io.github.markuskimius.rata --module-path "target/rata-dev-$v.jar:build/modules/rata.consumer" -m rata.consumer/rata.consumer.Main
 
   # The RMP libraries on macOS, in one job, on Intel: Apple Silicon runners
   # are often scarce, and a job waiting for one can be cancelled ("not

@@ -511,7 +511,7 @@ static void tests() {
 ```sh
 cd rmp/examples/java
 javac -cp rata-dev-0.0.6.jar -d classes *.java
-java -cp rata-dev-0.0.6.jar:classes PricesTest     # on Windows, ; for :
+java --enable-native-access=ALL-UNNAMED -cp rata-dev-0.0.6.jar:classes PricesTest     # on Windows, ; for :
 ```
 
 `makeServer` builds the server without starting it or reading `$RATA`,
@@ -562,14 +562,14 @@ Then, in `$RATA/core/cfg/service.toml`:
 ```toml
 [[service]]
 name   = "PRICES"
-start  = ["java", "-jar", "${RATA}/bin/prices.jar"]
+start  = ["java", "--enable-native-access=ALL-UNNAMED", "-jar", "${RATA}/bin/prices.jar"]
 port   = 7770
 secret = "prices.secret"
 ```
 
 - `java` must be on `PATH` for rata (or give its full path). The process
   shows the command line as `start` wrote it, so no `psline` is needed.
-- **Windows: add `-Xrs`**, as in `["java", "-Xrs", "-jar",
+- **Windows: add `-Xrs`**, as in `["java", "-Xrs", "--enable-native-access=ALL-UNNAMED", "-jar",
   "${RATA}/bin/prices.jar"]`. `rata stop` sends CTRL_BREAK there, and a
   JVM's answer to CTRL_BREAK is to print a thread dump to the log and go
   on running, so without `-Xrs` the service is killed only after
