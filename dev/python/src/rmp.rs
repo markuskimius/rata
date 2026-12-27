@@ -521,7 +521,7 @@ impl Client {
 }
 
 /// A connection many threads (or an event loop) can use at once: replies
-/// come back through functions, called on its reading thread.
+/// come back through functions, called on its I/O thread.
 #[pyclass(frozen, module = "rata._rata")]
 pub struct SharedClient {
     inner: Option<RsShared>,
@@ -535,7 +535,7 @@ impl SharedClient {
 
 impl Drop for SharedClient {
     fn drop(&mut self) {
-        // Closing waits for the reading thread, which may be waiting for
+        // Closing waits for the I/O thread, which may be waiting for
         // the GIL to call a function: let it go meanwhile.
         if let Some(c) = self.inner.take() {
             Python::attach(|py| py.detach(move || drop(c)));

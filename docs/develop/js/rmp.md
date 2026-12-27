@@ -97,10 +97,11 @@ Both return a promise of a `Client`; connecting runs on Node's thread
 pool, so the event loop goes on meanwhile. `close()` closes the
 connection: requests still waiting reject with `closed`, as does every
 later call. What was sent before it still goes out first (it waits for
-that at most 2 seconds, when the service isn't reading). JavaScript runs on one thread, so any code may use a client,
+that, and for the service to close its side, at most 2 seconds in all).
+JavaScript runs on one thread, so any code may use a client,
 and its requests may overlap (see [Sending requests](#sending-requests)).
-A thread of rata's reads the connection and hands each reply to the
-event loop; a client that is still open keeps Node running, so close it
+A thread of rata's reads and writes the connection and hands each reply
+to the event loop; a client that is still open keeps Node running, so close it
 when done.
 
 ### Browsers
@@ -172,8 +173,8 @@ and `id`.
 
 Requests on one connection run concurrently: each `request` gets an id of
 its own and resolves when its own reply arrives, in whatever order the
-replies come. Sending only queues the message (a thread of rata's writes
-it, in order), so a service that is slow to read never blocks the event
+replies come. Sending only queues the message (the client's thread
+writes it, in order), so a service that is slow to read never blocks the event
 loop. So several in flight is `Promise.all`:
 
 <!-- example: rmp/examples/js/prices_client.mjs#pipeline -->

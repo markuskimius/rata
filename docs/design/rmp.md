@@ -99,8 +99,9 @@ implemented in rata and the RMP libraries; the protocol is a draft.
   thread-safe callbacks, an ABI version), C++ through a header-only
   wrapper, Python through a PyO3 extension (abi3 wheels, one per
   platform; its asyncio client sits on `rata::rmp::shared::SharedClient`,
-  whose reading thread completes each request's future and whose writing
-  thread sends, so the event loop never waits for a socket), Node
+  whose one thread, on a non-blocking socket (mio), sends what the event
+  loop queued and completes each request's future, so the event loop
+  never waits for a socket and closing takes a bounded time), Node
   through a napi-rs addon (one npm package holding the binaries for
   every platform; replies and requests reach the event loop through
   threadsafe functions, and handlers answer through

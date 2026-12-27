@@ -1513,3 +1513,139 @@ fn shared_client_keeps_each_threads_order_and_close_flushes() {
         s.stop();
     }
 }
+
+#[test]
+fn shared_client_close_is_quick_and_works_from_a_reply_function() {
+    use std::sync::atomic::{AtomicUsize, Ordering::SeqCst};
+    use std::time::Instant;
+    for tls in [false, true] {
+        let ours = cert();
+        let counted = Arc::new(AtomicUsize::new(0));
+        let mut t = topics();
+        let n = counted.clone();
+        t.add("count", move |_| {
+            n.fetch_add(1, SeqCst);
+            Reply::ok()
+        })
+        .unwrap();
+        let o = ServerOptions {
+            listen: local(),
+            tls: tls.then(|| ours.server.clone()),
+            ..ServerOptions::default()
+        };
+        let s = server::start(o, t).unwrap();
+        let connect = || {
+            let mut o = ClientOptions::new("localhost", s.local_addrs()[0].port());
+            o.tls = tls.then(|| ours.trust.clone());
+            SharedClient::connect(o).unwrap()
+        };
+
+        // The server answers the close and closes its side at once, so
+        // closing takes far less than its 2 seconds.
+        let c = connect();
+        assert_eq!(c.request("ping", &[], None).unwrap().status, Status::Ok);
+        let started = Instant::now();
+        c.close();
+        assert!(
+            started.elapsed() < Duration::from_secs(1),
+            "tls {tls}: {:?}",
+            started.elapsed()
+        );
+
+        // Closing from a reply's function, on the client's own thread:
+        // what was queued before still goes out, and the thread finishes
+        // the close by itself.
+        let c = Arc::new(connect());
+        let (tx, rx) = std::sync::mpsc::channel();
+        let inside = c.clone();
+        c.request_then("echo", &[], Some(&raw(json!(1))), move |r| {
+            for _ in 0..10 {
+                inside
+                    .send(&Outgoing {
+                        topic: "count",
+                        id: None,
+                        ignore: &[],
+                        content: None,
+                    })
+                    .unwrap();
+            }
+            inside.close();
+            let later = inside.request_then("ping", &[], None, |_| {});
+            tx.send((r.is_ok(), later.unwrap_err().code)).unwrap();
+        })
+        .unwrap();
+        let got = rx.recv_timeout(Duration::from_secs(5)).unwrap();
+        assert_eq!(got, (true, "closed".to_string()), "tls {tls}");
+        let deadline = Instant::now() + Duration::from_secs(5);
+        while counted.load(SeqCst) < 10 {
+            assert!(Instant::now() < deadline, "tls {tls}: {counted:?}");
+            std::thread::sleep(Duration::from_millis(10));
+        }
+        let started = Instant::now();
+        c.close();
+        assert!(c.is_closed());
+        assert!(
+            started.elapsed() < Duration::from_secs(1),
+            "tls {tls}: {:?}",
+            started.elapsed()
+        );
+        s.stop();
+    }
+}
+
+#[test]
+fn shared_client_answers_pings_and_hears_the_servers_close() {
+    let l = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let port = l.local_addr().unwrap().port();
+    let server = std::thread::spawn(move || {
+        let (mut s, _) = l.accept().unwrap();
+        s.set_read_timeout(Some(Duration::from_secs(5))).unwrap();
+        let mut input = Vec::new();
+        let mut b = [0u8; 1024];
+        let end = loop {
+            if let Some(e) = ws::head_end(&input) {
+                break e;
+            }
+            let n = s.read(&mut b).unwrap();
+            input.extend_from_slice(&b[..n]);
+        };
+        s.write_all(&ws::accept(&input[..end]).unwrap()).unwrap();
+        input.drain(..end);
+        let next_frame = |s: &mut TcpStream, input: &mut Vec<u8>| loop {
+            if let Some(f) = ws::decode(input, true, 1 << 20).unwrap() {
+                let frame = (f.op, input[f.payload].to_vec());
+                input.drain(..f.len);
+                break frame;
+            }
+            let mut b = [0u8; 1024];
+            let n = s.read(&mut b).unwrap();
+            assert!(n > 0, "the client closed");
+            input.extend_from_slice(&b[..n]);
+        };
+        // The request first, so the client is waiting for a reply.
+        assert_eq!(next_frame(&mut s, &mut input).0, op::TEXT);
+        let mut out = Vec::new();
+        ws::encode(&mut out, op::PING, b"hi", None);
+        s.write_all(&out).unwrap();
+        // The client answers with a pong, masked.
+        let pong = next_frame(&mut s, &mut input);
+        out.clear();
+        ws::encode(&mut out, op::CLOSE, &ws::close_payload(1001, "bye"), None);
+        s.write_all(&out).unwrap();
+        pong
+    });
+    let c = SharedClient::connect(ClientOptions::new("127.0.0.1", port)).unwrap();
+    let (tx, rx) = std::sync::mpsc::channel();
+    c.request_then("sleep", &[], Some(&raw(json!(10_000))), move |r| {
+        tx.send(r.unwrap_err()).unwrap();
+    })
+    .unwrap();
+    assert_eq!(server.join().unwrap(), (op::PONG, b"hi".to_vec()));
+    let e = rx.recv_timeout(Duration::from_secs(5)).unwrap();
+    assert_eq!(e.code, "closed");
+    assert!(
+        e.message.contains("1001") && e.message.contains("bye"),
+        "{e}"
+    );
+    assert!(c.is_closed());
+}

@@ -63,15 +63,21 @@ to `BOOK` in `tests/docs.rs`, with glossary and index entries.
   later from any thread through a `Deferred`; slow and deferred requests
   count toward `max_inflight` per connection until answered (a
   `Deferred` until replied or dropped), more get `busy`), `client.rs`
-  (blocking), `shared.rs` (`SharedClient`: many threads at once; a
-  reading thread routes replies by id to waiting requests or
-  `request_then` functions; a writing thread sends an unbounded outbox
-  of masked frames in order, so `request`/`send` only queue and never
-  block the caller; a write error ends the connection like a read error;
-  `close()` flushes, at most `CLOSE_FLUSH` (2 s), then shuts the socket;
-  with TLS, the rustls state is behind a lock taken only to encrypt or
-  decrypt, never during socket I/O; Python's `AsyncClient` and the Node
-  and Java clients are built on it),
+  (blocking), `shared.rs` (`SharedClient`: many threads at once; one
+  I/O thread with a mio `Poll` and a non-blocking socket (the connect
+  and upgrade are `Client`'s, blocking, then the socket is handed over),
+  woken by a mio `Waker` when callers queue; it owns the rustls state
+  (no lock), routes replies by id to waiting requests or `request_then`
+  functions (run on it), and sends an unbounded outbox of masked frames
+  in order, so `request`/`send` only queue and never block the caller;
+  no progress writing for `request_timeout` ends the connection with
+  `timeout`; a write error ends it like a read error; `close()` queues
+  the close frame, and the thread flushes, shuts the write side, and
+  reads until the server's EOF, all by a deadline `CLOSE_FLUSH` (2 s)
+  later; `close()` joins it, except from the thread itself. Never block
+  in a socket call there: on Windows a shutdown wakes no blocked
+  `send`/`recv`. Python's `AsyncClient` and the Node and Java clients
+  are built on it),
   `pki.rs` (this install's CA and server cert with rcgen; JSON records
   `ca.json`/`host.json` beside them instead of parsing X.509; the CA is
   rebuilt from its saved name and key to sign; never replaced

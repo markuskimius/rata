@@ -474,12 +474,13 @@ class AsyncClient:
     """An asyncio connection to an RMP service: the same calls as `Client`,
     awaited, and `async with`.
 
-    A thread of its own reads the connection and hands each reply to the
-    `request` waiting for its id, so any number of `request` calls may be
-    awaited at once (as with `asyncio.gather`), from any task of the event
-    loop that connected. Replies to `send` (and any reply no `request` waits
-    for) go to `recv`, in the order they arrive. When the connection ends,
-    every waiting `request` and `recv` raises the same RmpError.
+    A thread of its own reads and writes the connection and hands each
+    reply to the `request` waiting for its id, so any number of `request`
+    calls may be awaited at once (as with `asyncio.gather`), from any task
+    of the event loop that connected. Replies to `send` (and any reply no
+    `request` waits for) go to `recv`, in the order they arrive. When the
+    connection ends, every waiting `request` and `recv` raises the same
+    RmpError.
     """
 
     def __init__(self, native: _rata.SharedClient, opts: ClientOptions, loop: asyncio.AbstractEventLoop):
@@ -512,7 +513,7 @@ class AsyncClient:
         return self._c.challenged
 
     def _soon(self, f: Callable[..., None], *args: Any) -> None:
-        """Run `f` on the event loop (from the reading thread)."""
+        """Run `f` on the event loop (from the client's I/O thread)."""
         try:
             self._loop.call_soon_threadsafe(f, *args)
         except RuntimeError:

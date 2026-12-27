@@ -99,8 +99,10 @@ does.
 `Client` is `AutoCloseable`; `close()` closes the connection, and the
 garbage collector closes a client nothing holds. Unlike most languages'
 clients, a Java `Client` may be shared between threads: rata's client
-reads the connection on a thread of its own and hands each reply to the
-request it answers.
+reads and writes the connection on a thread of its own and hands each
+reply to the request it answers. `close()` still sends what was queued,
+waiting at most 2 seconds in all for it to go out and for the service to
+close its side.
 
 ## Sending requests
 
@@ -143,8 +145,8 @@ writer, which reads its documents and REX values too;
 name.
 
 To have several requests in flight, use `requestAsync`, which queues the
-request and returns a `CompletableFuture<Reply>` at once (a thread of the
-client's writes requests, in order, so no caller waits for a service that
+request and returns a `CompletableFuture<Reply>` at once (the client's
+thread writes requests, in order, so no caller waits for a service that
 is slow to read). Replies may come back in
 any order; each future completes with its own:
 

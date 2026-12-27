@@ -479,7 +479,7 @@ public final class RmpTest {
                     eq("ok", c.request("ping").status());
                 }
                 // The rejection can arrive while connect is still waiting
-                // for the challenge (the reader thread answers it), so it
+                // for the challenge (the I/O thread answers it), so it
                 // may come from connect or from the first request.
                 eq("auth_invalid", code(() -> {
                     try (Client wrong = Client.connect(new ClientOptions("127.0.0.1", ports[1]).secret(Secrets.newSecret()))) {

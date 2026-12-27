@@ -204,8 +204,10 @@ public final class ExamplesTest {
                     check(ms < 8000, "rata stop took " + ms + " ms\nlog:\n" + logs(root));
                     String code = TestKit.code(() -> c.request("ping"));
                     // On Unix the shutdown hook closes the server, which tells its
-                    // clients; on Windows, -Xrs, the JVM just exits.
-                    check(code.equals("shutdown") || (WINDOWS && code.equals("closed")), code);
+                    // clients; on Windows, -Xrs, the JVM just exits, and the client
+                    // may see the connection closed or reset.
+                    check(code.equals("shutdown")
+                            || (WINDOWS && (code.equals("closed") || code.equals("connect_failed"))), code);
                 }
             });
         } finally {

@@ -94,16 +94,20 @@ follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
     `default_id_prefix`, `STATUS_TOPIC`, `ClientOptions.client_tls()`,
     and stubs for the native module, so `mypy --strict` passes.
 - RMP (Rust): `rmp::shared::SharedClient`, a client many threads use at
-  once: a reading thread hands each reply to the request waiting for its
-  id (`request`, waiting; `request_then`, with a function called with the
-  reply; `cancel`), next to `send`, `recv`, and `on_unclaimed`. A writing
+  once: a thread of its own does the connection's I/O on a non-blocking
+  socket (mio) and hands each reply to the request waiting for its id
+  (`request`, waiting; `request_then`, with a function called with the
+  reply; `cancel`), next to `send`, `recv`, and `on_unclaimed`. The same
   thread sends the requests, in order: `request`, `request_then`, and
   `send` only queue them, so a server slow to read never blocks the
   caller (such as an event loop); a write that makes no progress for the
   request timeout ends the connection, and `close()` sends what is queued
-  first, waiting at most 2 seconds. When the connection ends, by a read
-  or a write failing, every waiting request gets the same error. Python's
-  `AsyncClient` and the Node and Java clients are built on it.
+  first, then waits for the server to close its side, at most 2 seconds
+  in all, on every platform (no thread ever waits inside a socket call,
+  which on Windows a shutdown doesn't interrupt). When the connection
+  ends, by a read or a write failing, every waiting request gets the same
+  error. Python's `AsyncClient` and the Node and Java clients are built
+  on it.
 - RMP libraries (Python): `AsyncClient` can have many requests in flight
   on one connection (await several `request()` calls at once, as with
   `asyncio.gather`); a timeout or a cancellation affects only its own

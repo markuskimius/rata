@@ -2,10 +2,10 @@
 //! ids, on `rata_rs::rmp`.
 //!
 //! A client is a `SharedClient`: requests are queued from Node's thread
-//! (its writing thread sends them, so a full send buffer never blocks the
-//! event loop), and its reading thread hands each reply (and the error
-//! that ends the connection) to a JavaScript function through a
-//! threadsafe function. A server's topics are deferred
+//! (its I/O thread sends them, so a full send buffer never blocks the
+//! event loop), and its I/O thread hands each reply (and the error that
+//! ends the connection) to a JavaScript function through a threadsafe
+//! function. A server's topics are deferred
 //! (`Topics::add_deferred`): the network thread hands each request to a
 //! JavaScript function the same way, and JavaScript answers later with
 //! `respond`, so the network thread never waits for JavaScript; each
@@ -339,7 +339,7 @@ pub struct ReplyData {
     pub error_json: Option<String>,
 }
 
-/// What a client's reading thread hands to JavaScript: the reply to the
+/// What a client's I/O thread hands to JavaScript: the reply to the
 /// request with id `request`, a reply no request waits for (`request`
 /// null), or the error that ended the connection (`code` and `message`).
 #[napi(object)]

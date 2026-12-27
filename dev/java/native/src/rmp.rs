@@ -2,7 +2,7 @@
 //! ids, on `rata_rs::rmp`.
 //!
 //! A client is a `SharedClient`: any Java thread may send on it (sending
-//! only queues; the client's writing thread writes). A blocking request
+//! only queues; the client's I/O thread writes). A blocking request
 //! waits on the calling thread; an async one's reply (or the error that
 //! ends the connection) is queued for the client's Java event thread,
 //! which reads the queue with `clientNextEvent`. A server's topics are

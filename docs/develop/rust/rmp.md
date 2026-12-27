@@ -118,29 +118,34 @@ client is used from one thread at a time; to share one, put it in a
 `Mutex`, or use a `SharedClient` instead.
 
 `rata::rmp::shared::SharedClient` is a client that many threads use at
-once: it reads the connection on a thread of its own and hands each reply
-to the request waiting for its id, so a slow reply holds up no other
+once: a thread of its own does the connection's reading and writing, and
+hands each reply to the request waiting for its id, so a slow reply holds up no other
 request. `SharedClient::connect(opts)` (or `connect_service(name)`, or
 `from_client(client)`) connects as `Client` does; `c.request(topic,
 &ignore, content)` takes `&self` and waits up to the request timeout;
 `c.request_then(topic, &ignore, content, f)` returns the id at once and
 calls `f` with the reply (or the error that ended the connection) on the
-reading thread, which is how an event loop waits without a thread per
+client's thread, which is how an event loop waits without a thread per
 request, and `c.cancel(&id)` stops waiting; `c.send` and `c.recv` work
 alongside, with `c.on_unclaimed(f)` to have replies no request waits for
 passed to `f`.
 
-A `SharedClient` also writes on a thread of its own: `request`,
-`request_then`, and `send` only queue the message, so a caller (an event
-loop's thread, say) never waits for the network, even when the server is
-slow to read and the socket's send buffer is full. Messages go out in the
-order they were queued. The queue has no limit of its own, as with
+The same thread writes: `request`, `request_then`, and `send` only queue
+the message, so a caller (an event loop's thread, say) never waits for
+the network, even when the server is slow to read and the socket's send
+buffer is full. Messages go out in the order they were queued. The
+thread's socket is non-blocking (mio, as the server's): it waits only for
+the socket to be ready or for a caller to wake it, never inside a read
+or a write, so closing takes a bounded time on every platform. A function
+given to `request_then` or `on_unclaimed` runs on that thread, so it must
+be quick: the client reads and writes nothing until it returns. The queue has no limit of its own, as with
 Node's and asyncio's sockets: a server takes it as fast as it reads, and
 the server's `max_inflight` bounds how many requests it is worth sending
 before reading replies. A write that makes no progress for the request
 timeout ends the connection with `timeout`. `c.close()` still sends what
-is queued, then the WebSocket close, waiting at most 2 seconds for the
-server to take it. When the connection ends, by a read or a write
+is queued, then the WebSocket close, and waits for the server to close
+its side, at most 2 seconds in all; called from a reply's function, it
+returns at once and the client's thread finishes the close. When the connection ends, by a read or a write
 failing, every waiting request fails with the same error, and so does
 every later call. Python's `AsyncClient` and the Node and Java clients
 are built on it.

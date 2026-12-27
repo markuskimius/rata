@@ -23,7 +23,7 @@ import java.util.concurrent.TimeoutException;
  * }</pre>
  *
  * <p>It is rata's own client (the Rust code, through the native library):
- * its reading thread hands each reply to the request it answers. A blocking
+ * its I/O thread hands each reply to the request it answers. A blocking
  * {@link #request} waits on the calling thread; {@link #requestAsync}'s
  * futures are completed on a thread of the client's own, started by the
  * first one. Once the connection breaks (anything but a {@code timeout}),
