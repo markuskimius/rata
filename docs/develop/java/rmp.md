@@ -1,7 +1,7 @@
-# 51. RMP in Java
+# 54. RMP in Java
 
 <!-- nav -->
-[← 50. Getting started with Java](getting-started.md) · [Contents](../../README.md) · [52. The PRICES example →](../rmp/prices.md)
+[← 53. Getting started with Java](getting-started.md) · [Contents](../../README.md) · [55. The PRICES example →](../rmp/prices.md)
 <!-- /nav -->
 
 RMP is one feature of rata's Java library, `rata-rmp`, for Java 17 and
@@ -587,5 +587,5 @@ show its status.
 | `Rmp.VERSION` | This library's version |
 
 <!-- nav -->
-[← 50. Getting started with Java](getting-started.md) · [Contents](../../README.md) · [52. The PRICES example →](../rmp/prices.md)
+[← 53. Getting started with Java](getting-started.md) · [Contents](../../README.md) · [55. The PRICES example →](../rmp/prices.md)
 <!-- /nav -->

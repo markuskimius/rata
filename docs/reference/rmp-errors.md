@@ -1,7 +1,7 @@
-# 72. RMP errors a client sees
+# 75. RMP errors a client sees
 
 <!-- nav -->
-[← 71. The RMP protocol](rmp-protocol.md) · [Contents](../README.md) · [Appendix A. Upgrading →](../upgrading.md)
+[← 74. The RMP protocol](rmp-protocol.md) · [Contents](../README.md) · [Appendix A. Upgrading →](../upgrading.md)
 <!-- /nav -->
 
 Every library reports a failed call with an error code, and a failed
@@ -32,5 +32,5 @@ status `error`, and `status()` raises them, with `invalid_status`, as
 errors. The others fail the connection or the call itself.
 
 <!-- nav -->
-[← 71. The RMP protocol](rmp-protocol.md) · [Contents](../README.md) · [Appendix A. Upgrading →](../upgrading.md)
+[← 74. The RMP protocol](rmp-protocol.md) · [Contents](../README.md) · [Appendix A. Upgrading →](../upgrading.md)
 <!-- /nav -->

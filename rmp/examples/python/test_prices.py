@@ -9,7 +9,7 @@ from __future__ import annotations
 import time
 import unittest
 
-from rata_rmp import Client, ClientOptions, RmpError, ServerOptions
+from rata.rmp import Client, ClientOptions, RmpError, ServerOptions
 
 from prices_server import STALE_AFTER, Prices, make_server
 

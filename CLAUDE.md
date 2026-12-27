@@ -60,6 +60,11 @@ to `BOOK` in `tests/docs.rs`, with glossary and index entries.
   replaceable, so nothing may read meaning from it), `server.rs` (one mio
   network thread, sleep or busy-poll, TLS sniffed per connection, handlers
   must be Send + Sync, slow ones on a worker pool), `client.rs` (blocking),
+  `shared.rs` (`SharedClient`: many threads at once; a reading thread
+  routes replies by id to waiting requests or `request_then` functions;
+  with TLS, the rustls state is behind a lock taken only to encrypt or
+  decrypt, never during socket I/O, and writes take the writer lock
+  first; Python's `AsyncClient` is built on it),
   `pki.rs` (this install's CA and server cert with rcgen; JSON records
   `ca.json`/`host.json` beside them instead of parsing X.509; the CA is
   rebuilt from its saved name and key to sign; never replaced
@@ -129,15 +134,34 @@ to `BOOK` in `tests/docs.rs`, with glossary and index entries.
   what ships (`RMP_REQUIRE_TOOLS=1` fails instead of skipping without
   pkg-config or cmake). `homebrew-formula.sh` writes the tap's `rata-dev`
   formula from the archives; CI installs it with brew from a local tap.
-- `rmp/python/` (`rata-rmp`, Python 3.10+, stdlib only): `_wire.py`
-  (WebSocket, messages, secrets), `client.py` (`Client`, `AsyncClient`),
-  `server.py` (thread per connection, so it can peek to tell TLS from
-  plain), `config.py` (TLS contexts, `rmp.json`), `ids.py`. Tests
-  (`unittest`) need the `rata` and `rmp` binaries (`RATA_BIN`, `RMP_BIN`, or
+- `dev/python/` (its own crate and workspace, `rata-dev-python`, not on
+  crates.io; `rata-dev` on PyPI, imported as `rata`, Python 3.10+): rata-dev
+  for Python, a PyO3 extension (abi3-py310: one wheel per platform) built
+  by maturin (`pyproject.toml`: `module-name = "rata._rata"`,
+  `python-source = "python"`; `build.rs` adds the extension link args so
+  plain `cargo build`/`clippy` link). `src/*.rs` (the native module, like
+  `dev/c/src`: `install.rs` with the monitor and job documents and jobs,
+  `rex.rs`, `datetime.rs`, `rmp.rs`; values cross as tuples, documents and
+  content as JSON text; every wait releases the GIL; handlers and
+  callbacks run on rata's threads with `Python::try_attach`; `Drop` of a
+  server or shared client detaches before joining threads) and
+  `python/rata/` (the API: `__init__.py`, `_install.py` (`Install`,
+  `ServiceState`, `Report`), `rex.py`, `datetime.py`, `rmp.py` (the old
+  `rata_rmp` API: dataclasses, `Checks`, handler dispatch, `AsyncClient`
+  on the native `SharedClient` completing futures with
+  `call_soon_threadsafe`; an `atexit` hook stops servers and closes async
+  clients), `_errors.py` (`Error`, `RmpError`; the native module imports
+  it to raise them), `_rata.pyi` stubs, `py.typed`). Tests (`unittest`,
+  `dev/python/tests`; `scratch.py` makes scratch installs with testsvc)
+  need the module built in place (`maturin develop` in dev/python, in a
+  venv, or `pip install -e dev/python`) and the `rata`, `rmp`,
+  `rata-cron`, `rata-monitor`, and `testsvc` binaries (`*_BIN`, or
   `target/debug`); with mypy installed, a test runs `mypy --strict` over
-  the package (`py.typed`) and the examples. `AsyncClient` has a reader
-  task that routes replies to waiting requests by id. `work/cfg/rmp.json` (`rmp::setup::compile`, written by
-  `rata install`) is what the non-Rust libraries read; it holds no secret.
+  the package and the examples. In `dev/python`: `cargo fmt --check` and
+  `cargo clippy --all-targets -- -D warnings`. `work/cfg/rmp.json`
+  (`rmp::setup::compile`, written by `rata install`) is what the JS and
+  Java libraries read; it holds no secret (Python reads the
+  configuration through the crate).
 - `rmp/js/` (`rata-rmp` on npm, Node 22+, ESM, no dependencies):
   `messages.js` (shared by Node and browsers: messages, ids, secrets),
   `wire.js` (Node WebSocket and HMAC), `client.js`, `server.js` (TLS sniff
@@ -205,7 +229,9 @@ to `BOOK` in `tests/docs.rs`, with glossary and index entries.
   library chapters' `services`, `jobs`, and `rex` and the test programs
   `tests/c/library.c` and `tests/cpp/library.cpp` in a scratch install
   with a monitor copy and jobs); Python:
-  `rmp/python/tests/test_examples.py`; JS: `rmp/js/tests/examples.test.js`
+  `dev/python/tests/test_examples.py` (also the library chapters'
+  `services.py`, `jobs.py`, and `rex.py` in a scratch install with a
+  monitor copy and jobs); JS: `rmp/js/tests/examples.test.js`
   (`.mjs` files; links `node_modules/rata-rmp` to `rmp/js`); Java:
   `ExamplesTest.java` via `rmp/java/test.sh` (`-Xrs` on Windows, since a
   JVM ignores CTRL_BREAK). Package READMEs keep only a quick start, which
@@ -395,7 +421,7 @@ to `BOOK` in `tests/docs.rs`, with glossary and index entries.
    install section or a release workflow. It checks downloads only: ask
    the user to try an installer on a platform you can't run.
 
-The RMP libraries for other languages (C, Python, JavaScript, Java) are
+The libraries for other languages (C, Python, JavaScript, Java) are
 released separately, with tags `rmp-vX.Y.Z`, by `rmp-publish.yml`; see
 `rmp/PUBLISHING.md`. Their GitHub releases are created with
 `--latest=false`, because the README's installer links use
@@ -407,11 +433,18 @@ C library's are in `dev/c`). The C library (rata-dev) release also gets
 `SHA256SUMS` and build attestations, 8 targets (the musl ones built in
 Alpine with `docker run`, then the quick start built and run against
 the archive), and the `homebrew` job pushes `Formula/rata-dev.rb` to the
-tap with the same `HOMEBREW_TAP_TOKEN` as rata's formula. rata-dev is to
+tap with the same `HOMEBREW_TAP_TOKEN` as rata's formula. Python's
+`rata-dev` is 8 abi3 wheels from `PyO3/maturin-action` (manylinux 2.28
+and musllinux 1.2 on x86-64 and ARM64, macOS both, Windows both), each
+imported where the runner can run it (musl in an Alpine container), and
+an sdist that is built and imported once; the `pypi` job publishes them
+by trusted publishing (the `rata-dev` project's publisher must exist on
+PyPI first: `rmp/PUBLISHING.md`). rata-dev is to
 move to rata's own release train (same version, `vX.Y.Z` tag); the
 workflows don't do that yet. Unless a program sets its own name, `info`
-reports `rata-dev X.Y.Z (c)` from the C library, `rata-rmp X.Y.Z (LANG)`
-from the Python, JS, and Java ones, and `rata X.Y.Z` from Rust's.
+reports `rata-dev X.Y.Z (c)` and `rata-dev X.Y.Z (python)` from rata-dev,
+`rata-rmp X.Y.Z (LANG)` from the JS and Java libraries, and `rata X.Y.Z`
+from Rust's.
 
 `release.yml` is generated by `dist` from `dist-workspace.toml`. Run
 `scripts/dist-generate.sh`, never plain `dist generate` and never hand

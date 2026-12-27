@@ -1,7 +1,7 @@
-# 61. Commands
+# 64. Commands
 
 <!-- nav -->
-[← Part V. References](README.md) · [Contents](../README.md) · [62. service.toml →](service-toml.md)
+[← Part V. References](README.md) · [Contents](../README.md) · [65. service.toml →](service-toml.md)
 <!-- /nav -->
 
 Every command of the four programs rata installs: `rata`, `rata-monitor`,
@@ -595,5 +595,5 @@ Windows's graceful stop and the job runners. They are not for users, and
 they may change in any release.
 
 <!-- nav -->
-[← Part V. References](README.md) · [Contents](../README.md) · [62. service.toml →](service-toml.md)
+[← Part V. References](README.md) · [Contents](../README.md) · [65. service.toml →](service-toml.md)
 <!-- /nav -->

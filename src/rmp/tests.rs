@@ -920,3 +920,195 @@ fn client_options_debug_hides_the_secret() {
     assert!(shown.contains("host: \"h\""), "{shown}");
     assert!(!shown.contains(&secret), "{shown}");
 }
+
+// ---------------------------------------------------------------- SharedClient
+
+use super::shared::SharedClient;
+
+fn raw(v: serde_json::Value) -> Box<serde_json::value::RawValue> {
+    serde_json::value::to_raw_value(&v).unwrap()
+}
+
+#[test]
+fn shared_client_many_threads_each_get_their_reply() {
+    let s = start(|o| o.workers = 16);
+    let c = SharedClient::connect(opts(&s)).unwrap();
+    std::thread::scope(|scope| {
+        let handles: Vec<_> = (0..20u64)
+            .map(|i| {
+                let c = &c;
+                scope.spawn(move || {
+                    // The first sent is answered last.
+                    let ms = (20 - i) * 10;
+                    let r = c.request("sleep", &[], Some(&raw(json!(ms)))).unwrap();
+                    assert_eq!(r.content::<u64>().unwrap(), ms);
+                    let r = c.request("echo", &[], Some(&raw(json!(i)))).unwrap();
+                    assert_eq!(r.content::<u64>().unwrap(), i);
+                })
+            })
+            .collect();
+        for h in handles {
+            h.join().unwrap();
+        }
+    });
+    // Warnings and ignore work as with Client.
+    let r = c.request("history", &[], Some(&raw(json!(100)))).unwrap();
+    assert_eq!(r.status, Status::Warn);
+    let r = c
+        .request("history", &["large_range"], Some(&raw(json!(100))))
+        .unwrap();
+    assert_eq!(r.status, Status::Ok);
+    c.close();
+    assert_eq!(c.request("ping", &[], None).unwrap_err().code, "closed");
+}
+
+#[test]
+fn shared_client_callbacks_cancel_and_unclaimed_replies() {
+    let s = start(|_| {});
+    let c = SharedClient::connect(opts(&s)).unwrap();
+    let (tx, rx) = std::sync::mpsc::channel();
+    let t = tx.clone();
+    c.request_then("sleep", &[], Some(&raw(json!(200))), move |r| {
+        t.send(("slow", r)).unwrap();
+    })
+    .unwrap();
+    let t = tx.clone();
+    c.request_then("echo", &[], Some(&raw(json!("fast"))), move |r| {
+        t.send(("fast", r)).unwrap();
+    })
+    .unwrap();
+    let (first, r) = rx.recv().unwrap();
+    assert_eq!(
+        (first, r.unwrap().content::<String>().unwrap()),
+        ("fast", "fast".into())
+    );
+    assert_eq!(rx.recv().unwrap().0, "slow");
+
+    // A cancelled request's reply is dropped: neither its function nor recv sees it.
+    let t = tx.clone();
+    let id = c
+        .request_then("sleep", &[], Some(&raw(json!(100))), move |r| {
+            t.send(("cancelled", r)).unwrap();
+        })
+        .unwrap();
+    assert!(c.cancel(&id));
+    assert!(!c.cancel(&id));
+    std::thread::sleep(Duration::from_millis(300));
+    assert!(rx.try_recv().is_err());
+    assert_eq!(
+        c.recv_timeout(Duration::from_millis(50)).unwrap_err().code,
+        code::TIMEOUT
+    );
+
+    // Replies to send go to recv, in the order they arrive.
+    let slow = raw(json!(150));
+    c.send(&Outgoing {
+        topic: "sleep",
+        id: Some("a"),
+        ignore: &[],
+        content: Some(&slow),
+    })
+    .unwrap();
+    c.send(&Outgoing {
+        topic: "echo",
+        id: Some("b"),
+        ignore: &[],
+        content: None,
+    })
+    .unwrap();
+    assert_eq!(c.recv().unwrap().id.as_deref(), Some("b"));
+    assert_eq!(c.recv().unwrap().id.as_deref(), Some("a"));
+
+    // Or to a function, which also hears of the end.
+    let (utx, urx) = std::sync::mpsc::channel();
+    c.on_unclaimed(move |r| utx.send(r.map(|r| r.id).map_err(|e| e.code)).unwrap());
+    c.send(&Outgoing {
+        topic: "ping",
+        id: Some("p"),
+        ignore: &[],
+        content: None,
+    })
+    .unwrap();
+    assert_eq!(urx.recv().unwrap(), Ok(Some("p".into())));
+    // A request that times out leaves the connection usable.
+    let err = c
+        .request_timeout(
+            "sleep",
+            &[],
+            Some(&raw(json!(300))),
+            Duration::from_millis(50),
+        )
+        .unwrap_err();
+    assert_eq!(err.code, code::TIMEOUT);
+    assert_eq!(c.request("ping", &[], None).unwrap().status, Status::Ok);
+    s.stop();
+    assert_eq!(urx.recv().unwrap(), Err(code::SHUTDOWN.to_string()));
+}
+
+#[test]
+fn shared_client_end_fails_every_waiter() {
+    let s = start(|o| o.workers = 8);
+    let c = SharedClient::connect(opts(&s)).unwrap();
+    let (tx, rx) = std::sync::mpsc::channel();
+    for _ in 0..5 {
+        let t = tx.clone();
+        c.request_then("sleep", &[], Some(&raw(json!(2000))), move |r| {
+            t.send(r.map(|_| ()).map_err(|e| e.code)).unwrap();
+        })
+        .unwrap();
+    }
+    std::thread::sleep(Duration::from_millis(100));
+    // Stopping waits for the handlers; the clients hear the abort first.
+    let stopper = std::thread::spawn(move || s.stop());
+    let ends: Vec<_> = (0..5).map(|_| rx.recv().unwrap().unwrap_err()).collect();
+    assert!(ends.iter().all(|e| e == code::SHUTDOWN), "{ends:?}");
+    assert_eq!(
+        c.request("ping", &[], None).unwrap_err().code,
+        code::SHUTDOWN
+    );
+    assert_eq!(c.recv().unwrap_err().code, code::SHUTDOWN);
+    assert!(c.is_closed());
+    stopper.join().unwrap();
+
+    // Closing fails the waiters with `closed`.
+    let s = start(|_| {});
+    let c = SharedClient::connect(opts(&s)).unwrap();
+    let t = tx.clone();
+    c.request_then("sleep", &[], Some(&raw(json!(1000))), move |r| {
+        t.send(r.map(|_| ()).map_err(|e| e.code)).unwrap();
+    })
+    .unwrap();
+    c.close();
+    assert_eq!(rx.recv().unwrap(), Err("closed".to_string()));
+    c.close(); // again: nothing to do
+}
+
+#[test]
+fn shared_client_tls_and_secret() {
+    let ours = cert();
+    let secret = auth::new_secret();
+    let s = start(|o| {
+        o.tls = Some(ours.server.clone());
+        o.secrets = vec![with_secret(&secret)];
+        o.workers = 4;
+    });
+    let mut o = ClientOptions::new("localhost", s.local_addrs()[0].port());
+    o.tls = Some(ours.trust.clone());
+    o.secret = Some(secret);
+    let c = SharedClient::connect(o).unwrap();
+    assert!(c.challenged());
+    let big = "x".repeat(200_000);
+    std::thread::scope(|scope| {
+        for i in 0..8u64 {
+            let (c, big) = (&c, &big);
+            scope.spawn(move || {
+                let r = c.request("echo", &[], Some(&raw(json!(big)))).unwrap();
+                assert_eq!(r.content::<String>().unwrap().len(), big.len());
+                let r = c.request("sleep", &[], Some(&raw(json!(i * 10)))).unwrap();
+                assert_eq!(r.content::<u64>().unwrap(), i * 10);
+            });
+        }
+    });
+    let st = c.status().unwrap_err();
+    assert_eq!(st.code, code::UNKNOWN_TOPIC);
+}

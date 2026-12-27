@@ -1,11 +1,12 @@
-# 47. RMP in Python
+# 50. RMP in Python
 
 <!-- nav -->
-[← 46. Getting started with Python](getting-started.md) · [Contents](../../README.md) · [48. Getting started with JavaScript →](../js/getting-started.md)
+[← 49. Evaluating REX](rex.md) · [Contents](../../README.md) · [51. Getting started with JavaScript →](../js/getting-started.md)
 <!-- /nav -->
 
-RMP is one feature of rata's Python library, the `rata-rmp` package: a
-blocking client, an asyncio client, and a server. [Getting started with
+RMP is one feature of rata-dev for Python: `rata.rmp`, a blocking
+client, an asyncio client, and a server, on the same Rust code as rata's
+own services and clients. [Getting started with
 Python](getting-started.md) covers installing it, setting up a project,
 and a first program. This chapter builds the PRICES example service and
 its clients; the chapters of [RMP in depth](../rmp/prices.md)
@@ -23,7 +24,7 @@ A service with one topic, run by hand:
 
 <!-- example: rmp/examples/python/quickstart.py#server -->
 ```python
-from rata_rmp import Request, Server, ServerOptions
+from rata.rmp import Request, Server, ServerOptions
 
 server = Server(ServerOptions(service="HELLO", listen=[f"127.0.0.1:{PORT}"]))
 
@@ -40,7 +41,7 @@ And a client for it:
 
 <!-- example: rmp/examples/python/quickstart.py#client -->
 ```python
-from rata_rmp import Client, ClientOptions
+from rata.rmp import Client, ClientOptions
 
 with Client.connect(ClientOptions("127.0.0.1", PORT)) as client:
     reply = client.request("hello", "world")
@@ -84,16 +85,19 @@ def connect_direct(port: int) -> Client:
 ```
 
 `ClientOptions` fields: `host`, `port` (7767), `tls` (`"plain"`,
-`"default"`, or a PEM file whose authorities alone are trusted),
-`own_ca_dir`, `secret` (the secret's text, `rmp1_…`), `connect_timeout`
-(5.0 s), `request_timeout` (10.0 s), `max_message`, `partition` (for
-generated ids), `nodelay`.
+`"default"`, the path of a PEM file whose authorities alone are trusted,
+or a `ClientTls` from `client_tls`), `own_ca_dir`, `secret` (the
+secret's text, `rmp1_…`), `connect_timeout` (5.0 s), `request_timeout`
+(10.0 s), `max_message`, `partition` (for generated ids), `nodelay`.
+`ClientOptions.for_service(name)` fills them in from the install, as
+connecting by name does.
 
 `read_secrets(path)` returns the secrets in a `.secret` file, in order; a
 client proves the first.
 
-`Client` is a context manager; `close()` closes the connection. Use a
-client from one thread at a time.
+`Client` is a context manager; `close()` closes the connection. Calls on
+one client from several threads take turns; for requests from many
+threads at once, use `AsyncClient` (or a client per thread).
 
 ## Sending requests
 
@@ -142,8 +146,11 @@ def show_prices(client: Client, symbols: list[str]) -> None:
 Anything that keeps a request from getting a reply (no connection, a
 wrong secret, a timeout, the service stopping) raises `RmpError`, whose
 `code` is one of those in [Errors a client sees](../../reference/rmp-errors.md).
-Replies with status `warn` or `error` are not exceptions: they are
-answers. The client's `main`:
+After any of them but `timeout`, the connection is over, and every later
+call raises the same error. Replies with status `warn` or `error` are not
+exceptions: they are answers. A call waits with Python's GIL released, so
+other threads run meanwhile; `^C` takes effect when it returns (its
+timeouts bound the wait). The client's `main`:
 
 <!-- example: rmp/examples/python/prices_client.py#main -->
 ```python
@@ -166,10 +173,10 @@ def main(argv: list[str]) -> int:
 ### asyncio
 
 `AsyncClient` has the same calls, awaited, and closes at the end of an
-`async with`. A task of its own reads the connection and hands each reply
-to the request waiting for its id, so any number of `request` calls can
-be awaited at once, as with `asyncio.gather`, from any task on the event
-loop that connected:
+`async with`. A thread of its own reads the connection and hands each
+reply to the request waiting for its id, completing its future on the
+event loop, so any number of `request` calls can be awaited at once, as
+with `asyncio.gather`, from any task on the event loop that connected:
 
 <!-- example: rmp/examples/python/prices_async.py#async -->
 ```python
@@ -227,7 +234,7 @@ A `Server` takes `ServerOptions`. In the service, they come from `rata
 install`'s settings, by name (`ServerOptions.for_service("PRICES")`, see
 [Running under rata](#running-under-rata)); in tests, they are written out.
 `server` is the program name the `info` topic reports (by default
-`rata-rmp X.Y.Z (python)`, with the library's version):
+`rata-dev X.Y.Z (python)`, with the library's version):
 
 <!-- example: rmp/examples/python/prices_server.py#server -->
 ```python
@@ -235,11 +242,13 @@ options.server = "prices-example 1.0"  # what `info` reports as the program
 server = Server(options)
 ```
 
-`@server.topic(name)` registers a handler. It gets a `Request` (`content`,
-`content_json`, `ignore`, `secret`: the name of the secret file the client
-proved, or `None`) and returns any JSON value, or `None`, for an `ok`
-reply; or a `Reply`. `Reply.failure(code, message, detail)` is a reply
-with one error:
+`@server.topic(name)` registers a handler; a name that isn't valid, is
+built in, or is already taken raises `ValueError`. It gets a `Request`
+(`content`, `content_json`, `ignore`, `secret`: the name of the secret
+file the client proved, or `None`; `peer`; a `null` content reads as no
+content) and returns any JSON value, or `None`, for an `ok` reply; or a
+`Reply`. `Reply.failure(code, message, detail)` is a reply with one
+error:
 
 <!-- example: rmp/examples/python/prices_server.py#price -->
 ```python
@@ -255,9 +264,13 @@ def price(req: Request) -> Reply | dict[str, Any]:
     return {"symbol": symbol, "price": value}
 ```
 
-An exception in a handler becomes a `handler_failed` reply with the
-exception's text, and the server goes on. `server.start()` listens and
-returns; the server runs on its own threads until `server.stop()`.
+An exception in a handler, or a result that isn't JSON, becomes a
+`handler_failed` reply with the exception's text, and the server goes on.
+`server.start()` listens and returns (or raises `RmpError`
+`connect_failed` if it can't listen, such as on a port in use); the
+server runs on its own threads until `server.stop()`, which aborts every
+client with `shutdown` and waits for the handlers still running, so none
+runs after it returns. Add topics before `start()`.
 
 ## Warnings and errors
 
@@ -312,10 +325,13 @@ def set_price(client: Client, symbol: str, price: float, confirmed: bool) -> boo
 
 ## Slow work
 
-([The ideas](../rmp/slow-work.md).) The server reads each connection on its
-own thread, and runs a handler there unless it is `slow=True`; slow
-handlers run on a pool of `workers` threads (2 by default), so a slow
-`report` doesn't hold up the next request on the same connection.
+([The ideas](../rmp/slow-work.md).) The server reads every connection on
+one network thread, and runs a handler there unless it is `slow=True`:
+while one runs, no other client is served, so a handler there must be
+quick. Slow handlers run on a pool of `workers` threads (2 by default),
+so a slow `report` holds up neither the next request on the same
+connection nor other clients. Each handler takes Python's GIL while it
+runs.
 
 <!-- example: rmp/examples/python/prices_server.py#report -->
 ```python
@@ -374,9 +390,15 @@ install`'s settings, on both ends. Written out:
   `own_ca_dir`; `tls="/path/ca.crt"` trusts only that file's;
   `tls="plain"` turns TLS off. `secret` is the secret's text (the first
   one in the file: `read_secrets(path)[0]`; see [Connecting](#connecting)).
+- Client: `client_tls(ca_file=None, own_dir=None)` makes a `ClientTls`
+  for `tls=` from the same choices, ready to reuse (`"default"` and file
+  paths are kept loaded too, while their files are unchanged).
 - Server: `ServerOptions(tls=server_tls(cert_file, key_file), secrets=[(name,
-  text), ...])`. `server_tls` makes the `ssl.SSLContext` from PEM files;
-  `name` is what `req.secret` reports.
+  text), ...])`. `server_tls` makes a `ServerTls` from PEM files; `name`
+  is what `req.secret` reports. A server with TLS still serves plain
+  connections from this machine. Options from `for_service` also pick up
+  new certificates and secrets after `rata install`, from the next
+  connection on.
 
 ## Testing
 
@@ -470,7 +492,7 @@ port   = 7770
 secret = "prices.secret"
 ```
 
-- `python3` must be on `PATH` for rata, with `rata-rmp` installed. A
+- `python3` must be on `PATH` for rata, with `rata-dev` installed. A
   virtual environment's Python, given by its full path, keeps the service's
   packages its own.
 - **macOS:** the python.org and Homebrew builds of Python re-launch
@@ -504,10 +526,11 @@ show its status.
 | `ServiceStatus.ok/warn/error(summary, **fields)` | A status |
 | `Level`, `LEVELS`, `IssueLevel` | The level names (`"ok"`, `"warn"`, `"error"`), as types and in order |
 | `Handler`, `StatusHandler` | The handlers' types, for annotations |
-| `RmpError` (`code`, `message`) | Every failure a client raises |
-| `client_tls(…)`, `server_tls(cert, key)` | `ssl.SSLContext`s |
-| `new_secret()` | A new secret's text |
+| `RmpError` (`code`, `message`), a `rata.Error` | Every failure a client raises |
+| `client_tls(…)`, `server_tls(cert, key)` | TLS settings: `ClientTls`, `ServerTls` |
+| `new_secret()`, `proof(secret, nonce)` | A new secret's text; the proof a client sends |
+| `IdGen(prefix=None, partition=None)`, `default_id_prefix(user=None)` | Generated request ids |
 
 <!-- nav -->
-[← 46. Getting started with Python](getting-started.md) · [Contents](../../README.md) · [48. Getting started with JavaScript →](../js/getting-started.md)
+[← 49. Evaluating REX](rex.md) · [Contents](../../README.md) · [51. Getting started with JavaScript →](../js/getting-started.md)
 <!-- /nav -->

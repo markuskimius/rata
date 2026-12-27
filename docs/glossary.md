@@ -263,8 +263,10 @@ How rata writes times: local time with nanoseconds, the UTC offset, and a mark f
 
 rata's libraries for developers. For C and C++ it is librata (`rata.h`,
 `rata.hpp`), with release archives `rata-dev-X.Y.Z-TARGET` and the
-Homebrew formula `rata-dev`; Rust programs use the `rata` crate. See
-[Developing with rata](develop/overview.md).
+Homebrew formula `rata-dev`; for Python it is the `rata-dev` package on
+PyPI, imported as `rata` (it was `rata-rmp`, with RMP only, up to 0.0.6);
+Rust programs use the `rata` crate. See [Developing with
+rata](develop/overview.md).
 
 ### Remote service
 
@@ -307,8 +309,9 @@ prints the reply; its exit code follows the reply's status. See
 ### `rmp.json`
 
 `work/cfg/rmp.json`, which `rata install` writes from `service.toml`: every
-RMP service's settings, resolved, for the libraries other than Rust's. It
-holds no secret. See [Files and directories](reference/files.md#rmpjson).
+RMP service's settings, resolved, for the JavaScript and Java libraries
+(the others read `service.toml` through the rata crate). It holds no
+secret. See [Files and directories](reference/files.md#rmpjson).
 
 ### rpath
 

@@ -115,7 +115,22 @@ ids).
 `client.close()` closes the connection politely; dropping a `Client`
 closes it without the close message. Every call takes `&mut self`, so a
 client is used from one thread at a time; to share one, put it in a
-`Mutex`.
+`Mutex`, or use a `SharedClient` instead.
+
+`rata::rmp::shared::SharedClient` is a client that many threads use at
+once: it reads the connection on a thread of its own and hands each reply
+to the request waiting for its id, so a slow reply holds up no other
+request. `SharedClient::connect(opts)` (or `connect_service(name)`, or
+`from_client(client)`) connects as `Client` does; `c.request(topic,
+&ignore, content)` takes `&self` and waits up to the request timeout;
+`c.request_then(topic, &ignore, content, f)` returns the id at once and
+calls `f` with the reply (or the error that ended the connection) on the
+reading thread, which is how an event loop waits without a thread per
+request, and `c.cancel(&id)` stops waiting; `c.send` and `c.recv` work
+alongside, with `c.on_unclaimed(f)` to have replies no request waits for
+passed to `f`. When the connection ends, every waiting request fails with
+the same error, and so does every later call. Python's `AsyncClient` is
+built on it.
 
 ## Sending requests
 
@@ -664,6 +679,7 @@ changed them, so a new secret needs no restart.
 | `client.send(&Outgoing { topic, id, ignore, content })`, `client.recv()` | Several in flight; replies in any order |
 | `client.status()` | The service's `ServiceStatus` |
 | `client.close()` | Close |
+| `SharedClient::connect(opts)`, `c.request(…)`, `c.request_then(…, f)`, `c.cancel(id)`, `c.send(…)`, `c.recv()`, `c.on_unclaimed(f)`, `c.close()` | A client many threads use at once (`rata::rmp::shared`) |
 | `ClientOptions::new(host, port)` and its fields | How to connect |
 | `reply.status`, `reply.error`, `reply.id`, `reply.content::<T>()`, `reply.content_raw()` | A reply |
 | `Topics::new()`, `topics.add(name, f)`, `topics.add_slow(name, f)` | Register handlers: `&Request` → `Reply` |

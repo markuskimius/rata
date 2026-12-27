@@ -93,14 +93,18 @@ implemented in rata and the RMP libraries; the protocol is a draft.
 
 ## Libraries in other languages
 
-- **Two families.** Rust, C, and C++ share the Rust core: C through a C
-  interface over `rata::rmp` (opaque handles, JSON as UTF-8 strings,
-  `rmp_error` with code and message, thread-safe callbacks, an ABI
-  version), C++ through a header-only wrapper. Python, Java, and
-  JavaScript are written natively, because their users expect plain
+- **Two families.** Rust, C, C++, and Python share the Rust core: C
+  through a C interface over `rata::rmp` (opaque handles, JSON as UTF-8
+  strings, `rmp_error` with code and message, thread-safe callbacks, an
+  ABI version), C++ through a header-only wrapper, and Python through a
+  PyO3 extension (abi3 wheels, one per platform; its asyncio client sits
+  on `rata::rmp::shared::SharedClient`, whose reading thread completes
+  each request's future). Python was written natively at first, and moved
+  onto the core with rata-dev, so that one implementation serves it. Java
+  and JavaScript are written natively, because their users expect plain
   packages and browsers can't load native code.
 - **aws-lc-rs only matters to the Rust family.** The other languages use
-  their own TLS (Python `ssl`, the JDK, Node and browsers) and only need to
+  their own TLS (the JDK, Node and browsers) and only need to
   match the wire: TLS 1.3, HMAC-SHA256, base64url, SHA-1 for the
   WebSocket handshake, JSON. AWS-LC's symbols are prefixed
   (`aws_lc_0_48_0_…`), so C and C++ programs that also link OpenSSL don't
@@ -117,9 +121,10 @@ implemented in rata and the RMP libraries; the protocol is a draft.
   served over HTTPS, where `crypto.subtle` is unavailable.
 - **Packages**: `rata` with feature `rmp` (crates.io `rmp` is taken),
   `librata` (rata-dev, which grew from `librata_rmp`) and headers in the
-  GitHub release, `rata-rmp` on PyPI and
-  npm (`rmp` and `rata` are taken there), and `rata-rmp` on Maven Central
-  (under the owner's `io.github` group).
+  GitHub release, `rata-dev` on PyPI (which grew from `rata-rmp`; it is
+  imported as `rata`, though PyPI's `rata` is someone else's), `rata-rmp`
+  on npm (`rmp` and `rata` are taken there), and `rata-rmp` on Maven
+  Central (under the owner's `io.github` group).
 - **Consistency**: `docs/reference/rmp-protocol.md` is the authority; a conformance suite
   (`rmp/conformance/`, scripted frames and expected answers) runs against
   every server, every client runs against the Rust server, and a CI job

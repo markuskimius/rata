@@ -1,7 +1,7 @@
-# 66. Files and directories
+# 69. Files and directories
 
 <!-- nav -->
-[← 65. archive.toml](archive-toml.md) · [Contents](../README.md) · [67. Environment variables →](environment.md)
+[← 68. archive.toml](archive-toml.md) · [Contents](../README.md) · [70. Environment variables →](environment.md)
 <!-- /nav -->
 
 Everything rata reads and writes is under the install's root, `$RATA`.
@@ -84,8 +84,9 @@ next one.
 ## `rmp.json`
 
 `work/cfg/rmp.json`, written by `rata install`, holds every RMP service's
-settings resolved, for the RMP libraries in C, C++, Python, JavaScript,
-and Java, which need no TOML parser then. It names secret files but holds
+settings resolved, for the RMP libraries in JavaScript and Java, which
+need no TOML parser then (rata-dev for C, C++, and Python reads
+`service.toml` through the rata crate). It names secret files but holds
 no secret.
 
 | Field | Meaning |
@@ -320,5 +321,5 @@ and unique even when clocks go back. File names use local time without
 the offset.
 
 <!-- nav -->
-[← 65. archive.toml](archive-toml.md) · [Contents](../README.md) · [67. Environment variables →](environment.md)
+[← 68. archive.toml](archive-toml.md) · [Contents](../README.md) · [70. Environment variables →](environment.md)
 <!-- /nav -->

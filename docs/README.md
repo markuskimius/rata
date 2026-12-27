@@ -104,44 +104,47 @@ place to start.
 *Python*
 
 - [46. Getting started with Python](develop/python/getting-started.md)
-- [47. RMP in Python](develop/python/rmp.md)
+- [47. The install and its services](develop/python/install-and-services.md)
+- [48. The monitor and jobs](develop/python/monitor-and-jobs.md)
+- [49. Evaluating REX](develop/python/rex.md)
+- [50. RMP in Python](develop/python/rmp.md)
 
 *JavaScript*
 
-- [48. Getting started with JavaScript](develop/js/getting-started.md)
-- [49. RMP in JavaScript](develop/js/rmp.md)
+- [51. Getting started with JavaScript](develop/js/getting-started.md)
+- [52. RMP in JavaScript](develop/js/rmp.md)
 
 *Java*
 
-- [50. Getting started with Java](develop/java/getting-started.md)
-- [51. RMP in Java](develop/java/rmp.md)
+- [53. Getting started with Java](develop/java/getting-started.md)
+- [54. RMP in Java](develop/java/rmp.md)
 
 *RMP in depth (all languages)*
 
-- [52. The PRICES example](develop/rmp/prices.md)
-- [53. Connecting](develop/rmp/connecting.md)
-- [54. Sending requests](develop/rmp/sending-requests.md)
-- [55. Serving topics](develop/rmp/serving-topics.md)
-- [56. Warnings and errors](develop/rmp/warnings-and-errors.md)
-- [57. Slow work](develop/rmp/slow-work.md)
-- [58. Reporting status](develop/rmp/status.md)
-- [59. Testing a service](develop/rmp/testing.md)
-- [60. Running your service under rata](develop/rmp/running-under-rata.md)
+- [55. The PRICES example](develop/rmp/prices.md)
+- [56. Connecting](develop/rmp/connecting.md)
+- [57. Sending requests](develop/rmp/sending-requests.md)
+- [58. Serving topics](develop/rmp/serving-topics.md)
+- [59. Warnings and errors](develop/rmp/warnings-and-errors.md)
+- [60. Slow work](develop/rmp/slow-work.md)
+- [61. Reporting status](develop/rmp/status.md)
+- [62. Testing a service](develop/rmp/testing.md)
+- [63. Running your service under rata](develop/rmp/running-under-rata.md)
 
 **[Part V. References](reference/README.md)**
 
-- [61. Commands](reference/commands.md)
-- [62. service.toml](reference/service-toml.md)
-- [63. monitor.toml](reference/monitor-toml.md)
-- [64. cron.toml](reference/cron-toml.md)
-- [65. archive.toml](reference/archive-toml.md)
-- [66. Files and directories](reference/files.md)
-- [67. Environment variables](reference/environment.md)
-- [68. Exit codes](reference/exit-codes.md)
-- [69. REX built-in functions](reference/rex-functions.md)
-- [70. REX error codes](reference/rex-errors.md)
-- [71. The RMP protocol](reference/rmp-protocol.md)
-- [72. RMP errors a client sees](reference/rmp-errors.md)
+- [64. Commands](reference/commands.md)
+- [65. service.toml](reference/service-toml.md)
+- [66. monitor.toml](reference/monitor-toml.md)
+- [67. cron.toml](reference/cron-toml.md)
+- [68. archive.toml](reference/archive-toml.md)
+- [69. Files and directories](reference/files.md)
+- [70. Environment variables](reference/environment.md)
+- [71. Exit codes](reference/exit-codes.md)
+- [72. REX built-in functions](reference/rex-functions.md)
+- [73. REX error codes](reference/rex-errors.md)
+- [74. The RMP protocol](reference/rmp-protocol.md)
+- [75. RMP errors a client sees](reference/rmp-errors.md)
 
 **Appendices**
 

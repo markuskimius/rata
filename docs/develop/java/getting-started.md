@@ -1,7 +1,7 @@
-# 50. Getting started with Java
+# 53. Getting started with Java
 
 <!-- nav -->
-[← 49. RMP in JavaScript](../js/rmp.md) · [Contents](../../README.md) · [51. RMP in Java →](rmp.md)
+[← 52. RMP in JavaScript](../js/rmp.md) · [Contents](../../README.md) · [54. RMP in Java →](rmp.md)
 <!-- /nav -->
 
 rata's Java library is `rata-rmp`, on Maven Central as
@@ -207,5 +207,5 @@ Java](rmp.md#testing) shows how, for the PRICES example service.
   service as one jar, and the `service.toml` entry that runs it.
 
 <!-- nav -->
-[← 49. RMP in JavaScript](../js/rmp.md) · [Contents](../../README.md) · [51. RMP in Java →](rmp.md)
+[← 52. RMP in JavaScript](../js/rmp.md) · [Contents](../../README.md) · [54. RMP in Java →](rmp.md)
 <!-- /nav -->

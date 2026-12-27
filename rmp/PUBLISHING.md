@@ -1,13 +1,13 @@
 # Publishing the RMP libraries
 
-`.github/workflows/rmp-publish.yml` builds and publishes the RMP libraries
+`.github/workflows/rmp-publish.yml` builds and publishes rata's libraries
 for other languages, all with one version:
 
 | Package | Where |
 |---|---|
 | rata-dev for C and C++ (`librata`, from `dev/c`) | archives `rata-dev-X.Y.Z-TARGET` for 8 targets (Linux with glibc and with musl, macOS, Windows) on a GitHub Release `rmp-vX.Y.Z`, with `SHA256SUMS` and build attestations; the musl ones are built in Alpine with `docker run` |
 | `rata-dev` (C, C++) | a Homebrew formula in the tap, for the macOS and Linux (glibc) archives |
-| `rata-rmp` (Python) | PyPI |
+| `rata-dev` (Python, from `dev/python`; imported as `rata`) | PyPI: an abi3 wheel (every Python from 3.10) for each of 8 targets (Linux x86-64 and ARM64 as manylinux 2.28 and musllinux 1.2, macOS x86-64 and arm64, Windows x86-64 and ARM64), built by maturin, and an sdist |
 | `rata-rmp` (JavaScript) | npm |
 | `rata-rmp` (Java), group `io.github.OWNER` | Maven Central |
 
@@ -25,8 +25,9 @@ rata itself (see CLAUDE.md, "Releasing").
    still work (they use GitHub's latest release, which must stay rata's).
 
 The tag must match the packages' version. Each destination publishes as
-soon as its own package is built: the GitHub Release once all six C builds
-are done, and PyPI, npm, and Maven Central once theirs are. A version
+soon as its own package is built: the GitHub Release once all eight C builds
+are done, PyPI once all eight wheels and the sdist are, and npm and Maven
+Central once theirs are. A version
 already published is skipped, so after a partial failure the whole
 workflow can be re-run. The library releases are never marked "Latest" on GitHub: rata's
 installers are downloaded from `releases/latest`, so that must stay a rata
@@ -44,10 +45,26 @@ fix to the workflow itself needs the tag moved (or a new version).
 create `pypi`, `npm`, and `maven-central`, each with a deployment rule
 allowing only tags matching `rmp-v*`.
 
-**PyPI** (no stored token). On pypi.org, under Your projects → Publishing,
-add a pending trusted publisher: project `rata-rmp`, owner `OWNER`,
-repository `rata`, workflow `rmp-publish.yml`, environment `pypi`. The
-first release creates the project.
+**PyPI** (no stored token). Python's package is `rata-dev`, a new
+project (up to 0.0.6 it was the pure-Python `rata-rmp`, which is no longer
+published). Before the first release that has it, add a pending trusted
+publisher for it, so the workflow's first upload creates the project:
+
+1. Sign in to pypi.org with the account that owns `rata-rmp`.
+2. Open Your account → Publishing (`https://pypi.org/manage/account/publishing/`).
+3. Under "Add a new pending publisher", on the GitHub tab, fill in:
+   PyPI Project Name `rata-dev`; Owner `OWNER`; Repository name `rata`;
+   Workflow name `rmp-publish.yml`; Environment name `pypi`. Add it.
+4. Push the release tag soon: a pending publisher doesn't reserve the
+   name, and someone else could register `rata-dev` first (it was free
+   when this was written). The first `rmp-v*` tag's `pypi` job creates the
+   project; the pending publisher then becomes the project's trusted
+   publisher.
+
+The `pypi` environment's tag rule (below) stays as it is. `rata-rmp`'s own
+trusted publisher can stay, or be removed; its last release stays
+installable. Optionally, edit `rata-rmp`'s description on PyPI to point to
+`rata-dev`.
 
 **npm** (no stored token after the first release). Trusted publishing
 can't create a package, so publish the first version by hand:

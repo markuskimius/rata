@@ -4,7 +4,8 @@
 //! programming guide, with tested examples.
 //!
 //! - [`server`]: a server that answers requests on topics.
-//! - [`client`]: a blocking client.
+//! - [`client`]: a blocking client; [`shared`]: a client many threads
+//!   can use at once, each waiting for its own reply.
 //! - [`msg`]: the messages; [`ws`]: WebSocket framing; [`auth`]: secrets
 //!   and the challenge/response; [`id`]: generated request ids.
 //! - [`status`]: the `status` topic convention (`level` and `summary`).
@@ -29,6 +30,7 @@ pub mod pki;
 pub mod sched;
 pub mod server;
 pub mod setup;
+pub mod shared;
 pub mod signal;
 pub mod sock;
 pub mod status;

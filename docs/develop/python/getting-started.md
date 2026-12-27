@@ -1,29 +1,51 @@
 # 46. Getting started with Python
 
 <!-- nav -->
-[← 45. RMP in C++](../cpp/rmp.md) · [Contents](../../README.md) · [47. RMP in Python →](rmp.md)
+[← 45. RMP in C++](../cpp/rmp.md) · [Contents](../../README.md) · [47. The install and its services →](install-and-services.md)
 <!-- /nav -->
 
-This chapter sets up a Python project that uses rata, and ends with a
-first program: one that asks a service of your rata install for its
-status.
+rata-dev for Python is rata's library for Python, part of rata-dev,
+rata's libraries for developers. It is a native extension over the Rust
+code that rata itself runs, so a Python program gets the same behavior as
+rata's own commands. This chapter installs the library, writes and runs a
+first program, and sets up a project. The chapters after it cover what
+the library offers.
 
 ## The library
 
-rata's library for Python is the `rata-rmp` package on PyPI; you import
-it as `rata_rmp`. Today it offers one thing: RMP, the rata messaging
-protocol, with a blocking client, an asyncio client, and a server. The
-next chapter, [RMP in Python](rmp.md), covers it. A later release will
-add more to the library, under a new name.
+The library offers what the [rata crate](../rust/crate.md) offers Rust
+programs, as `librata` does for C:
+
+- **A rata install and its services** (`rata.Install`): its folders and
+  its `service.toml`, which services are running, and starting, stopping,
+  and restarting them, as `rata status`, `rata start`, `rata stop`, and
+  `rata restart` do ([The install and its
+  services](install-and-services.md)).
+- **The monitor and jobs**: the documents `rata mon --json` and `rata job
+  --json` print, and starting and stopping jobs, as `rata job` does ([The
+  monitor and jobs](monitor-and-jobs.md)).
+- **REX** (`rata.rex`): evaluating an expression, and rendering a TOML
+  template, as `rata install` does ([Evaluating REX](rex.md)). The [rata
+  datetime format](../../intro/conventions.md#the-rata-datetime-format)
+  too (`rata.datetime`).
+- **[RMP](../../rmp/what-is-rmp.md)** (`rata.rmp`), the rata messaging
+  protocol: a blocking client, an asyncio client, and a server, TLS and
+  secrets, connecting to a service by its name in a rata install, and the
+  [`status` topic](../../rmp/status.md) ([RMP in Python](rmp.md)).
+
+The package is `rata-dev` on PyPI, and you import it as `rata`. Every
+failure is a `rata.Error`, with a `code` a program can test and a
+`message` for people; RMP's are `rata.rmp.RmpError`, a subclass.
 
 ## Requirements
 
-- **Python 3.10 or later**, on Linux, macOS, or Windows. The package uses
-  the standard library only, so it brings in no other packages.
-- **A rata install**, for programs that connect to services by name, as
-  the first program here does. [Installing rata](../../intro/installing.md)
-  and [the tour](../../intro/tour.md) set one up. Tests that start their
-  own server need no install.
+- **Python 3.10 or later**, on Linux (x86-64 and ARM64, with glibc 2.28
+  or later, or musl), macOS 11 and later (Intel and Apple silicon), or
+  Windows (x86-64 and ARM64). The package needs no other packages.
+- **A rata install**, for programs that work with one, as the first
+  program here does. [Installing rata](../../intro/installing.md) and
+  [the tour](../../intro/tour.md) set one up. Tests that start their own
+  server need no install.
 
 ## Installing
 
@@ -33,31 +55,63 @@ own packages and versions:
 ```sh
 python3 -m venv .venv
 . .venv/bin/activate          # Windows: .venv\Scripts\activate
-pip install rata-rmp
+pip install rata-dev
 ```
 
-Check it:
+pip picks the wheel for your platform: one wheel per platform serves
+every Python from 3.10 (an abi3 wheel), and none needs Rust or a
+compiler. Check it:
 
 ```console
-$ python -c "import rata_rmp; print(rata_rmp.__version__)"
+$ python -c "import rata; print(rata.version())"
 0.0.6
 ```
 
 The library is young: before 1.0, any release may change its API. Pin
-the version you test with (`rata-rmp==0.0.6`), and read the
+the version you test with (`rata-dev==0.0.6`), and read the
 [changelog](../../../CHANGELOG.md) before moving to a newer one.
 
-If you use [uv](https://docs.astral.sh/uv/), `uv add rata-rmp` adds the
+If you use [uv](https://docs.astral.sh/uv/), `uv add rata-dev` adds the
 package to the project and its virtual environment in one step.
+
+**The name `rata`.** An unrelated project on PyPI, also called `rata`,
+uses the same import name. Install only one of the two in an
+environment: whichever was installed last would replace the other's
+files.
+
+**Upgrading from `rata-rmp`.** Up to 0.0.6, the Python library was the
+pure-Python `rata-rmp`, imported as `rata_rmp`, with RMP only. Its API
+lives on as `rata.rmp`; [Upgrading Python programs to
+rata-dev](../../upgrading.md#upgrading-python-programs-to-rata-dev) lists
+what changed.
+
+### From source
+
+On a platform without a wheel, pip builds the package from its source
+distribution, which needs Rust 1.89 or later and a C compiler (and on
+some platforms CMake, for the TLS library). From a checkout of the rata
+repository, [maturin](https://www.maturin.rs/) builds it in place, which
+is how the library's own tests run:
+
+```sh
+git clone https://github.com/markuskimius/rata
+cd rata/dev/python
+pip install maturin
+maturin develop                 # builds rata._rata into python/rata
+```
+
+`pip install -e rata/dev/python` does the same through pip.
 
 ## The rata install
 
-A program connects to a service **by name**: it asks for `PRICES`, not
-for a host and a port. The library finds the service's settings in the
-rata install named by the `RATA` environment variable:
+A program works with the rata install named by the `RATA` environment
+variable, as rata's commands do. RMP programs connect to a service **by
+name**, asking for `PRICES`, not for a host and a port; the library finds
+the service's settings in the install:
 
-- `$RATA/work/cfg/rmp.json`: each RMP service's host, port, and TLS
-  setting, and the name of its secret file. `rata install` writes it.
+- `$RATA/work/cfg/service.toml`: each service, and each RMP service's
+  port and TLS and secret settings. `rata install` writes it from the
+  sources in `$RATA/core/cfg`.
 - `$RATA/work/public`: this install's certificate authority, which the
   client trusts for TLS.
 - `$RATA/work/private`: the secrets, which the client proves to services
@@ -73,6 +127,7 @@ export RATA=~/rata
 
 rata sets `RATA` for the services it starts, so a program run as a
 service needs nothing more. To use another install, pass its folder:
+`rata.Install.open("/srv/rata")`, or
 `Client.connect_service("PRICES", rata="/srv/rata")`.
 
 See [A rata install](../../intro/install-layout.md) for the rest of the
@@ -90,7 +145,7 @@ is given another name:
 ```python
 import sys
 
-from rata_rmp import Client, RmpError
+from rata.rmp import Client, RmpError
 
 
 def main(argv: list[str]) -> int:
@@ -124,7 +179,7 @@ if __name__ == "__main__":
   `error` level is not an exception: it is the service's answer.
 
 Run it with the monitor running. Given a name, it asks that service;
-here, PRICES, the example service of the next chapter:
+here, PRICES, the example service of [RMP in Python](rmp.md):
 
 ```console
 $ python monitor_status.py
@@ -138,9 +193,9 @@ scheduler isn't running, and there is no service named NOPE:
 
 ```console
 $ python monitor_status.py RATA_CRON
-RATA_CRON: localhost:7768: [Errno 61] Connection refused (connect_failed)
+RATA_CRON: localhost:7768: Connection refused (os error 61) (connect_failed)
 $ python monitor_status.py NOPE
-NOPE: no RMP service 'NOPE' in /Users/me/rata (configured: PRICES, RATA_CRON, RATA_MONITOR) (invalid_argument)
+NOPE: unknown service "NOPE" (RMP services: RATA_MONITOR, RATA_CRON, PRICES) (invalid_argument)
 ```
 
 `rmp test RATA_MONITOR status` asks the same question from the command
@@ -166,7 +221,7 @@ myproject/
     └── test_monitor_status.py
 ```
 
-`pyproject.toml` names `rata-rmp` as a dependency:
+`pyproject.toml` names `rata-dev` as a dependency:
 
 ```toml
 [build-system]
@@ -177,7 +232,7 @@ build-backend = "setuptools.build_meta"
 name = "myproject"
 version = "0.1.0"
 requires-python = ">=3.10"
-dependencies = ["rata-rmp==0.0.6"]
+dependencies = ["rata-dev==0.0.6"]
 
 [tool.mypy]
 strict = true
@@ -185,7 +240,7 @@ files = ["src", "tests"]
 ```
 
 Install the project into its environment, editable, so changes to `src`
-take effect without installing again; this also installs `rata-rmp`:
+take effect without installing again; this also installs `rata-dev`:
 
 ```sh
 pip install -e .
@@ -198,19 +253,20 @@ rata](rmp.md#running-under-rata) shows.
 
 ## Types and editors
 
-The package is typed: it has a `py.typed` marker, and `mypy --strict`
-passes on it and on this book's examples. Type checkers and editors
-(mypy, pyright, and the editors built on them, such as VS Code with
-Pylance) read its types with no setup, so they check your calls and
-complete names.
+The package is typed: it has a `py.typed` marker and stubs for its native
+module (`rata/_rata.pyi`), and `mypy --strict` passes on it and on this
+book's examples. Type checkers and editors (mypy, pyright, and the
+editors built on them, such as VS Code with Pylance) read its types with
+no setup, so they check your calls and complete names.
 
 ```sh
 pip install mypy
 python -m mypy                   # with [tool.mypy] in pyproject.toml
 ```
 
-A reply's `content` is whatever JSON the service sent, so its type is
-`Any`: check its shape before you use it.
+The documents (`Install.mon_document()` and the like), a reply's
+`content`, and a REX value are whatever JSON they hold, so their type is
+`Any` (or `dict[str, Any]`): check their shape before you use them.
 
 ## Testing
 
@@ -224,19 +280,24 @@ python -m pytest                 # after pip install pytest
 
 A test that starts its own server, on a free port with no TLS or secret,
 needs no rata install and no `RATA`; [Testing](rmp.md#testing) in the
-next chapter shows one. A test of a program that connects by name, like
-the first program here, needs an install with the service running: make
-a scratch one with `rata init` in a temporary folder, start the service
-by name, and set `RATA` for the program. The library's own tests do this
-for the examples, in
-[rmp/python/tests/test_examples.py](../../../rmp/python/tests/test_examples.py).
+RMP chapter shows one. A test of a program that works with an install,
+like the first program here, needs one: make a scratch install with
+`rata init` in a temporary folder (or write its `work/cfg` files
+directly), start what it needs by name, and set `RATA` for the program.
+The library's own tests do this for the examples, in
+[dev/python/tests/test_examples.py](../../../dev/python/tests/test_examples.py).
 
-## Going further
+## Where next
 
+- [The install and its services](install-and-services.md): an
+  install's configuration, and its services' state.
+- [The monitor and jobs](monitor-and-jobs.md): the system's health, and
+  running jobs.
+- [Evaluating REX](rex.md): expressions and templates in a program.
 - [RMP in Python](rmp.md): a complete service, PRICES, and its clients.
 - [RMP in depth](../rmp/prices.md): the ideas behind each part,
   for every language.
 
 <!-- nav -->
-[← 45. RMP in C++](../cpp/rmp.md) · [Contents](../../README.md) · [47. RMP in Python →](rmp.md)
+[← 45. RMP in C++](../cpp/rmp.md) · [Contents](../../README.md) · [47. The install and its services →](install-and-services.md)
 <!-- /nav -->

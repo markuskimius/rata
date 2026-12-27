@@ -1,7 +1,7 @@
 # Appendix A. Upgrading
 
 <!-- nav -->
-[← 72. RMP errors a client sees](reference/rmp-errors.md) · [Contents](README.md) · [Appendix B. Design: health checks, system status, and alerts →](design/alerts.md)
+[← 75. RMP errors a client sees](reference/rmp-errors.md) · [Contents](README.md) · [Appendix B. Design: health checks, system status, and alerts →](design/alerts.md)
 <!-- /nav -->
 
 To upgrade rata, install the new version the way you installed the old
@@ -49,6 +49,50 @@ changes, and nothing else; RMP's functions keep their names:
 `column`; in C++, `rata::rmp::Error` is `rata::Error`. Rebuild the
 program: the new library has another name, so a program built against
 the old one keeps using the old one until it is rebuilt.
+
+## Upgrading Python programs to rata-dev
+
+The Python library `rata-rmp` (up to 0.0.6, imported as `rata_rmp`) is
+now `rata-dev`, imported as `rata`, and offers all of rata, not only RMP
+([Getting started with Python](develop/python/getting-started.md)). It
+is a native extension over rata's Rust code instead of pure Python.
+`pip uninstall rata-rmp`, `pip install rata-dev`, and change the imports:
+
+| Before | Now |
+|---|---|
+| `pip install rata-rmp`; `dependencies = ["rata-rmp==…"]` | `pip install rata-dev`; `["rata-dev==…"]` |
+| `import rata_rmp`, `from rata_rmp import …` | `import rata.rmp`, `from rata.rmp import …` |
+| `rata_rmp.__version__` | `rata.version()` (or `rata.__version__`) |
+| `RmpError` | `rata.rmp.RmpError`, a subclass of `rata.Error` (`except RmpError` works as before) |
+| `server_tls(…)`, `client_tls(…)`: `ssl.SSLContext`s | `ServerTls` and `ClientTls`; `ServerOptions.tls` takes a `ServerTls`, and `ClientOptions.tls` also a `ClientTls` |
+| `ClientOptions.ssl_context()` | `ClientOptions.client_tls()` |
+| `rata_rmp.ids.default_prefix(user)` | `rata.rmp.default_id_prefix(user)` |
+| `info` reports `rata-rmp X.Y.Z (python)` | `rata-dev X.Y.Z (python)` |
+
+The rest of the API is the same. What behaves differently, because it is
+now rata's own client and server:
+
+- **One network thread.** A server serves every connection on one
+  thread, and runs a handler there unless it is `slow=True`: a handler
+  that waits (on a file, a database, another service) must be `slow`, or
+  it holds up every client, not only its own connection.
+- **`stop()` waits** for running handlers, so none runs after it returns.
+- **A port in use** makes `server.start()` raise `RmpError`
+  `connect_failed`, not `OSError`.
+- **Topics** are added before `start()`: adding one after raises
+  `ValueError`.
+- **No content and `null`**: a request whose content is `null` reaches a
+  handler with no content (`req.content_json` is None), as in every rata
+  server.
+- **A broken connection stays broken**: after an error other than
+  `timeout`, every later call on a `Client` raises the same `RmpError`.
+- **By name**, clients and servers read the install's configuration
+  directly, not `work/cfg/rmp.json`; an unknown name says `unknown
+  service "NAME" (RMP services: …)`.
+- **Waiting** releases the GIL; `^C` takes effect when a blocking call
+  returns (its timeouts bound the wait).
+- The pure-Python internals (`rata_rmp._wire`, `rata_rmp.config`,
+  `rata_rmp.ids.split`) are gone.
 
 ## Upgrading to rata 0.10
 
@@ -230,5 +274,5 @@ but a job that runs `rata` itself (such as `rata archive`) keeps `rata.exe`
 in use while it runs. Linux and macOS need nothing like this.
 
 <!-- nav -->
-[← 72. RMP errors a client sees](reference/rmp-errors.md) · [Contents](README.md) · [Appendix B. Design: health checks, system status, and alerts →](design/alerts.md)
+[← 75. RMP errors a client sees](reference/rmp-errors.md) · [Contents](README.md) · [Appendix B. Design: health checks, system status, and alerts →](design/alerts.md)
 <!-- /nav -->

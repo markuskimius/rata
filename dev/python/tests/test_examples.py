@@ -1,7 +1,8 @@
-"""The examples in rmp/examples/python, which docs/develop/python/getting-started.md
-and docs/develop/python/rmp.md show:
-their own tests, then the PRICES service run by rata in a scratch install,
-with the clients run against it as programs."""
+"""The examples in rmp/examples/python, which the Python chapters of the
+book show (docs/develop/python): their own tests, the PRICES service run by
+rata in a scratch install with the clients run against it as programs, and
+the programs of the chapters on the install and its services, the monitor
+and jobs, and REX, against a scratch install of their own."""
 
 from __future__ import annotations
 
@@ -16,24 +17,14 @@ import time
 import unittest
 from pathlib import Path
 
+from scratch import Scratch, env_with_cron, needs, remove_tree, toml_args
 from test_rmp import REPO, binary, free_ports
 
 EXAMPLES = REPO / "rmp" / "examples" / "python"
-SRC = REPO / "rmp" / "python" / "src"
+SRC = REPO / "dev" / "python" / "python"  # the package, with the native module built in place
 sys.path.insert(0, str(EXAMPLES))
 
 from test_prices import PricesTest  # noqa: E402,F401 - runs here too
-
-
-def remove_tree(path: str) -> None:
-    """rmtree, after making the tree writable: rata install makes work/cfg read-only."""
-    for root, dirs, files in os.walk(path):
-        for name in dirs + files:
-            try:
-                os.chmod(os.path.join(root, name), 0o700)
-            except OSError:
-                pass
-    shutil.rmtree(path, ignore_errors=True)
 
 
 class QuickstartTests(unittest.TestCase):
@@ -45,7 +36,7 @@ class QuickstartTests(unittest.TestCase):
 
     def test_readme_quick_start(self):
         # The package's README (PyPI shows it) has its own copy of the quick start.
-        readme = (REPO / "rmp" / "python" / "README.md").read_text(encoding="utf-8")
+        readme = (REPO / "dev" / "python" / "README.md").read_text(encoding="utf-8")
         code = readme.split("```python\n", 1)[1].split("```", 1)[0]
         (port,) = free_ports(1)
         code = code.replace("7771", str(port))
@@ -146,7 +137,7 @@ class UnderRataTests(unittest.TestCase):
     def test_monitor_status_unknown_service(self):
         r = subprocess.run([sys.executable, "monitor_status.py", "NO_SUCH"], cwd=EXAMPLES, env=self.env, capture_output=True, text=True, timeout=60)
         self.assertEqual((r.returncode, r.stdout), (1, ""), r.stderr)
-        self.assertRegex(r.stderr, r"^NO_SUCH: no RMP service 'NO_SUCH' in .* \(invalid_argument\)\n$")
+        self.assertEqual(r.stderr, 'NO_SUCH: unknown service "NO_SUCH" (RMP services: RATA_MONITOR, RATA_CRON, PRICES) (invalid_argument)\n')
 
     def test_rmp_test_and_rata_status(self):
         r = subprocess.run([binary("rmp"), "test", "PRICES", "price", '"NVDA"'], env=self.env, capture_output=True, text=True)
@@ -158,12 +149,98 @@ class UnderRataTests(unittest.TestCase):
 
     def test_wrong_secret_is_refused(self):
         code = (
-            "import sys; from rata_rmp import Client, ClientOptions, RmpError\n"
+            "import sys; from rata.rmp import Client, ClientOptions, RmpError\n"
             f"o = ClientOptions('localhost', {self.port}, tls='default', own_ca_dir=sys.argv[1], secret='rmp1_' + 'A' * 43)\n"
             "try:\n    Client.connect(o).request('ping')\nexcept RmpError as e:\n    print(e.code)\n"
         )
         r = subprocess.run([sys.executable, "-c", code, os.path.join(self.root, "work", "public")], env=self.env, capture_output=True, text=True)
         self.assertEqual(r.stdout.strip(), "auth_invalid", r.stderr)
+
+
+@unittest.skipIf(needs(), needs())
+class LibraryExampleTests(unittest.TestCase):
+    """services.py, jobs.py, and rex.py, against a scratch install with WEB,
+    IDLE (only started by name), RATA_MONITOR (a copy of rata-monitor in
+    $RATA/bin, sampling every 5 seconds), a remote service FAR, and jobs OK,
+    FAIL (exit 3), and SLOW."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.sc = sc = Scratch("library")
+        monitor = sc.monitor_copy()
+        sc.write(
+            "service.toml",
+            f'[[service]]\nname = "RATA_MONITOR"\ndescription = "rata Monitor"\nstart = {toml_args([monitor])}\nexplicit_stop = true\n\n'
+            f'[[service]]\nname = "WEB"\ndescription = "Web server"\nstart = {sc.svc("WEB")}\n\n'
+            f'[[service]]\nname = "IDLE"\nstart = {sc.svc("IDLE")}\nexplicit_start = true\n\n'
+            '[[service]]\nname = "FAR"\nhost = "far.example.com"\nport = 7767\n',
+        )
+        sc.write("monitor.toml", "interval = 5\nsystem = false\n")
+        sc.write(
+            "cron.toml",
+            f'[[job]]\nname = "OK"\ncommand = {sc.svc("OK", "--exit-now", "0")}\n\n'
+            f'[[job]]\nname = "FAIL"\ncommand = {sc.svc("FAIL", "--exit-now", "3")}\n\n'
+            f'[[job]]\nname = "SLOW"\ncommand = {sc.svc("SLOW", "--exit-after", "60")}\nstop_timeout = "3s"\n',
+        )
+        sc.started = ["WEB", "IDLE", "RATA_MONITOR"]
+        cls.env = {**env_with_cron(), "RATA": str(sc.root), "PYTHONPATH": str(SRC), "RATA_LOCK_TIMEOUT": "10"}
+
+    @classmethod
+    def tearDownClass(cls):
+        cls.sc.close()
+
+    def run_example(self, args, code=0):
+        r = subprocess.run([sys.executable, *args], cwd=EXAMPLES, env=self.env, capture_output=True, text=True, timeout=120)
+        self.assertEqual(r.returncode, code, f"{args}: {r.stdout}{r.stderr}\nlogs:\n{self.sc.logs()}")
+        return r
+
+    def test_programs(self):
+        squeeze = lambda s: " ".join(s.split())  # noqa: E731 - ignoring how wide the columns are
+        # The install and its services.
+        out = squeeze(self.run_example(["services.py"]).stdout)
+        for want in [
+            f"install {self.sc.root} ",
+            "RATA_MONITOR rata Monitor ",
+            "WEB Web server IDLE [started only by name]",
+            "FAR [remote, far.example.com:7767]",
+            "RATA_MONITOR stopped WEB stopped IDLE stopped",
+        ]:
+            self.assertIn(want, out)
+        self.assertTrue(self.run_example(["services.py", "start", "web"]).stdout.startswith("start WEB: started, pid "))
+        self.run_example(["services.py", "start", "RATA_MONITOR"])
+        self.assertIn("WEB running pid ", squeeze(self.run_example(["services.py"]).stdout))
+        r = self.run_example(["services.py", "stop", "NOPE"], 1)
+        self.assertIn("(unknown_service)", r.stderr)
+        out = self.run_example(["services.py", "restart", "WEB"]).stdout
+        self.assertTrue(out.startswith("stop WEB: stopped, pid ") and "\nstart WEB: started, pid " in out, out)
+
+        # The monitor and jobs: wait for the monitor's first sample.
+        deadline = time.monotonic() + 40
+        while True:
+            out = self.run_example(["jobs.py"]).stdout
+            if out.startswith("system: ok"):
+                break
+            self.assertLess(time.monotonic(), deadline, f"the monitor reported no ok: {out}\n{self.sc.logs()}")
+            time.sleep(0.5)
+        self.assertIn(" ok\nsampled: ", out)
+        self.assertTrue(out.endswith("s ago)\njobs: ok  3 jobs, none running\n"), out)
+        self.assertEqual(self.run_example(["jobs.py", "run", "ok"]).stdout, "ok exited 0\n")
+        self.assertEqual(self.run_example(["jobs.py", "run", "FAIL"], 3).stdout, "FAIL exited 3\n")
+        self.assertIn("jobs: error  job FAIL failed (exit 3)", self.run_example(["jobs.py"]).stdout)
+        self.assertEqual(self.run_example(["jobs.py", "stop", "SLOW"]).stdout, "SLOW: not running\n")
+        self.assertIn("unknown_job", self.run_example(["jobs.py", "run", "NOPE"], 1).stderr)
+
+    def test_rex(self):
+        self.assertEqual(
+            self.run_example(["rex.py"]).stdout,
+            "{'name': 'web-eu', 'port': 8081}\n[[service]]\nname = \"WEB_EU\"\nport = 8081\n"
+            "bad:1:1: cannot add int and string; hint: convert with str() (rex.type.operand)\n",
+        )
+        self.assertEqual(self.run_example(["rex.py", "[base, upper(region)]"]).stdout, '[8080, "EU"]\n')
+        self.assertEqual(
+            self.run_example(["rex.py", "1 +"], 1).stdout,
+            "expr:1:4: expected an expression, found the end (rex.syntax.token)\n",
+        )
 
 
 if __name__ == "__main__":

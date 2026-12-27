@@ -1,7 +1,7 @@
-# 68. Exit codes
+# 71. Exit codes
 
 <!-- nav -->
-[← 67. Environment variables](environment.md) · [Contents](../README.md) · [69. REX built-in functions →](rex-functions.md)
+[← 70. Environment variables](environment.md) · [Contents](../README.md) · [72. REX built-in functions →](rex-functions.md)
 <!-- /nav -->
 
 rata's programs use the exit codes of Nagios plugins, so `rata mon -q`
@@ -70,5 +70,5 @@ job ended by signal n on Unix, and 127 for a job that couldn't start.
   [upgrading notes](../upgrading.md).
 
 <!-- nav -->
-[← 67. Environment variables](environment.md) · [Contents](../README.md) · [69. REX built-in functions →](rex-functions.md)
+[← 70. Environment variables](environment.md) · [Contents](../README.md) · [72. REX built-in functions →](rex-functions.md)
 <!-- /nav -->

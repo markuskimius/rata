@@ -28,13 +28,13 @@ end-to-end tests also need the examples built first (`cargo build
 
 The libraries for other languages have their own tests, which use the
 `rata` and `rmp` binaries (`cargo build --bin rata --bin rmp` first; the
-C and C++ tests also use `rata-cron`, `rata-monitor`, and the `testsvc`
-example, and build them if they are missing):
+C, C++, and Python tests also use `rata-cron`, `rata-monitor`, and the
+`testsvc` example, which the C and C++ tests build if they are missing):
 
 | Library | Tests |
 |---|---|
 | C and C++ (`dev/c`) | `cargo test` in `dev/c` |
-| Python (`rmp/python`) | `python -m unittest discover -s rmp/python/tests` |
+| Python (`dev/python`) | in a virtual environment: `pip install maturin mypy`, `(cd dev/python && maturin develop)`, then `python -m unittest discover -s dev/python/tests` |
 | JavaScript (`rmp/js`) | `npm test` in `rmp/js` |
 | Java (`rmp/java`) | `rmp/java/test.sh` |
 

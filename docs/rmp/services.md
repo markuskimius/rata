@@ -40,9 +40,10 @@ service.
 A program that wants PRICES asks for it by name. The library looks
 `PRICES` up in the install's rendered `work/cfg/service.toml`, and finds
 the host and port, which certificate authorities to trust, and which
-secret file to prove. The Rust library reads `service.toml` itself; the
-other libraries read `work/cfg/rmp.json`, which `rata install` writes
-from it, with every RMP service's settings resolved (see
+secret file to prove. The Rust library reads `service.toml` itself, and
+so does rata-dev for C, C++, and Python, which is built on it; the
+JavaScript and Java libraries read `work/cfg/rmp.json`, which `rata
+install` writes from it, with every RMP service's settings resolved (see
 [Files and directories](../reference/files.md#rmpjson)). `rmp.json` names
 secret files but holds no secret.
 

@@ -1,8 +1,9 @@
-# Build and publish the RMP libraries for other languages:
+# Build and publish rata's libraries for other languages:
 #
 # - rata-dev for C and C++ (librata, from dev/c): archives for 8 targets
 #   on a GitHub Release, and the Homebrew formula rata-dev
-# - rata-rmp on PyPI (Python)
+# - rata-dev on PyPI (Python, from dev/python): abi3 wheels for 8 targets
+#   and an sdist
 # - rata-rmp on npm (JavaScript)
 # - rata-rmp on Maven Central (Java)
 #
@@ -41,12 +42,13 @@ jobs:
       - uses: actions/checkout@v7
       - id: v
         run: |
-          py=$(sed -n 's/^version = "\(.*\)"/\1/p' rmp/python/pyproject.toml)
+          py=$(sed -n 's/^version = "\(.*\)"/\1/p' dev/python/pyproject.toml)
+          pyrs=$(sed -n 's/^version = "\(.*\)"/\1/p' dev/python/Cargo.toml)
           js=$(node -p "require('./rmp/js/package.json').version")
           java=$(sed -n 's|^  <version>\(.*\)</version>|\1|p' rmp/java/pom.xml | head -1)
           c=$(sed -n 's/^version = "\(.*\)"/\1/p' dev/c/Cargo.toml)
-          echo "python $py, javascript $js, java $java, c $c"
-          if [ "$py" != "$js" ] || [ "$py" != "$java" ] || [ "$py" != "$c" ]; then
+          echo "python $py (native $pyrs), javascript $js, java $java, c $c"
+          if [ "$py" != "$pyrs" ] || [ "$py" != "$js" ] || [ "$py" != "$java" ] || [ "$py" != "$c" ]; then
             echo "::error::the RMP packages' versions differ; run rmp/set-version.sh"
             exit 1
           fi
@@ -129,8 +131,76 @@ jobs:
             dist/*.zip
           if-no-files-found: error
 
+  # rata-dev for Python: one abi3 wheel per target (every Python from 3.10),
+  # built by maturin. Linux wheels are built in maturin-action's manylinux
+  # (glibc 2.28) and musllinux (1.2) containers, natively on each
+  # architecture. Each wheel is installed and imported where the runner can
+  # run it: natively, or, for musl, in an Alpine container.
   python-build:
-    name: Python package
+    name: rata-dev Python (${{ matrix.name }})
+    needs: version
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: manylinux-x86_64, runner: ubuntu-24.04, target: x86_64, manylinux: "2_28" }
+          - { name: manylinux-aarch64, runner: ubuntu-24.04-arm, target: aarch64, manylinux: "2_28" }
+          - { name: musllinux-x86_64, runner: ubuntu-24.04, target: x86_64-unknown-linux-musl, manylinux: musllinux_1_2, musl: true }
+          - { name: musllinux-aarch64, runner: ubuntu-24.04-arm, target: aarch64-unknown-linux-musl, manylinux: musllinux_1_2, musl: true }
+          - { name: macos-x86_64, runner: macos-15-intel, target: x86_64-apple-darwin }
+          - { name: macos-arm64, runner: macos-latest, target: aarch64-apple-darwin }
+          - { name: windows-x86_64, runner: windows-latest, target: x86_64-pc-windows-msvc, arch: x64 }
+          - { name: windows-arm64, runner: windows-11-arm, target: aarch64-pc-windows-msvc, arch: arm64 }
+    runs-on: ${{ matrix.runner }}
+    env:
+      # The macOS wheels' platform tag, matching what .cargo/config.toml
+      # builds for (maturin reads it from the environment).
+      MACOSX_DEPLOYMENT_TARGET: "11.0"
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.13"
+          architecture: ${{ matrix.arch || '' }}
+      - run: cp LICENSE-MIT LICENSE-APACHE dev/python/
+      - uses: PyO3/maturin-action@v1
+        with:
+          working-directory: dev/python
+          target: ${{ matrix.target }}
+          manylinux: ${{ matrix.manylinux || 'auto' }}
+          args: --release --locked --out ../../dist
+          # aws-lc (rustls's cryptography) is C, built with cmake and perl
+          # where the container has no prebuilt pieces.
+          before-script-linux: |
+            if command -v apk > /dev/null; then apk add --no-cache cmake perl make
+            elif command -v dnf > /dev/null; then dnf install -y cmake perl
+            elif command -v yum > /dev/null; then yum install -y cmake perl
+            elif command -v apt-get > /dev/null; then apt-get update && apt-get install -y cmake perl
+            fi
+      - name: Smoke test
+        run: |
+          ls -l dist
+          check='import rata, rata.rmp; print(rata.version()); assert rata.version() == "${{ needs.version.outputs.version }}"; assert rata.rex.Env().eval("1 + 2") == 3'
+          if [ "${{ matrix.musl }}" = true ]; then
+            docker run --rm -v "$PWD/dist:/dist" python:3.12-alpine sh -euc "pip install /dist/*.whl && python -c '$check'"
+          else
+            python -m pip install dist/*.whl
+            (cd "$RUNNER_TEMP" && python -c "$check")
+          fi
+      - uses: actions/upload-artifact@v7
+        with:
+          name: python-${{ matrix.name }}
+          path: dist/*.whl
+          if-no-files-found: error
+
+  # The source distribution: the package, the native module's crate, and
+  # the rata crate it depends on. Building it needs Rust 1.89 or later; the
+  # check builds and imports it once.
+  python-sdist:
+    name: rata-dev Python (sdist)
     needs: version
     runs-on: ubuntu-latest
     steps:
@@ -138,15 +208,24 @@ jobs:
       - uses: actions/setup-python@v7
         with:
           python-version: "3.13"
-      - run: cp LICENSE-MIT LICENSE-APACHE rmp/python/
-      - run: |
-          python -m pip install --upgrade build twine
-          python -m build --outdir dist rmp/python
+      - uses: dtolnay/rust-toolchain@stable
+      - run: cp LICENSE-MIT LICENSE-APACHE dev/python/
+      - uses: PyO3/maturin-action@v1
+        with:
+          working-directory: dev/python
+          command: sdist
+          args: --out ../../dist
+      - name: Build from it, and check the metadata
+        run: |
+          python -m pip install --upgrade twine
           python -m twine check dist/*
+          python -m pip install dist/*.tar.gz
+          cd "$RUNNER_TEMP" && python -c 'import rata; print(rata.version())'
       - uses: actions/upload-artifact@v7
         with:
-          name: python
-          path: dist/
+          name: python-sdist
+          path: dist/*.tar.gz
+          if-no-files-found: error
 
   js-build:
     name: npm package
@@ -224,7 +303,7 @@ jobs:
           # the README's installer links download from releases/latest.
           gh release create "$TAG" dist/* --repo "$GITHUB_REPOSITORY" --latest=false \
             --title "RMP libraries ${TAG#rmp-v}" \
-            --notes "rata-dev for C and C++ (librata) for 8 targets: each archive an install prefix with the static and shared library, rata.h and rata.hpp, and pkg-config and CMake files. The same version is on PyPI, npm, and Maven Central as rata-rmp."
+            --notes "rata-dev for C and C++ (librata) for 8 targets: each archive an install prefix with the static and shared library, rata.h and rata.hpp, and pkg-config and CMake files. The same version is on PyPI as rata-dev (Python), and on npm and Maven Central as rata-rmp."
 
   homebrew:
     name: Homebrew formula (rata-dev)
@@ -262,9 +341,9 @@ jobs:
           git push
 
   pypi:
-    name: Publish to PyPI
+    name: Publish to PyPI (rata-dev)
     if: startsWith(github.ref, 'refs/tags/rmp-v')
-    needs: [version, python-build]
+    needs: [version, python-build, python-sdist]
     runs-on: ubuntu-latest
     environment: pypi
     permissions:
@@ -272,8 +351,10 @@ jobs:
     steps:
       - uses: actions/download-artifact@v8
         with:
-          name: python
+          pattern: python-*
+          merge-multiple: true
           path: dist
+      - run: ls -l dist
       # Trusted publishing: no stored token. A version already there (such
       # as after a re-run) is skipped.
       - uses: pypa/gh-action-pypi-publish@v1.14.3

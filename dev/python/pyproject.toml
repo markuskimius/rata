@@ -1,0 +1,54 @@
+[build-system]
+requires = ["maturin>=1.9,<2"]
+build-backend = "maturin"
+
+[project]
+name = "rata-dev"
+version = "0.0.6"
+description = "rata's library for Python: a rata install and its services, the monitor and jobs, REX, and RMP (client and server)"
+readme = "README.md"
+requires-python = ">=3.10"
+license = "MIT OR Apache-2.0"
+authors = [{ name = "Mark Kim" }]
+keywords = ["rata", "rmp", "rex", "services", "monitoring", "messaging", "websocket", "rpc", "asyncio"]
+classifiers = [
+    "Development Status :: 3 - Alpha",
+    "Intended Audience :: Developers",
+    "Intended Audience :: System Administrators",
+    "Operating System :: MacOS",
+    "Operating System :: Microsoft :: Windows",
+    "Operating System :: POSIX :: Linux",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3 :: Only",
+    "Programming Language :: Python :: 3.10",
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
+    "Programming Language :: Python :: 3.14",
+    "Programming Language :: Rust",
+    "Topic :: Software Development :: Libraries",
+    "Topic :: System :: Monitoring",
+    "Topic :: System :: Networking",
+    "Typing :: Typed",
+]
+
+[project.urls]
+Homepage = "https://github.com/markuskimius/rata"
+Documentation = "https://github.com/markuskimius/rata/blob/main/docs/develop/python/getting-started.md"
+Source = "https://github.com/markuskimius/rata/tree/main/dev/python"
+Changelog = "https://github.com/markuskimius/rata/blob/main/CHANGELOG.md"
+Issues = "https://github.com/markuskimius/rata/issues"
+
+# The native module rata._rata (Cargo.toml, src/) inside the pure-Python
+# package rata (python/rata). One abi3 wheel per platform serves every
+# Python from 3.10 (Cargo.toml: pyo3's abi3-py310).
+[tool.maturin]
+module-name = "rata._rata"
+python-source = "python"
+
+# `python -m mypy` here checks the package and the examples the book shows.
+[tool.mypy]
+strict = true
+python_version = "3.10"
+mypy_path = "python"
+files = ["python", "../../rmp/examples/python"]

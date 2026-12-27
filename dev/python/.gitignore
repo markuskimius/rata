@@ -5,3 +5,9 @@ dist/
 LICENSE-MIT
 LICENSE-APACHE
 .mypy_cache/
+/target
+*.so
+*.pyd
+/target
+*.so
+*.pyd

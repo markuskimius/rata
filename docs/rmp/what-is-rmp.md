@@ -112,7 +112,7 @@ service that serves RMP for it; see [The status topic](status.md).
 | Rust | [RMP in Rust](../develop/rust/rmp.md) | `rata` on crates.io (`rata::rmp`) |
 | C | [RMP in C](../develop/c/rmp.md) | rata-dev's `librata` (GitHub releases, Homebrew `rata-dev`) |
 | C++ | [RMP in C++](../develop/cpp/rmp.md) | rata-dev's `librata` (`rata.hpp`) |
-| Python | [RMP in Python](../develop/python/rmp.md) | `rata-rmp` on PyPI |
+| Python | [RMP in Python](../develop/python/rmp.md) | `rata-dev` on PyPI (`rata.rmp`) |
 | JavaScript | [RMP in JavaScript](../develop/js/rmp.md) | `rata-rmp` on npm |
 | Java | [RMP in Java](../develop/java/rmp.md) | `io.github.markuskimius:rata-rmp` on Maven Central |
 

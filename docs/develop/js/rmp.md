@@ -1,7 +1,7 @@
-# 49. RMP in JavaScript
+# 52. RMP in JavaScript
 
 <!-- nav -->
-[← 48. Getting started with JavaScript](getting-started.md) · [Contents](../../README.md) · [50. Getting started with Java →](../java/getting-started.md)
+[← 51. Getting started with JavaScript](getting-started.md) · [Contents](../../README.md) · [53. Getting started with Java →](../java/getting-started.md)
 <!-- /nav -->
 
 RMP is one of the features of `rata-rmp`, rata's library for JavaScript:
@@ -555,5 +555,5 @@ show its status.
 | `newSecret()` | A new secret's text |
 
 <!-- nav -->
-[← 48. Getting started with JavaScript](getting-started.md) · [Contents](../../README.md) · [50. Getting started with Java →](../java/getting-started.md)
+[← 51. Getting started with JavaScript](getting-started.md) · [Contents](../../README.md) · [53. Getting started with Java →](../java/getting-started.md)
 <!-- /nav -->

@@ -72,38 +72,44 @@ to its code in each.
 *Python*
 
 - [46. Getting started with Python](python/getting-started.md)
-  <br>[The library](python/getting-started.md#the-library) · [Requirements](python/getting-started.md#requirements) · [Installing](python/getting-started.md#installing) · [The rata install](python/getting-started.md#the-rata-install) · [A first program](python/getting-started.md#a-first-program) · [A project](python/getting-started.md#a-project) · [Types and editors](python/getting-started.md#types-and-editors) · [Testing](python/getting-started.md#testing) · [Going further](python/getting-started.md#going-further)
-- [47. RMP in Python](python/rmp.md)
+  <br>[The library](python/getting-started.md#the-library) · [Requirements](python/getting-started.md#requirements) · [Installing](python/getting-started.md#installing) · [The rata install](python/getting-started.md#the-rata-install) · [A first program](python/getting-started.md#a-first-program) · [A project](python/getting-started.md#a-project) · [Types and editors](python/getting-started.md#types-and-editors) · [Testing](python/getting-started.md#testing) · [Where next](python/getting-started.md#where-next)
+- [47. The install and its services](python/install-and-services.md)
+  <br>[Opening an install](python/install-and-services.md#opening-an-install) · [Services and remote services](python/install-and-services.md#services-and-remote-services) · [Which services are running](python/install-and-services.md#which-services-are-running) · [Starting and stopping](python/install-and-services.md#starting-and-stopping) · [The program](python/install-and-services.md#the-program) · [API summary](python/install-and-services.md#api-summary)
+- [48. The monitor and jobs](python/monitor-and-jobs.md)
+  <br>[The system's health](python/monitor-and-jobs.md#the-systems-health) · [Timestamps](python/monitor-and-jobs.md#timestamps) · [Jobs](python/monitor-and-jobs.md#jobs) · [Running a job](python/monitor-and-jobs.md#running-a-job) · [Stopping a job](python/monitor-and-jobs.md#stopping-a-job) · [The program](python/monitor-and-jobs.md#the-program) · [API summary](python/monitor-and-jobs.md#api-summary)
+- [49. Evaluating REX](python/rex.md)
+  <br>[An environment](python/rex.md#an-environment) · [Evaluating an expression](python/rex.md#evaluating-an-expression) · [Rendering a template](python/rex.md#rendering-a-template) · [Errors](python/rex.md#errors) · [Files, system functions, and limits](python/rex.md#files-system-functions-and-limits) · [The program](python/rex.md#the-program) · [API summary](python/rex.md#api-summary)
+- [50. RMP in Python](python/rmp.md)
   <br>[A first service](python/rmp.md#a-first-service) · [Connecting](python/rmp.md#connecting) · [Sending requests](python/rmp.md#sending-requests) · [Serving topics](python/rmp.md#serving-topics) · [Warnings and errors](python/rmp.md#warnings-and-errors) · [Slow work](python/rmp.md#slow-work) · [Status](python/rmp.md#status) · [TLS and secrets](python/rmp.md#tls-and-secrets) · [Testing](python/rmp.md#testing) · [Running under rata](python/rmp.md#running-under-rata) · [API summary](python/rmp.md#api-summary)
 
 *JavaScript*
 
-- [48. Getting started with JavaScript](js/getting-started.md)
+- [51. Getting started with JavaScript](js/getting-started.md)
   <br>[Requirements](js/getting-started.md#requirements) · [Installing](js/getting-started.md#installing) · [A first program](js/getting-started.md#a-first-program) · [The project](js/getting-started.md#the-project) · [ES modules and CommonJS](js/getting-started.md#es-modules-and-commonjs) · [TypeScript](js/getting-started.md#typescript) · [Browsers and bundlers](js/getting-started.md#browsers-and-bundlers) · [Testing](js/getting-started.md#testing) · [Where next](js/getting-started.md#where-next)
-- [49. RMP in JavaScript](js/rmp.md)
+- [52. RMP in JavaScript](js/rmp.md)
   <br>[A first service](js/rmp.md#a-first-service) · [Connecting](js/rmp.md#connecting) · [Sending requests](js/rmp.md#sending-requests) · [Serving topics](js/rmp.md#serving-topics) · [Warnings and errors](js/rmp.md#warnings-and-errors) · [Slow work](js/rmp.md#slow-work) · [Status](js/rmp.md#status) · [TLS and secrets](js/rmp.md#tls-and-secrets) · [Testing](js/rmp.md#testing) · [Running under rata](js/rmp.md#running-under-rata) · [API summary](js/rmp.md#api-summary)
 
 *Java*
 
-- [50. Getting started with Java](java/getting-started.md)
+- [53. Getting started with Java](java/getting-started.md)
   <br>[What you need](java/getting-started.md#what-you-need) · [Adding the library](java/getting-started.md#adding-the-library) · [In your IDE](java/getting-started.md#in-your-ide) · [RATA](java/getting-started.md#rata) · [A first program](java/getting-started.md#a-first-program) · [Testing](java/getting-started.md#testing) · [Where next](java/getting-started.md#where-next)
-- [51. RMP in Java](java/rmp.md)
+- [54. RMP in Java](java/rmp.md)
   <br>[A first service](java/rmp.md#a-first-service) · [Connecting](java/rmp.md#connecting) · [Sending requests](java/rmp.md#sending-requests) · [Serving topics](java/rmp.md#serving-topics) · [Warnings and errors](java/rmp.md#warnings-and-errors) · [Slow work](java/rmp.md#slow-work) · [Status](java/rmp.md#status) · [TLS and secrets](java/rmp.md#tls-and-secrets) · [Testing](java/rmp.md#testing) · [Running under rata](java/rmp.md#running-under-rata) · [API summary](java/rmp.md#api-summary)
 
 *RMP in depth (all languages)*
 
-- [52. The PRICES example](rmp/prices.md)
+- [55. The PRICES example](rmp/prices.md)
   <br>[How the chapters fit together](rmp/prices.md#how-the-chapters-fit-together) · [PRICES](rmp/prices.md#prices)
-- [53. Connecting](rmp/connecting.md)
+- [56. Connecting](rmp/connecting.md)
   <br>[Connection lifetime](rmp/connecting.md#connection-lifetime) · [Threads](rmp/connecting.md#threads)
-- [54. Sending requests](rmp/sending-requests.md)
-- [55. Serving topics](rmp/serving-topics.md)
-- [56. Warnings and errors](rmp/warnings-and-errors.md)
-- [57. Slow work](rmp/slow-work.md)
-- [58. Reporting status](rmp/status.md)
+- [57. Sending requests](rmp/sending-requests.md)
+- [58. Serving topics](rmp/serving-topics.md)
+- [59. Warnings and errors](rmp/warnings-and-errors.md)
+- [60. Slow work](rmp/slow-work.md)
+- [61. Reporting status](rmp/status.md)
   <br>[Answering](rmp/status.md#answering) · [Asking](rmp/status.md#asking)
-- [59. Testing a service](rmp/testing.md)
-- [60. Running your service under rata](rmp/running-under-rata.md)
+- [62. Testing a service](rmp/testing.md)
+- [63. Running your service under rata](rmp/running-under-rata.md)
   <br>[Deploying](rmp/running-under-rata.md#deploying) · [What the program must do](rmp/running-under-rata.md#what-the-program-must-do) · [On other hosts](rmp/running-under-rata.md#on-other-hosts)
 <!-- /part-contents -->
 

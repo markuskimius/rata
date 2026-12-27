@@ -6,7 +6,7 @@ from __future__ import annotations
 import asyncio
 import sys
 
-from rata_rmp import AsyncClient, RmpError
+from rata.rmp import AsyncClient, RmpError
 
 
 # [doc: async]

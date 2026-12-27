@@ -68,6 +68,37 @@ follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   the runner, `rata-cron`, on `PATH`. `Error::code` (such as
   `unknown_service` or `config_invalid`) and `Error::line_column`.
   `rex::Value::to_json` and `from_json`.
+- rata-dev for Python: `rata-dev` on PyPI (imported as `rata`; source in
+  `dev/python`) replaces `rata-rmp`. It is a native extension (PyO3, abi3:
+  one wheel per platform for Python 3.10 and later, for Linux x86-64 and
+  ARM64 with glibc and with musl, macOS, and Windows x86-64 and ARM64,
+  plus an sdist that builds with Rust 1.89) over the rata crate, and
+  offers what the C library does (book: Part IV, the Python chapters):
+  - `rata.Install.open(root=None)`: the install's root and paths
+    (`path(name)`), its services (`services()`, `service(name)`) and
+    remote services (`remotes()`, `remote(name)`), `reload()`,
+    `status(names)` (`ServiceState`: running, PIDs, uptime, log) and
+    `status_document()`, and `start`, `stop`, and `restart` (with `all`
+    and `timeout`), which take the rata lock and return a `Report`;
+  - `mon_document()`, `mon_level()`, `job_document()`, `job_start(name,
+    wait=False)` (the exit code when waiting), and `job_stop(name)`;
+  - `rata.rex.Env`: `set` (any JSON-compatible value), `define`, `eval`
+    (a Python value) and `eval_json`, `render`, `file_root`,
+    `system_functions`, and limits;
+  - `rata.datetime`: `now`, `format` (a `datetime.datetime` or seconds),
+    `format_ns`, and `parse` (a `RataTime`, with an aware `datetime`);
+  - `rata.Error` (`code`, `message`, `source`, `line`, `column`), the
+    error of every call, and `rata.version()`;
+  - `rata.rmp`: the API of `rata_rmp`, on rata's own client and server
+    (see Changed). New: `ClientTls` and `ServerTls`, `proof`,
+    `default_id_prefix`, `STATUS_TOPIC`, `ClientOptions.client_tls()`,
+    and stubs for the native module, so `mypy --strict` passes.
+- RMP (Rust): `rmp::shared::SharedClient`, a client many threads use at
+  once: a reading thread hands each reply to the request waiting for its
+  id (`request`, waiting; `request_then`, with a function called with the
+  reply; `cancel`), next to `send`, `recv`, and `on_unclaimed`. When the
+  connection ends, every waiting request gets the same error. Python's
+  `AsyncClient` is built on it.
 - RMP libraries (Python): `AsyncClient` can have many requests in flight
   on one connection (await several `request()` calls at once, as with
   `asyncio.gather`); a timeout or a cancellation affects only its own
@@ -95,7 +126,27 @@ follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 - RMP libraries (C, Python, JavaScript, Java): a server's default program
   name, which `info` reports, includes the library's version:
-  `rata-dev X.Y.Z (c)`, `rata-rmp X.Y.Z (python)`, `(node)`, `(java)`.
+  `rata-dev X.Y.Z (c)`, `rata-dev X.Y.Z (python)`, `rata-rmp X.Y.Z (node)`,
+  `(java)`.
+- The Python library is renamed for rata-dev and moved onto the Rust
+  core: `pip install rata-dev`, `import rata.rmp` (was `rata-rmp`,
+  `import rata_rmp`); the source moved from `rmp/python` to `dev/python`.
+  `RmpError` is a subclass of `rata.Error`. Behaviour that changed with
+  the Rust client and server: a server serves every connection on one
+  network thread, where handlers run unless they are `slow` (a handler
+  that waits must be `slow`, or it holds up every client); `stop()` waits
+  for running handlers; a port in use raises `RmpError` `connect_failed`
+  (not `OSError`); topics added after `start()` raise `ValueError`; a
+  request whose content is `null` reaches handlers with no content; after
+  an error other than `timeout`, a `Client` raises that error on every
+  later call; `server_tls` and `client_tls` return `ServerTls` and
+  `ClientTls` instead of `ssl.SSLContext`s, and
+  `ClientOptions.ssl_context()` is `client_tls()`; by name, settings come
+  from the install's configuration (not `work/cfg/rmp.json`), and an
+  unknown name says `unknown service "NAME" (RMP services: …)`; blocking
+  calls release the GIL, and `^C` takes effect when they return; the
+  default `info` name is `rata-dev X.Y.Z (python)`. `rata_rmp._wire`,
+  `config`, and `ids.split` are gone. See the book's upgrading notes.
 - The C and C++ library is renamed for rata-dev: `librata_rmp` is now
   `librata` (`-lrata`), `rata_rmp.h` and `rata_rmp.hpp` are `rata.h` and
   `rata.hpp`, the pkg-config packages are `rata` and `rata_static`, the
@@ -115,6 +166,10 @@ follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   `StatusResponse::set` and `field` throw instead of ignoring a failure.
 
 ### Fixed
+
+- The crate published to crates.io included every `README.md` in the
+  repository (the book's pages among them): `include` now names the top
+  folder's `README.md`, `CHANGELOG.md`, and licenses only.
 
 - RMP: connecting by name to a service the install doesn't have now lists
   the services a client can reach (local ones with a port, and remote

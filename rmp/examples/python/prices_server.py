@@ -15,7 +15,7 @@ import time
 
 from typing import Any
 
-from rata_rmp import Reply, Request, Server, ServerOptions, ServiceStatus
+from rata.rmp import Reply, Request, Server, ServerOptions, ServiceStatus
 
 STALE_AFTER = 60.0  # seconds without a change before `status` warns
 

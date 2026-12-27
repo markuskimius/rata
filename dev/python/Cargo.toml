@@ -1,0 +1,33 @@
+# rata-dev for Python: the native module `rata._rata`, which wraps the rata
+# crate, so Python programs get the same implementation as Rust. The
+# Python package around it is in python/rata; maturin builds both into one
+# wheel (pyproject.toml).
+[package]
+name = "rata-dev-python"
+version = "0.0.6"
+edition = "2024"
+rust-version = "1.89"
+license = "MIT OR Apache-2.0"
+publish = false
+
+[workspace]
+
+[lib]
+name = "_rata"
+crate-type = ["cdylib"]
+
+[dependencies]
+# The rata crate, under another name, as dev/c does.
+rata_rs = { package = "rata", path = "../..", default-features = false, features = ["service", "monitor", "cron", "rex", "rmp"] }
+# abi3-py310: one wheel per platform for Python 3.10 and later. (maturin
+# says it builds an extension module, which pyo3's old extension-module
+# feature used to.)
+pyo3 = { version = "0.30", features = ["abi3-py310"] }
+jiff = "1"
+serde_json = { version = "1", features = ["raw_value"] }
+rustls = { version = "0.23", default-features = false }
+
+[build-dependencies]
+# Link flags for an extension module, so plain `cargo build` and `cargo
+# clippy` link on macOS too (maturin adds them itself).
+pyo3-build-config = "0.30"

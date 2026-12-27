@@ -207,7 +207,7 @@ impl Write for Stream {
 }
 
 /// What a frame turned out to be.
-enum Incoming {
+pub(crate) enum Incoming {
     Reply(Reply),
     Challenge(String),
 }
@@ -227,7 +227,7 @@ pub struct Client {
 }
 
 /// Turn an I/O error into a library error, recognizing TLS failures.
-fn io_error(e: io::Error, during: &str, tls: bool) -> Error {
+pub(crate) fn io_error(e: io::Error, during: &str, tls: bool) -> Error {
     if let Some(t) = e.get_ref().and_then(|x| x.downcast_ref::<rustls::Error>()) {
         use rustls::CertificateError as C;
         return match t {
@@ -512,7 +512,7 @@ impl Client {
                             ));
                         }
                         op::TEXT => {
-                            if let Some(i) = self.message(&payload)? {
+                            if let Some(i) = parse_message(&payload)? {
                                 return Ok(i);
                             }
                         }
@@ -525,56 +525,6 @@ impl Client {
                     }
                 }
             }
-        }
-    }
-
-    fn message(&mut self, payload: &[u8]) -> Result<Option<Incoming>, Error> {
-        let env =
-            msg::parse(payload).map_err(|e| Error::new(code::INVALID_MESSAGE, format!("{e:?}")))?;
-        match &*env.kind {
-            kind::REPLY => {
-                let status = env
-                    .status
-                    .as_deref()
-                    .and_then(Status::parse)
-                    .ok_or_else(|| {
-                        Error::new(code::INVALID_MESSAGE, "a reply without a valid status")
-                    })?;
-                let error: Vec<Issue> = match env.error {
-                    Some(raw) => serde_json::from_str(raw.get()).map_err(|e| {
-                        Error::new(code::INVALID_MESSAGE, format!("a reply's error list: {e}"))
-                    })?,
-                    None => Vec::new(),
-                };
-                Ok(Some(Incoming::Reply(Reply {
-                    topic: env.topic.map(|t| t.into_owned()),
-                    id: env.id.map(|t| t.into_owned()),
-                    status,
-                    error,
-                    content: env.content.map(|c| c.to_owned()),
-                })))
-            }
-            kind::CHALLENGE => Ok(Some(Incoming::Challenge(
-                env.nonce.unwrap_or_default().into_owned(),
-            ))),
-            kind::ABORT => {
-                let reasons: Vec<AbortReason> = env
-                    .abort
-                    .and_then(|a| serde_json::from_str(a.get()).ok())
-                    .unwrap_or_default();
-                let first = reasons.into_iter().next().unwrap_or(AbortReason {
-                    code: CLOSED.into(),
-                    message: "the server aborted the connection".into(),
-                });
-                Err(Error {
-                    code: first.code,
-                    message: first.message,
-                })
-            }
-            other => Err(Error::new(
-                code::INVALID_MESSAGE,
-                format!("the server sent a '{other}' message"),
-            )),
         }
     }
 
@@ -683,6 +633,27 @@ impl Client {
             .map_err(|e| Error::new(code::INVALID_STATUS, e))
     }
 
+    /// Take the connection apart, for [`super::shared::SharedClient`].
+    pub(crate) fn into_parts(self) -> Parts {
+        let (sock, tls) = match self.stream {
+            Stream::Plain(s) => (s, None),
+            Stream::Tls(s) => {
+                let s = *s;
+                (s.sock.0, Some(s.conn))
+            }
+        };
+        Parts {
+            sock,
+            tls,
+            inbuf: self.inbuf,
+            waiting: self.waiting,
+            ids: self.ids,
+            rng: self.rng,
+            opts: self.opts,
+            challenged: self.challenged,
+        }
+    }
+
     /// Close the connection politely.
     pub fn close(mut self) {
         let mask = (self.next_rand() as u32).to_ne_bytes();
@@ -694,4 +665,69 @@ impl Client {
         );
         let _ = self.flush();
     }
+}
+
+/// Read one text message from the server: a reply or a challenge, or the
+/// error an abort carries.
+pub(crate) fn parse_message(payload: &[u8]) -> Result<Option<Incoming>, Error> {
+    let env =
+        msg::parse(payload).map_err(|e| Error::new(code::INVALID_MESSAGE, format!("{e:?}")))?;
+    match &*env.kind {
+        kind::REPLY => {
+            let status = env
+                .status
+                .as_deref()
+                .and_then(Status::parse)
+                .ok_or_else(|| {
+                    Error::new(code::INVALID_MESSAGE, "a reply without a valid status")
+                })?;
+            let error: Vec<Issue> = match env.error {
+                Some(raw) => serde_json::from_str(raw.get()).map_err(|e| {
+                    Error::new(code::INVALID_MESSAGE, format!("a reply's error list: {e}"))
+                })?,
+                None => Vec::new(),
+            };
+            Ok(Some(Incoming::Reply(Reply {
+                topic: env.topic.map(|t| t.into_owned()),
+                id: env.id.map(|t| t.into_owned()),
+                status,
+                error,
+                content: env.content.map(|c| c.to_owned()),
+            })))
+        }
+        kind::CHALLENGE => Ok(Some(Incoming::Challenge(
+            env.nonce.unwrap_or_default().into_owned(),
+        ))),
+        kind::ABORT => {
+            let reasons: Vec<AbortReason> = env
+                .abort
+                .and_then(|a| serde_json::from_str(a.get()).ok())
+                .unwrap_or_default();
+            let first = reasons.into_iter().next().unwrap_or(AbortReason {
+                code: CLOSED.into(),
+                message: "the server aborted the connection".into(),
+            });
+            Err(Error {
+                code: first.code,
+                message: first.message,
+            })
+        }
+        other => Err(Error::new(
+            code::INVALID_MESSAGE,
+            format!("the server sent a '{other}' message"),
+        )),
+    }
+}
+
+/// A connected client's parts: the socket, the TLS state, input not yet
+/// read, and replies received while connecting.
+pub(crate) struct Parts {
+    pub(crate) sock: TcpStream,
+    pub(crate) tls: Option<rustls::ClientConnection>,
+    pub(crate) inbuf: Vec<u8>,
+    pub(crate) waiting: VecDeque<Reply>,
+    pub(crate) ids: IdGen,
+    pub(crate) rng: u64,
+    pub(crate) opts: ClientOptions,
+    pub(crate) challenged: bool,
 }

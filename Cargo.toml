@@ -16,9 +16,9 @@ include = [
     "docs/*.toml",
     "rmp/conformance/**",
     "rmp/examples/rust/**",
-    "README.md",
-    "CHANGELOG.md",
-    "LICENSE-*",
+    "/README.md",
+    "/CHANGELOG.md",
+    "/LICENSE-*",
 ]
 
 [package.metadata.docs.rs]

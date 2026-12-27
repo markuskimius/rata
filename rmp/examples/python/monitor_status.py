@@ -9,7 +9,7 @@ SERVICE is RATA_MONITOR if not given.
 # [doc: program]
 import sys
 
-from rata_rmp import Client, RmpError
+from rata.rmp import Client, RmpError
 
 
 def main(argv: list[str]) -> int:

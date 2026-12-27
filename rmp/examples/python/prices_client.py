@@ -13,7 +13,7 @@ from __future__ import annotations
 import os
 import sys
 
-from rata_rmp import Client, ClientOptions, Issue, RmpError, read_secrets
+from rata.rmp import Client, ClientOptions, Issue, RmpError, read_secrets
 
 
 # [doc: connect]

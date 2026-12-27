@@ -117,6 +117,8 @@ jobs:
         env:
           RMP_REQUIRE_TOOLS: ${{ runner.os == 'Linux' && '1' || '' }}
 
+  # rata-dev for Python (dev/python): the native module, built in place
+  # with maturin (pip install -e), then the package's tests.
   python:
     name: Python ${{ matrix.python }} (${{ matrix.os }})
     strategy:
@@ -124,7 +126,7 @@ jobs:
       matrix:
         include:
           - { os: ubuntu-latest, python: "3.10" }
-          - { os: ubuntu-latest, python: "3.13" }
+          - { os: ubuntu-latest, python: "3.13", lint: true }
           - { os: windows-latest, python: "3.13" }
     runs-on: ${{ matrix.os }}
     steps:
@@ -133,13 +135,28 @@ jobs:
         with:
           python-version: ${{ matrix.python }}
       - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt, clippy
       - uses: Swatinem/rust-cache@v2
-      # The tests use the rata and rmp binaries (conformance, rata init).
-      - run: cargo build --locked --bin rata --bin rmp
+        with:
+          workspaces: |
+            .
+            dev/python
+      # The tests use the rata and rmp binaries (conformance, rata init), and
+      # rata-cron, rata-monitor, and testsvc (services and jobs).
+      - run: cargo build --locked --bin rata --bin rmp --bin rata-cron --bin rata-monitor --example testsvc
+      - if: matrix.lint
+        working-directory: dev/python
+        run: |
+          cargo fmt --check
+          cargo clippy --locked --all-targets -- -D warnings
       # mypy, so the type check test (mypy --strict over the package and the
       # examples) runs instead of being skipped.
       - run: python -m pip install mypy
-      - run: python -m unittest discover -s rmp/python/tests -v
+      # Builds the native module (maturin, the build backend) into
+      # dev/python/python/rata, where the tests import it.
+      - run: python -m pip install -v -e dev/python
+      - run: python -m unittest discover -s dev/python/tests -v
 
   javascript:
     name: Node ${{ matrix.node }} (${{ matrix.os }})
@@ -228,8 +245,9 @@ jobs:
           workspaces: |
             .
             dev/c
-      # The Python, Node, and Java tests use the rata and rmp binaries; the C
-      # and C++ tests also rata-cron, rata-monitor, and testsvc.
+            dev/python
+      # The Python, Node, and Java tests use the rata and rmp binaries; the C,
+      # C++, and Python tests also rata-cron, rata-monitor, and testsvc.
       - run: cargo build --locked --bin rata --bin rmp --bin rata-cron --bin rata-monitor --example testsvc
       - name: C and C++
         if: success() || failure()
@@ -264,7 +282,8 @@ jobs:
         if: success() || failure()
         run: |
           python -m pip install mypy
-          python -m unittest discover -s rmp/python/tests -v
+          python -m pip install -v -e dev/python
+          python -m unittest discover -s dev/python/tests -v
       - name: Node
         if: success() || failure()
         working-directory: rmp/js
@@ -299,6 +318,8 @@ jobs:
         with:
           distribution: temurin
           java-version: "25"
+      # The Python client is rata-dev's (on the Rust client), built in place.
+      - run: python -m pip install -e dev/python
       # The clients against a server that answers wrongly (rmp/fuzz/).
       - name: Clients
         run: |

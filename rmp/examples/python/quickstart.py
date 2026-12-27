@@ -9,7 +9,7 @@ import sys
 PORT = int(sys.argv[1]) if len(sys.argv) > 1 else 7771
 
 # [doc: server]
-from rata_rmp import Request, Server, ServerOptions
+from rata.rmp import Request, Server, ServerOptions
 
 server = Server(ServerOptions(service="HELLO", listen=[f"127.0.0.1:{PORT}"]))
 
@@ -23,7 +23,7 @@ server.start()  # serves on its own threads until server.stop()
 # [/doc]
 
 # [doc: client]
-from rata_rmp import Client, ClientOptions
+from rata.rmp import Client, ClientOptions
 
 with Client.connect(ClientOptions("127.0.0.1", PORT)) as client:
     reply = client.request("hello", "world")

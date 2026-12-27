@@ -1,4 +1,4 @@
-"""Fuzz the Python clients against a hostile server.
+"""Fuzz the Python clients (rata.rmp, on the Rust client) against a hostile server.
 
     rmp-fuzz hostile --port P --seconds N &     (examples/rmp-fuzz.rs)
     python rmp/fuzz/client.py P N
@@ -15,9 +15,10 @@ import time
 import traceback
 from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "python" / "src"))
+# The package, with its native module built in place (maturin develop in dev/python).
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "dev" / "python" / "python"))
 
-from rata_rmp import AsyncClient, Client, ClientOptions, RmpError  # noqa: E402
+from rata.rmp import AsyncClient, Client, ClientOptions, RmpError  # noqa: E402
 
 SECRET = "rmp1_AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8"
 

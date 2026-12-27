@@ -1,7 +1,7 @@
-# 67. Environment variables
+# 70. Environment variables
 
 <!-- nav -->
-[← 66. Files and directories](files.md) · [Contents](../README.md) · [68. Exit codes →](exit-codes.md)
+[← 69. Files and directories](files.md) · [Contents](../README.md) · [71. Exit codes →](exit-codes.md)
 <!-- /nav -->
 
 Every environment variable rata reads, and every one it sets for the
@@ -52,5 +52,5 @@ and [cron.toml](cron-toml.md#how-a-run-sees-the-job).
 | `RATA_CRON_TEST_TICK` | Seconds. Makes `rata-cron` treat every tick of this many seconds as a new minute. For rata's own tests only; it may change or go away in any release |
 
 <!-- nav -->
-[← 66. Files and directories](files.md) · [Contents](../README.md) · [68. Exit codes →](exit-codes.md)
+[← 69. Files and directories](files.md) · [Contents](../README.md) · [71. Exit codes →](exit-codes.md)
 <!-- /nav -->

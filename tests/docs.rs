@@ -165,7 +165,13 @@ const BOOK: &[(Kind, &str, Option<&str>, &[Group])] = &[
             (
                 "Python",
                 None,
-                &["develop/python/getting-started.md", "develop/python/rmp.md"],
+                &[
+                    "develop/python/getting-started.md",
+                    "develop/python/install-and-services.md",
+                    "develop/python/monitor-and-jobs.md",
+                    "develop/python/rex.md",
+                    "develop/python/rmp.md",
+                ],
             ),
             (
                 "JavaScript",
