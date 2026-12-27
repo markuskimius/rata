@@ -161,7 +161,7 @@ fn check_references(cfg: &Config, private: &[String], public: &[String], errors:
         }
     };
     for svc in cfg.services.iter().filter(|s| s.port.is_some()) {
-        let eff = cfg.rmp_for(&svc.rmp);
+        let eff = cfg.rmp_for_service(svc);
         cert_ok(&eff.cert, &svc.name, errors);
         if let Some(SecretSetting::Files(p)) = &eff.secret
             && let Err(e) = matching(p)

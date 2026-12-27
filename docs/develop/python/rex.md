@@ -105,7 +105,10 @@ def print_error(e: rata.Error) -> None:
     print(f"{where}{e.message} ({e.code})")
 ```
 
-`str(e)` gives the same line. Codes never change; messages may be
+`str(e)` gives the same line. `e.detail` is the same text as
+`e.message`, the message alone: `detail` is the name the JavaScript and
+Java libraries use for it (their `message` is the whole line), so code
+can use one name in every language. Codes never change; messages may be
 reworded, so test the code.
 
 ## Files, system functions, and limits
@@ -153,7 +156,7 @@ expr:1:4: expected an expression, found the end (rex.syntax.token)
 | `env.file_root` | Turn file access on (an absolute folder) or off (None) |
 | `env.system_functions` | Keep or remove `env`, `os`, `arch`, `hostname`, `cpus` |
 | `env.set_limit(name, value)`, `env.limits` | Change a limit; every limit |
-| `rata.Error` (`code`, `message`, `source`, `line`, `column`) | A REX error |
+| `rata.Error` (`code`, `message` and `detail`, `source`, `line`, `column`) | A REX error |
 
 <!-- nav -->
 [← 48. The monitor and jobs](monitor-and-jobs.md) · [Contents](../../README.md) · [50. RMP in Python →](rmp.md)

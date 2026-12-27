@@ -7,6 +7,7 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.AtomicMoveNotSupportedException;
 import java.nio.file.FileAlreadyExistsException;
 import java.nio.file.Files;
+import java.nio.file.LinkOption;
 import java.nio.file.Path;
 import java.nio.file.Paths;
 import java.nio.file.StandardCopyOption;
@@ -14,6 +15,8 @@ import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.util.List;
 import java.util.Locale;
+import java.util.regex.Pattern;
+import java.util.stream.Stream;
 
 /**
  * Finds and loads rata-dev's native library (Rust, through JNI).
@@ -32,8 +35,11 @@ import java.util.Locale;
  *     ({@link Files#createTempDirectory}), deleted again once loaded (the
  *     process keeps the library it loaded).
  * <li>On Windows, which can't delete a library in use, into a cache of this
- *     user's ({@code %LOCALAPPDATA%\rata-dev\native}), named by the
- *     library's version and checksum, and reused while it matches.
+ *     user's ({@code %LOCALAPPDATA%\rata-dev\native}), in a folder named by
+ *     the library's version and checksum, and reused while it matches. Once
+ *     loaded, the loader deletes the cache's other folders, older (or
+ *     newer) versions' copies, as far as it can: a copy another JVM is
+ *     using can't be deleted, and stays until a later load.
  * </ul>
  *
  * <p>To load another file instead, such as one built from source, name it
@@ -58,6 +64,10 @@ public final class NativeLoader {
             "aarch64-pc-windows-msvc");
     /** Where the libraries are in the jar. */
     public static final String RESOURCES = "/io/github/markuskimius/rata/native/";
+
+    /** A folder of the Windows cache: a version, then 16 hex digits of the
+     * library's checksum. */
+    private static final Pattern COPY = Pattern.compile("[0-9A-Za-z.+-]+-[0-9a-f]{16}");
 
     private static volatile String loaded;
 
@@ -151,6 +161,7 @@ public final class NativeLoader {
         Path file = target.contains("windows") ? cached(bytes, target) : extracted(bytes, target);
         try {
             System.load(file.toString());
+            if (target.contains("windows")) removeOldCopies(file.getParent());
         } finally {
             if (!target.contains("windows")) {
                 // Loaded (or not): the process holds what it mapped.
@@ -212,6 +223,60 @@ public final class NativeLoader {
             return file;
         } catch (IOException e) {
             throw link("rata-dev: cannot copy its native library to " + dir, e);
+        }
+    }
+
+    /**
+     * Delete the folders beside {@code keep} in the Windows cache that hold
+     * other copies of the library (other versions or checksums), as far as
+     * possible: a file that can't be deleted, such as a library another JVM
+     * has loaded, is left with its folder, for a later load to try again.
+     * Folders not named like a copy ({@code <version>-<16 hex digits>}) are
+     * never touched. Returns how many folders were deleted. Internal; public
+     * for the tests.
+     */
+    public static int removeOldCopies(Path keep) {
+        Path root = keep.toAbsolutePath().getParent();
+        if (root == null) return 0;
+        String own = keep.getFileName().toString();
+        int removed = 0;
+        try (Stream<Path> dirs = Files.list(root)) {
+            for (Path dir : (Iterable<Path>) dirs::iterator) {
+                String name = dir.getFileName().toString();
+                if (name.equals(own) || !COPY.matcher(name).matches() || !Files.isDirectory(dir, LinkOption.NOFOLLOW_LINKS)) continue;
+                if (deleteTree(dir)) removed++;
+            }
+        } catch (IOException | RuntimeException e) {
+            // Best effort: the cache is still usable.
+        }
+        return removed;
+    }
+
+    /** Delete a folder of the cache and the files in it; false if anything
+     * stays. */
+    private static boolean deleteTree(Path dir) {
+        boolean ok = true;
+        try (Stream<Path> files = Files.list(dir)) {
+            for (Path f : (Iterable<Path>) files::iterator) {
+                try {
+                    if (Files.isDirectory(f, LinkOption.NOFOLLOW_LINKS)) {
+                        ok &= deleteTree(f);
+                    } else {
+                        Files.deleteIfExists(f);
+                    }
+                } catch (IOException | RuntimeException e) {
+                    ok = false;
+                }
+            }
+        } catch (IOException | RuntimeException e) {
+            return false;
+        }
+        if (!ok) return false;
+        try {
+            Files.deleteIfExists(dir);
+            return true;
+        } catch (IOException | RuntimeException e) {
+            return false;
         }
     }
 

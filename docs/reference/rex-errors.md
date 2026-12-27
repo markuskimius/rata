@@ -18,10 +18,10 @@ error[rex.type.operand]: cannot add string and int
   |
 6 |     "api-" + n
   |     ^^^^^^^^^^
-   = hint: convert with str()
-   = in fn worker_name, defined at core/cfg/service.toml:5:23
-   = called from core/cfg/service.toml:11:24
-   = in for pass 1 of 3 (i = 0, name = "W1"), core/cfg/service.toml:9
+  = hint: convert with str()
+  = in fn worker_name, defined at core/cfg/service.toml:5:23
+  = called from core/cfg/service.toml:11:24
+  = in for pass 1 of 3 (i = 0, name = "W1"), core/cfg/service.toml:9
 ```
 
 ## `rex.syntax`: the text is not valid REX
@@ -40,7 +40,7 @@ error[rex.type.operand]: cannot add string and int
 
 | Kind | Example |
 |---|---|
-| `.unknown` | `prot + 1` (hint: did you mean `port`?). `{host: 1}` hints that the key may need quotes |
+| `.unknown` | `prot + 1` (hint: did you mean `port`?: the closest defined name, at most two edits away, a swap of neighbouring letters counting as one; on a tie, a name in scope before a built-in). `{host: 1}` hints that the key may need quotes |
 | `.duplicate` | `const a = 1; const a = 2` in one scope |
 | `.uninitialized` | `const x = x + 1`; a name read before its `const` has run |
 

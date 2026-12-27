@@ -111,7 +111,7 @@ in a `[[service]]`. "Local" settings apply only to services rata runs;
 
 | Key | Type | Default | Example | Meaning |
 |---|---|---|---|---|
-| `cert` | string or `false` | the OS's authorities and this install's | `"prod2.crt"` | A `.crt` file name in `work/public`: trust only this authority when connecting (for a local service, when clients on this install connect to it). `false`: no TLS |
+| `cert` | string or `false` | TLS; clients trust the OS's authorities and this install's | `"prod2.crt"` | Remote: a `.crt` file name in `work/public`, to trust only this authority when connecting (at the top, the default for remote services only). `false`: no TLS. A local service always serves this install's own certificate, so it takes only `false` |
 | `secret` | string, array of strings, or `false` | `false` | `"*.secret"` | `.secret` file names in `work/private` (globs allowed). Local: the secrets the service accepts (clients on this install prove the first); with none, it answers anyone who can reach it. Remote: the one secret to prove (it must match exactly one file) |
 | `max_message` | size | `"1MB"` | `"4MB"` | The largest message, either way |
 | `max_inflight` | integer | `64` | `128` | Local. Requests that may wait per connection, 1 to 1048576 |
@@ -185,7 +185,10 @@ line, and column. These are errors:
 - a local service with `host` or an RMP setting but no `port`;
 - a remote service without `host` or `port`, with more than one `host`,
   or with a key only local services take;
-- an RMP setting on the wrong kind of service, or out of range.
+- an RMP setting on the wrong kind of service, or out of range;
+- `cert` set to a file on a local service: it always serves this
+  install's own certificate. Remove the line, or set `cert = false` for no
+  TLS.
 
 <!-- nav -->
 [← 70. Commands](commands.md) · [Contents](../README.md) · [72. monitor.toml →](monitor-toml.md)

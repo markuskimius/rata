@@ -38,10 +38,10 @@ error[rex.type.operand]: cannot add string and int
   |
 6 |     "api-" + n
   |     ^^^^^^^^^^
-   = hint: convert with str()
-   = in fn worker_name, defined at core/cfg/service.toml:5:23
-   = called from core/cfg/service.toml:11:24
-   = in for pass 1 of 3 (i = 0, name = "W1"), core/cfg/service.toml:9
+  = hint: convert with str()
+  = in fn worker_name, defined at core/cfg/service.toml:5:23
+  = called from core/cfg/service.toml:11:24
+  = in for pass 1 of 3 (i = 0, name = "W1"), core/cfg/service.toml:9
 
 error: 1 of 1 files failed; work/cfg is unchanged
 ```
@@ -56,7 +56,10 @@ From the top:
   that line, and the expression underlined.
 - **A hint**, when REX has a likely fix: here, convert with `str()`. For
   an unknown name, the hint suggests a name that is defined and spelled
-  almost the same way.
+  almost the same way: at most two letters added, dropped, changed, or
+  swapped with their neighbour (`nmae` for `name` is one). Of two names
+  as close, it suggests yours (a constant, parameter, or loop variable)
+  before a built-in function.
 - **The calls**, innermost first: the function that failed, where it is
   defined, and where it was called from.
 - **The template**: the `if` branch or `for` pass that was running, with
@@ -81,8 +84,8 @@ error[rex.value.key]: no key "pkg"
   |
 2 | name  = "{{ upper(rata.pkg) }}_WEB"
   |                       ^^^^
-   = hint: use ["pkg", default] or ?. if it may be missing
-   = included from core/cfg/service.toml:64
+  = hint: use ["pkg", default] or ?. if it may be missing
+  = included from core/cfg/service.toml:64
 ```
 
 Some problems are found only after rendering, when `rata install` checks
@@ -96,8 +99,8 @@ error: work/cfg/service.toml: TOML parse error at line 76, column 1
 76 | strat = "${RATA}/shop/bin/web"
    | ^^^^^
 unknown field `strat`, expected one of `name`, `description`, `start`, ...
-  = source: shop/include/service.toml:3
-  = included from core/cfg/service.toml:64
+   = source: shop/include/service.toml:3
+   = included from core/cfg/service.toml:64
 ```
 
 Fix the line named by `source`. Through two levels of includes, the
@@ -112,9 +115,9 @@ error: work/cfg/cron.toml: TOML parse error at line 17, column 1
 17 | shedule = "@daily"
    | ^^^^^^^
 unknown field `shedule`, expected one of `name`, `description`, `schedule`, ...
-  = source: foo/include/extra.toml:3
-  = included from foo/include/cron.toml:5
-  = included from core/cfg/cron.toml:7
+   = source: foo/include/extra.toml:3
+   = included from foo/include/cron.toml:5
+   = included from core/cfg/cron.toml:7
 ```
 
 ## Raising an error

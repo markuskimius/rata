@@ -95,6 +95,44 @@ public final class InstallTest {
             check(NativeLoader.TARGETS.contains(NativeLoader.target()), "this platform: " + NativeLoader.target());
             check(NativeLoader.loaded() != null, "loaded");
         });
+        test("the Windows cache keeps only this copy of the native library", () -> {
+            // The loader runs this after loading from the jar on Windows (the
+            // module test checks that); here, on a folder of our own.
+            Path root = Files.createTempDirectory("rata-dev-cache-");
+            try {
+                Path keep = Files.createDirectories(root.resolve(Rata.VERSION + "-0123456789abcdef"));
+                Files.writeString(keep.resolve("rata_dev_java.dll"), "this one");
+                Path old = Files.createDirectories(root.resolve("0.10.1-fedcba9876543210"));
+                Files.writeString(old.resolve("rata_dev_java.dll"), "an old one");
+                Files.writeString(old.resolve("rata-dev-1.tmp"), "a leftover");
+                Path sameVersion = Files.createDirectories(root.resolve(Rata.VERSION + "-aaaaaaaaaaaaaaaa"));
+                Files.writeString(sameVersion.resolve("rata_dev_java.dll"), "another build");
+                Path other = Files.createDirectories(root.resolve("notes"));
+                Files.writeString(root.resolve("readme.txt"), "not a copy");
+                eq(2, NativeLoader.removeOldCopies(keep));
+                check(Files.isRegularFile(keep.resolve("rata_dev_java.dll")), "this copy was deleted");
+                check(!Files.exists(old), "the old copy is still there");
+                check(!Files.exists(sameVersion), "the other build is still there");
+                check(Files.isDirectory(other) && Files.isRegularFile(root.resolve("readme.txt")), "deleted something not a copy");
+                eq(0, NativeLoader.removeOldCopies(keep));
+                // A copy that can't be deleted (as one in use on Windows) is
+                // left, without an error.
+                if (!System.getProperty("os.name", "").startsWith("Windows")) {
+                    Path stuck = Files.createDirectories(root.resolve("0.9.0-1111111111111111"));
+                    Files.writeString(stuck.resolve("rata_dev_java.dll"), "in use");
+                    check(stuck.toFile().setWritable(false), "chmod");
+                    try {
+                        int n = NativeLoader.removeOldCopies(keep);
+                        // Root can delete it anyway.
+                        check(n == 0 || n == 1, "removed " + n);
+                    } finally {
+                        stuck.toFile().setWritable(true);
+                    }
+                }
+            } finally {
+                TestKit.deleteTree(root);
+            }
+        });
         test("errors cross from Rust", () -> {
             RataException e = thrown(() -> Native.selfTest("rata"));
             check(!(e instanceof RmpException), "a RataException");

@@ -54,7 +54,9 @@ that use it need no change.
 RMP settings such as `host`, `cert`, and `secret` can go in a service, or,
 as defaults for every service, at the top of the file, before the first
 `[[service]]`. Some apply only to local services and some only to remote
-ones; a setting that doesn't apply to an entry is an error.
+ones; a setting that doesn't apply to an entry is an error. A local
+service takes `cert = false` (no TLS) but not a certificate file: it
+always serves this install's own certificate.
 
 ## Ports and addresses
 

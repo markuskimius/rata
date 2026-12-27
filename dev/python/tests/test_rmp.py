@@ -140,11 +140,15 @@ class SecretsAndIdsTests(unittest.TestCase):
         e = RmpError("timeout", "timed out")
         self.assertIsInstance(e, rata.Error)
         self.assertEqual((e.code, e.message, str(e)), ("timeout", "timed out", "timed out (timeout)"))
+        self.assertEqual(e.detail, "timed out")
+        f = rata.Error("config_invalid", "bad value", "service.toml", 3, 7)
+        self.assertEqual((f.message, f.detail), ("bad value", "bad value"))
+        self.assertEqual(str(f), "service.toml:3:7: bad value (config_invalid)")
         self.assertIs(rata.RmpError, RmpError)
         import pickle
 
         again = pickle.loads(pickle.dumps(e))
-        self.assertEqual((type(again), again.code, again.message), (RmpError, "timeout", "timed out"))
+        self.assertEqual((type(again), again.code, again.message, again.detail), (RmpError, "timeout", "timed out", "timed out"))
 
 
 class HostileServerTests(unittest.TestCase):

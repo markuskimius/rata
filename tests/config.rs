@@ -320,6 +320,54 @@ fn rmp_defaults_when_unset() {
     assert_eq!(c.rmp, rata::config::RmpSettings::default());
 }
 
+/// A service rata runs always serves this install's own certificate, so
+/// `cert = "x.crt"` on one is an error; `cert = false` turns TLS off, and
+/// a top-level `cert` file is a default for remote services only.
+#[test]
+fn cert_file_is_only_for_remote_services() {
+    let e = err("[[service]]\nname = \"A\"\nstart = \"x\"\nport = 7770\ncert = \"x.crt\"\n");
+    assert!(e.contains("service.toml:5:8"), "{e}");
+    assert!(
+        e.contains("service \"A\": cert = \"x.crt\" is only for remote services"),
+        "{e}"
+    );
+    assert!(e.contains("this install's own certificate"), "{e}");
+    assert!(e.contains("set cert = false to turn TLS off"), "{e}");
+
+    let c = parse(
+        r#"cert = "prod2.crt"
+
+[[service]]
+name = "A"
+start = "x"
+port = 7770
+
+[[service]]
+name = "OFF"
+start = "y"
+port = 7771
+cert = false
+
+[[service]]
+name = "R"
+host = "prod2.example.com"
+port = 7767
+"#,
+    )
+    .unwrap();
+    use rata::config::CertSetting;
+    assert_eq!(c.rmp_for_service(&c.services[0]).cert, None);
+    assert_eq!(
+        c.rmp_for_service(&c.services[1]).cert,
+        Some(CertSetting::Off)
+    );
+    let r = c.remote("R").unwrap();
+    assert_eq!(
+        c.rmp_for(&r.rmp).cert,
+        Some(CertSetting::File("prod2.crt".into()))
+    );
+}
+
 #[test]
 fn rmp_errors() {
     let svc = |extra: &str| {

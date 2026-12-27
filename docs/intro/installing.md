@@ -71,7 +71,8 @@ $ rata --version
 rata 0.11.0
 ```
 
-`rata help` lists the commands, and `rata help COMMAND` describes one.
+`rata help` lists the commands, and `rata help COMMAND` describes one
+(`rata help job start` a subcommand).
 
 On Windows, keep `rata-monitor.exe` and `rata-cron.exe` in the same
 directory as `rata.exe`: that is where `rata start` looks for them (see

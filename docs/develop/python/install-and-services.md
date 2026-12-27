@@ -50,6 +50,11 @@ with a `rata.Error` whose `code` a program can test:
 | `config_invalid` | The file isn't valid; the error's `source`, `line`, and `column` say where |
 | `config_read` | The file can't be read |
 
+A `rata.Error`'s `message` is the text alone, and so is its `detail`
+(the name JavaScript and Java use for it, where `message` is the whole
+line); `str(e)` is the whole line, `source:line:column: message (code)`,
+where the location is there only for an error in a file.
+
 The configuration stays as it was read until `inst.reload()` reads it
 again, as after a `rata install` (on failure, the install keeps what it
 had). The install's other files, such as `cron.toml`, are read each time
@@ -219,7 +224,7 @@ nope: unknown service "nope" (configured: RATA_MONITOR, WEB_API, WORKER, CACHE) 
 | `inst.status_document(names=None)` | What `rata status --json` prints, as a dict |
 | `inst.start(names=None, all=False)`, `inst.stop(…, timeout=None)`, `inst.restart(…)` | Act on services, as the commands do |
 | `rata.Report` (`entries`, `ok`; iterable), `rata.ReportEntry` (`action`, `name`, `outcome`, `message`, `pids`, `log`, `ok`) | What they did |
-| `rata.Error` (`code`, `message`, `source`, `line`, `column`) | Every failure |
+| `rata.Error` (`code`, `message` and `detail`, `source`, `line`, `column`; `str(e)` the whole line) | Every failure |
 
 <!-- nav -->
 [← 46. Getting started with Python](getting-started.md) · [Contents](../../README.md) · [48. The monitor and jobs →](monitor-and-jobs.md)

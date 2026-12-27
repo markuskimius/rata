@@ -231,7 +231,7 @@ fn every_command_and_option_is_documented() {
         let h = help_of("rata", &["help", cmd]);
         check_command(&mut failures, &secs, &format!("rata {cmd}"), &h, &global);
         for sub in &h.commands {
-            let hs = help_of("rata", &[cmd, sub, "--help"]);
+            let hs = help_of("rata", &["help", cmd, sub]);
             check_command(
                 &mut failures,
                 &secs,

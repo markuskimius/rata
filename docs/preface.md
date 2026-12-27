@@ -90,7 +90,8 @@ rata is developed at
 Report a bug or ask a question in its
 [issues](https://github.com/markuskimius/rata/issues); the changes in each
 release are in the [CHANGELOG](../CHANGELOG.md). On the command line,
-`rata help` and `rata help COMMAND` describe every command.
+`rata help`, `rata help COMMAND`, and `rata help COMMAND SUBCOMMAND`
+describe every command.
 
 <!-- nav -->
 [Contents](README.md) · [Part I. Rata Basics →](basics/README.md)

@@ -257,7 +257,7 @@ pub fn server_options(
     let port = svc
         .port
         .ok_or_else(|| format!("service \"{}\" has no port", svc.name))?;
-    let eff = cfg.rmp_for(&svc.rmp);
+    let eff = cfg.rmp_for_service(svc);
     let (private, _) = keys::paths(rata);
     let d = ServerOptions::default();
     Ok(ServerOptions {
@@ -397,7 +397,7 @@ pub fn client_settings(
         // A local service's secret setting lists what it accepts; a client
         // on the same install presents the first of those files.
         // Loopback is always among a local service's listen addresses.
-        ("localhost".to_string(), port, cfg.rmp_for(&svc.rmp))
+        ("localhost".to_string(), port, cfg.rmp_for_service(svc))
     };
     let mut o = ClientOptions::new(&host, port);
     o.secret = match (&eff.secret, cfg.remote(name)) {
@@ -466,7 +466,7 @@ pub fn compile(rata: &Rata, cfg: &Config, secrets: &[String]) -> Result<serde_js
     let server_d = ServerOptions::default();
     let mut services = serde_json::Map::new();
     for svc in cfg.services.iter().filter(|s| s.port.is_some()) {
-        let eff = cfg.rmp_for(&svc.rmp);
+        let eff = cfg.rmp_for_service(svc);
         let port = svc.port.expect("filtered");
         let accepted = match &eff.secret {
             Some(SecretSetting::Files(p)) => {
@@ -568,6 +568,28 @@ mod tests {
         let a = listen_addrs(&["10.0.0.5".into()], 1).unwrap();
         assert_eq!(a.len(), 3);
         assert!(a.contains(&"127.0.0.1:1".parse().unwrap()));
+    }
+
+    /// A top-level `cert` file is for remote services: clients on this
+    /// install reach a local service trusting this install's authority.
+    #[test]
+    fn a_top_level_cert_file_is_only_for_remote_services() {
+        let tmp = tempfile::tempdir().unwrap();
+        let rata = Rata::from_path(tmp.path().canonicalize().unwrap()).unwrap();
+        let cfg = Config::parse(
+            "cert = \"prod2.crt\"\n\n\
+             [[service]]\nname = \"API\"\nstart = \"api\"\nport = 7770\n\n\
+             [[service]]\nname = \"FEED\"\nhost = \"feed.example.com\"\nport = 7790\n",
+            Path::new("service.toml"),
+        )
+        .unwrap();
+        let (_, cert) = client_settings(&rata, &cfg, "API").unwrap();
+        assert_eq!(cert, None);
+        let (_, cert) = client_settings(&rata, &cfg, "FEED").unwrap();
+        assert_eq!(cert, Some(CertSetting::File("prod2.crt".into())));
+        let doc = compile(&rata, &cfg, &[]).unwrap();
+        assert_eq!(doc["services"]["API"]["connect"]["tls"], "default");
+        assert_eq!(doc["services"]["FEED"]["connect"]["tls"], "file");
     }
 
     #[test]

@@ -20,6 +20,13 @@ pub trait Names {
     fn has(&self, name: &str) -> bool;
     /// Every visible name, for suggestions.
     fn all(&self) -> Vec<Arc<str>>;
+    /// Whether `name` is a built-in function (not shadowed by a name the
+    /// program's host or an earlier definition gave), so a suggestion can
+    /// prefer the names in scope.
+    fn is_builtin(&self, name: &str) -> bool {
+        let _ = name;
+        false
+    }
     /// Whether `name` was defined by an earlier definition in the same
     /// scope, so defining it again is a duplicate.
     fn is_defined_here(&self, name: &str) -> bool {
@@ -202,17 +209,24 @@ fn walk_frame(e: &Expr, f: &mut dyn FnMut(&Expr)) {
     }
 }
 
+/// The optimal string alignment distance: insertions, deletions,
+/// substitutions, and transpositions of adjacent characters each count as
+/// one edit, so `nmae` is one edit from `name`.
 fn edit_distance(a: &str, b: &str) -> usize {
     let a: Vec<char> = a.chars().collect();
     let b: Vec<char> = b.chars().collect();
+    let mut prev2: Vec<usize> = vec![0; b.len() + 1];
     let mut prev: Vec<usize> = (0..=b.len()).collect();
     for i in 1..=a.len() {
         let mut cur = vec![i; b.len() + 1];
         for j in 1..=b.len() {
             let cost = usize::from(a[i - 1] != b[j - 1]);
             cur[j] = (prev[j] + 1).min(cur[j - 1] + 1).min(prev[j - 1] + cost);
+            if i > 1 && j > 1 && a[i - 1] == b[j - 2] && a[i - 2] == b[j - 1] {
+                cur[j] = cur[j].min(prev2[j - 2] + 1);
+            }
         }
-        prev = cur;
+        prev2 = std::mem::replace(&mut prev, cur);
     }
     prev[b.len()]
 }
@@ -362,20 +376,36 @@ impl Resolver<'_> {
                 "object keys are expressions; for the key \"{name}\", write \"{name}\": ..."
             ));
         } else {
-            let mut best: Option<(usize, Arc<str>)> = None;
-            let candidates = self
+            // The closest name wins; on a tie, a name in scope (a
+            // constant, parameter, or loop variable) wins over a built-in,
+            // then the alphabetically first, so the hint is stable.
+            let local: Vec<Arc<str>> = self
                 .frames
                 .iter()
                 .flat_map(|f| f.names.keys().cloned())
-                .chain(self.outer.all());
-            for c in candidates {
+                .collect();
+            let mut best: Option<(usize, bool, Arc<str>)> = None;
+            let candidates =
+                local
+                    .iter()
+                    .map(|c| (c.clone(), false))
+                    .chain(self.outer.all().into_iter().map(|c| {
+                        let builtin = !local.contains(&c) && self.outer.is_builtin(&c);
+                        (c, builtin)
+                    }));
+            for (c, builtin) in candidates {
                 let d = edit_distance(name, &c);
-                if d <= 2 && d < name.chars().count() && best.as_ref().is_none_or(|(bd, _)| d < *bd)
-                {
-                    best = Some((d, c));
+                if d > 2 || d >= name.chars().count() {
+                    continue;
+                }
+                let better = best
+                    .as_ref()
+                    .is_none_or(|(bd, bb, bc)| (d, builtin, &*c) < (*bd, *bb, &**bc));
+                if better {
+                    best = Some((d, builtin, c));
                 }
             }
-            if let Some((_, c)) = best {
+            if let Some((_, _, c)) = best {
                 e = e.hint(format!("did you mean `{c}`?"));
             }
         }

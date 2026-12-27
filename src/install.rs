@@ -308,12 +308,23 @@ fn include_chain(lines: &[&str], file: &str) -> Vec<String> {
 }
 
 /// `file:line`, then a `= included from` line for each step of the chain.
-fn chain_text(file: &str, line: usize, chain: &[String]) -> String {
+fn chain_text(file: &str, line: usize, chain: &[String], pad: &str) -> String {
     let mut s = format!("{file}:{line}");
     for c in chain {
-        s.push_str(&format!("\n  = included from {c}"));
+        s.push_str(&format!("\n{pad}= included from {c}"));
     }
     s
+}
+
+/// The indent of the `= source` lines after `message`: under the `|` of
+/// the gutter of a TOML parse error (as wide as its line number, plus
+/// one), or two spaces when the message has no gutter.
+fn note_pad(message: &str) -> String {
+    let gutter = message.lines().any(|l| l.trim_start().starts_with('|'));
+    match error_line(message) {
+        Some(n) if gutter => " ".repeat(n.to_string().len() + 1),
+        _ => "  ".into(),
+    }
 }
 
 /// The `[file:line]` at the end of a marker line.
@@ -345,16 +356,17 @@ fn error_line(message: &str) -> Option<usize> {
 /// `text` says.
 fn annotate_text(message: &str, text: &str) -> String {
     let mut out = format!("error: {message}");
+    let pad = note_pad(message);
     if let Some((file, line, chain)) = error_line(message).and_then(|l| source_chain(text, l)) {
         out.push_str(&format!(
-            "\n  = source: {}",
-            chain_text(&file, line, &chain)
+            "\n{pad}= source: {}",
+            chain_text(&file, line, &chain, &pad)
         ));
     }
     if let Some((file, line, chain)) = first_defined(message).and_then(|l| source_chain(text, l)) {
         out.push_str(&format!(
-            "\n  = first defined: {}",
-            chain_text(&file, line, &chain)
+            "\n{pad}= first defined: {}",
+            chain_text(&file, line, &chain, &pad)
         ));
     }
     out
@@ -385,7 +397,29 @@ pub fn error_source(error: &Error) -> Option<String> {
         return None;
     }
     let (file, line, chain) = source_chain(&text, error_line(&message)?)?;
-    Some(chain_text(&file, line, &chain))
+    Some(chain_text(&file, line, &chain, "  "))
+}
+
+/// The `= source` lines to print after `error` (the error's own text),
+/// lined up with its gutter: what [`error_source`] says, in full.
+pub fn error_source_note(error: &Error) -> Option<String> {
+    let pad = note_pad(&error.to_string());
+    let (path, message) = match error {
+        Error::ConfigParse { path, message } => (path, message.clone()),
+        Error::ConfigInvalid {
+            path, line, column, ..
+        } => (path, format!("x:{line}:{column}:")),
+        _ => return None,
+    };
+    let text = fs::read_to_string(path).ok()?;
+    if !is_generated(&text) {
+        return None;
+    }
+    let (file, line, chain) = source_chain(&text, error_line(&message)?)?;
+    Some(format!(
+        "{pad}= source: {}",
+        chain_text(&file, line, &chain, &pad)
+    ))
 }
 
 /// `.toml` files in `work/cfg` that `rata install` did not write.
@@ -955,6 +989,24 @@ mod tests {
     }
 
     #[test]
+    fn source_notes_line_up_with_the_gutter() {
+        // A TOML parse error: under the `|` of a gutter as wide as the line number.
+        let toml = |n: usize| {
+            let w = n.to_string().len();
+            format!(
+                "x: TOML parse error at line {n}, column 1\n{} |\n{n} | bad\n",
+                " ".repeat(w)
+            )
+        };
+        assert_eq!(note_pad(&toml(7)), "  ");
+        assert_eq!(note_pad(&toml(76)), "   ");
+        assert_eq!(note_pad(&toml(123)), "    ");
+        // No gutter: two spaces.
+        assert_eq!(note_pad("work/cfg/service.toml:12:5: bad name"), "  ");
+        assert_eq!(note_pad("no line at all"), "  ");
+    }
+
+    #[test]
     #[cfg(feature = "cron")]
     fn package_errors_name_the_package_file() {
         let (_tmp, rata) = setup();
@@ -973,7 +1025,9 @@ mod tests {
         assert!(!r.ok());
         let m = &r.errors[0].message;
         assert!(
-            m.contains("= source: foo/include/cron.toml:3\n  = included from core/cfg/cron.toml:8"),
+            m.contains(
+                "= source: foo/include/cron.toml:3\n   = included from core/cfg/cron.toml:8"
+            ),
             "{m}"
         );
         assert_eq!(

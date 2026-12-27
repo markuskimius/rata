@@ -70,7 +70,7 @@ error[rex.type.operand]: cannot add int and string
   |
 1 | base + "x"
   | ^^^^^^^^^^
-   = hint: convert with str()
+  = hint: convert with str()
 ```
 
 ## The environment

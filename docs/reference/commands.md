@@ -440,16 +440,17 @@ a valid secret file, or it can't be written.
 ## `rata help`
 
 ```text
-rata help [OPTIONS] [COMMAND]
+rata help [OPTIONS] [COMMAND]...
 ```
 
-Show the overview of every command, or one command's help.
+Show the overview of every command, or one command's help. `rata help
+job start` shows the same help as `rata job start --help`.
 
 | Argument | What it does |
 |---|---|
-| `COMMAND` | The command to show help for, such as `job`. For a subcommand, use `rata job start --help` |
+| `COMMAND` | The command to show help for, such as `job`, then its subcommand, such as `job start` or `cert new` |
 
-Exit code: 0, or 3 for an unknown command.
+Exit code: 0, or 3 for an unknown command or subcommand.
 
 ## `rata-monitor`
 

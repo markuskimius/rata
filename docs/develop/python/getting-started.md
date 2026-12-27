@@ -35,7 +35,9 @@ programs, as `librata` does for C:
 
 The package is `rata-dev` on PyPI, and you import it as `rata`. Every
 failure is a `rata.Error`, with a `code` a program can test and a
-`message` for people; RMP's are `rata.rmp.RmpError`, a subclass.
+`message` for people (also named `detail`, as in JavaScript and Java;
+`str(e)` adds where and the code); RMP's are `rata.rmp.RmpError`, a
+subclass.
 
 ## Requirements
 

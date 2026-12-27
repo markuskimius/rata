@@ -119,7 +119,7 @@ Exit codes:
      not handle a file, a notifier failed, or a config, environment, or
      usage error (e.g. RATA not set, invalid service.toml)
 
-Run 'rata help <command>' for more on a specific command.";
+Run 'rata help <command>' (or 'rata help <command> <subcommand>') for more\non a specific command.";
 
 const CERT_AFTER_HELP: &str = "\
 rata install creates this install's certificate authority once, and issues
@@ -499,12 +499,12 @@ enum Command {
         rotate: bool,
     },
 
-    /// Show this help, or help for a command
+    /// Show this help, or help for a command or subcommand
     #[command(help_template = SUB_TEMPLATE)]
     Help {
-        /// Command to show help for
+        /// Command to show help for, and its subcommand (job start)
         #[arg(value_name = "COMMAND")]
-        command: Option<String>,
+        command: Vec<String>,
     },
 
     /// Windows graceful-stop helper (internal)
@@ -631,8 +631,8 @@ where
         Ok(code) => code,
         Err(e) => {
             eprintln!("error: {e}");
-            if let Some(src) = crate::install::error_source(&e) {
-                eprintln!("  = source: {src}");
+            if let Some(note) = crate::install::error_source_note(&e) {
+                eprintln!("{note}");
             }
             EXIT_FAILED
         }
@@ -652,7 +652,7 @@ fn dispatch(cli: Cli) -> Result<u8, Error> {
         return Ok(EXIT_FAILED);
     };
     match command {
-        Command::Help { command } => Ok(help(command.as_deref())),
+        Command::Help { command } => Ok(help(&command)),
         Command::CtrlBreak { pid, allowed } => Ok(ctrl_break(pid, &allowed)),
         Command::Start { names, all } => {
             let (rata, config) = load()?;
@@ -900,25 +900,28 @@ fn dispatch(cli: Cli) -> Result<u8, Error> {
     }
 }
 
-fn help(command: Option<&str>) -> u8 {
+/// `rata help [COMMAND [SUBCOMMAND ...]]`: the same help as `--help` on
+/// that command.
+fn help(words: &[String]) -> u8 {
     let mut cmd = Cli::command();
     cmd.build();
-    match command {
-        None => {
-            let _ = cmd.print_help();
-            EXIT_OK
-        }
-        Some(name) => match cmd.find_subcommand_mut(name).filter(|c| !c.is_hide_set()) {
-            Some(sub) => {
-                let _ = sub.print_help();
-                EXIT_OK
-            }
+    let mut at = &mut cmd;
+    for (i, word) in words.iter().enumerate() {
+        match at.find_subcommand_mut(word).filter(|c| !c.is_hide_set()) {
+            Some(sub) => at = sub,
             None => {
-                eprintln!("error: unknown command '{name}'\nRun 'rata help' for usage.");
-                EXIT_FAILED
+                let what = if i == 0 {
+                    format!("command '{word}'")
+                } else {
+                    format!("subcommand '{word}' of '{}'", words[..i].join(" "))
+                };
+                eprintln!("error: unknown {what}\nRun 'rata help' for usage.");
+                return EXIT_FAILED;
             }
-        },
+        }
     }
+    let _ = at.print_help();
+    EXIT_OK
 }
 
 #[cfg(windows)]
@@ -965,7 +968,7 @@ fn status_line(a: &crate::rmp::status::Answer) -> String {
 /// addresses, TLS, and the secrets it accepts.
 fn rmp_endpoint(config: &crate::config::Config, svc: &crate::config::Service) -> Option<String> {
     let port = svc.port?;
-    let eff = config.rmp_for(&svc.rmp);
+    let eff = config.rmp_for_service(svc);
     Some(format!(
         "port {port} on {}; {}; {}",
         config.listen_hosts(svc).join(", "),

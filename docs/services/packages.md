@@ -60,8 +60,8 @@ or removing a package; until then, rata knows nothing of the change.
   68 | strat = 1
      | ^^^^^
   unknown field `strat`, expected one of `name`, `description`, `start`, ...
-    = source: foo/include/service.toml:4
-    = included from core/cfg/service.toml:63
+     = source: foo/include/service.toml:4
+     = included from core/cfg/service.toml:63
 
   error: 1 of 4 files failed; work/cfg is unchanged
   ```

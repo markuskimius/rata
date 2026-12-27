@@ -677,6 +677,21 @@ impl Config {
                 }
                 setting_value(&mut out, field, v.get_ref())
                     .map_err(|e| invalid(v.span(), format!("{who}{field}: {e}")))?;
+                // A service rata runs always serves this install's own
+                // certificate, so a file to trust would only mislead
+                // clients on this install into trusting another authority.
+                if scope == Scope::Local
+                    && let Some(CertSetting::File(f)) = &out.cert
+                {
+                    return Err(invalid(
+                        v.span(),
+                        format!(
+                            "{who}cert = \"{f}\" is only for remote services (ones without start): \
+                             a service rata runs always uses this install's own certificate. \
+                             Remove the line, or set cert = false to turn TLS off"
+                        ),
+                    ));
+                }
             }
             Ok(out)
         };
@@ -871,9 +886,21 @@ impl Config {
     }
 
     /// A service's effective RMP settings: its own, then the top-level
-    /// defaults.
+    /// defaults. For a local service, use [`Config::rmp_for_service`].
     pub fn rmp_for(&self, own: &RmpSettings) -> RmpSettings {
         own.over(&self.rmp)
+    }
+
+    /// A local service's effective RMP settings: [`Config::rmp_for`],
+    /// except that a top-level `cert` file, a default for remote services,
+    /// doesn't apply: a local service always serves this install's own
+    /// certificate, so its `cert` is only ever `false` or unset.
+    pub fn rmp_for_service(&self, svc: &Service) -> RmpSettings {
+        let mut eff = self.rmp_for(&svc.rmp);
+        if matches!(eff.cert, Some(CertSetting::File(_))) {
+            eff.cert = None;
+        }
+        eff
     }
 
     /// The addresses a local service listens on: its own `host`, or the

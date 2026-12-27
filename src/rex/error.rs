@@ -118,9 +118,13 @@ impl Error {
 impl fmt::Display for Error {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         write!(f, "error[{}]: {}", self.code, self.message)?;
+        // The `=` lines line up with the `|` gutter, whose width is that
+        // of the line number.
+        let mut note = "   ".to_string();
         if let Some(loc) = &self.location {
             let num = loc.line.to_string();
             let pad = " ".repeat(num.len());
+            note = format!("{pad} ");
             write!(f, "\n{pad}--> {loc}\n{pad} |\n{num} | {}", loc.line_text)?;
             let width = if loc.end_line == loc.line {
                 loc.end_column.saturating_sub(loc.column).max(1)
@@ -140,20 +144,20 @@ impl fmt::Display for Error {
             write!(f, "\n{pad} | {lead}{}", "^".repeat(width))?;
         }
         if let Some(h) = &self.hint {
-            write!(f, "\n   = hint: {h}")?;
+            write!(f, "\n{note}= hint: {h}")?;
         }
         for t in &self.trace {
             match &t.defined_at {
-                Some(d) => write!(f, "\n   = in {}, defined at {d}", t.function)?,
-                None => write!(f, "\n   = in {}", t.function)?,
+                Some(d) => write!(f, "\n{note}= in {}, defined at {d}", t.function)?,
+                None => write!(f, "\n{note}= in {}", t.function)?,
             }
-            write!(f, "\n   = called from {}", t.called_from)?;
+            write!(f, "\n{note}= called from {}", t.called_from)?;
         }
         for t in &self.template {
-            write!(f, "\n   = in {t}")?;
+            write!(f, "\n{note}= in {t}")?;
         }
         for t in self.location.iter().flat_map(|l| &l.included_from) {
-            write!(f, "\n   = included from {t}")?;
+            write!(f, "\n{note}= included from {t}")?;
         }
         Ok(())
     }

@@ -43,7 +43,7 @@ its `stop_timeout` still counts as stopped (0).
 | `rata check` | the config is valid (warnings don't count) | | | it isn't |
 | `rata cert`, `rata cert new` | done | | | no authority yet, or creating one failed |
 | `rata secret` | done | | | an invalid name or file, or it couldn't be written |
-| `rata help` | shown | | | an unknown command |
+| `rata help` | shown | | | an unknown command or subcommand |
 | `rata-monitor`, `rata-cron` | stopped gracefully | | | could not start |
 | `rmp test` | the reply's status is `ok` | the reply's status is `warn`: the request was not carried out | the reply's status is `error` | the request couldn't be made: connecting, TLS, the secret, a timeout, an abort, or content that isn't JSON |
 | `rmp conformance` | every case passed | | a case failed | the cases couldn't run |

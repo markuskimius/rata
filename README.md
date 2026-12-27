@@ -53,7 +53,8 @@ tour. Its Parts:
 The appendices hold the [upgrade notes](docs/upgrading.md), the design
 notes, [contributing](docs/contributing.md), a
 [glossary](docs/glossary.md), and an [index](docs/term-index.md).
-`rata help` and `rata help COMMAND` summarize each command.
+`rata help`, `rata help COMMAND`, and `rata help COMMAND SUBCOMMAND`
+(such as `rata help job start`) summarize each command.
 
 ## Install
 

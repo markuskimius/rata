@@ -453,6 +453,51 @@ fn help_and_usage() {
         .stdout(predicate::str::contains(env!("CARGO_PKG_VERSION")));
 }
 
+/// `rata help COMMAND SUBCOMMAND` prints what `--help` on that subcommand
+/// does; an unknown word at any depth is a usage error.
+#[test]
+fn help_for_a_subcommand() {
+    let env = Env::new("help-sub");
+    for words in [
+        &["job", "start"][..],
+        &["job", "stop"],
+        &["job", "restart"],
+        &["job", "log"],
+        &["job", "status"],
+        &["cert", "new"],
+    ] {
+        let mut flag = words.to_vec();
+        flag.push("--help");
+        let want = env.rata(&flag).assert().code(0).get_output().stdout.clone();
+        let mut args = vec!["help"];
+        args.extend_from_slice(words);
+        let usage = format!("Usage: rata {} ", words.join(" "));
+        let got = env
+            .rata(&args)
+            .assert()
+            .code(0)
+            .stdout(predicate::str::contains(usage))
+            .get_output()
+            .stdout
+            .clone();
+        assert_eq!(
+            String::from_utf8_lossy(&got),
+            String::from_utf8_lossy(&want),
+            "rata help {}",
+            words.join(" ")
+        );
+    }
+    env.rata(&["help", "job", "nope"])
+        .assert()
+        .code(3)
+        .stderr(predicate::str::contains(
+            "unknown subcommand 'nope' of 'job'",
+        ));
+    env.rata(&["help", "start", "extra"]).assert().code(3);
+    env.rata(&["help", "cert", "new", "more"]).assert().code(3);
+    env.rata(&["help", "__ctrl-break"]).assert().code(3);
+}
+
 #[test]
 fn names_ignore_case_on_the_command_line() {
     let env = Env::new("case");
@@ -987,6 +1032,11 @@ fn mon_shows_latest_sample() {
     env.rata(&["start"]).assert().code(0);
     wait_for_rows(&env, 3);
 
+    // WEB runs one process. On Windows, a sample may also count a
+    // short-lived console helper (conhost.exe) that Windows starts as the
+    // service's child, so any positive count is accepted there.
+    let web_procs = if cfg!(windows) { "[1-9][0-9]*" } else { "1" };
+    let web_row = format!(r"\nWEB +running +\d+ +{web_procs} ");
     // IDLE (explicit_start) is not running, but no check covers it.
     env.rata(&["mon"]).assert().code(0).stdout(
         predicate::str::is_match(r"^System: OK     \(1 check\)\n\nSampled \d{4}-\d\d-\d\d \d\d:\d\d:\d\d\.\d{9} [+-]\d{4}")
@@ -994,7 +1044,7 @@ fn mon_shows_latest_sample() {
             .and(predicate::str::contains("\nHOST "))
             .and(predicate::str::contains("\nMEMORY "))
             .and(predicate::str::is_match(r"\nRATA_MONITOR +running +\d+").unwrap())
-            .and(predicate::str::is_match(r"\nWEB +running +\d+ +1 ").unwrap())
+            .and(predicate::str::is_match(&web_row).unwrap())
             .and(predicate::str::is_match(r"\nIDLE +stopped +- ").unwrap()),
     );
     // Names: only those services, no host stats; any case.

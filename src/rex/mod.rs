@@ -147,6 +147,13 @@ impl Names for Env {
             .collect()
     }
 
+    fn is_builtin(&self, name: &str) -> bool {
+        !self.names.contains_key(name)
+            && builtins::by_name()
+                .get(name)
+                .is_some_and(|b| self.system || !b.system)
+    }
+
     fn is_defined_here(&self, name: &str) -> bool {
         self.defined.contains(name)
     }

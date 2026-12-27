@@ -534,7 +534,7 @@ show its status.
 | `ServiceStatus.ok/warn/error(summary, **fields)` | A status |
 | `Level`, `LEVELS`, `IssueLevel` | The level names (`"ok"`, `"warn"`, `"error"`), as types and in order |
 | `Handler`, `StatusHandler` | The handlers' types, for annotations |
-| `RmpError` (`code`, `message`), a `rata.Error` | Every failure a client raises |
+| `RmpError` (`code`, `message` and `detail`), a `rata.Error` | Every failure a client raises |
 | `client_tls(…)`, `server_tls(cert, key)` | TLS settings: `ClientTls`, `ServerTls` |
 | `new_secret()`, `proof(secret, nonce)` | A new secret's text; the proof a client sends |
 | `IdGen(prefix=None, partition=None)`, `default_id_prefix(user=None)` | Generated request ids |

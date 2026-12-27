@@ -6,6 +6,48 @@ follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Added
+
+- rata-dev for Python: `rata.Error` (and `RmpError`) has `detail`, the
+  message alone, the same text as its `message`. JavaScript's and Java's
+  errors call that text `detail` (their `message` is the whole line, as
+  Python's `str(e)` is), so code can use one name in every language.
+  `message` stays as it was.
+- Rust: `Config::rmp_for_service`, a local service's effective RMP
+  settings (without a top-level `cert` file, which is for remote services).
+
+### Changed
+
+- `service.toml`: `cert = "x.crt"` on a service rata runs is now an error
+  (`rata install` and `rata check` fail, naming the line). A local service
+  always serves this install's own certificate, so the setting did nothing
+  for the service, and clients on the same install then trusted only
+  `x.crt` and could not connect. Remove the line (or set `cert = false`
+  for no TLS); a certificate file is for remote services. A top-level
+  `cert = "x.crt"` is still allowed, as the default for remote services
+  only: local services no longer inherit it.
+- `rata help` takes a subcommand: `rata help job start` and `rata help
+  cert new` show the same help as `--help` on that subcommand (it was a
+  usage error). An unknown word is still a usage error (exit status 3).
+
+### Fixed
+
+- REX: an unknown name's "did you mean" hint counts two swapped
+  neighbouring letters as one edit, and on a tie suggests a name in scope
+  (a constant, parameter, or loop variable) before a built-in: `nmae` in a
+  `for name in ...` now suggests `name`, not `max`.
+- REX: in an error on lines 1 to 9, the `= hint`, `= in`, `= called from`,
+  and `= included from` lines were indented one column more than the `|`
+  gutter; they now line up for every line-number width. So do the
+  `= source`, `= included from`, and `= first defined` lines that `rata
+  install` and other commands print after a TOML error, which were
+  indented two spaces whatever the line number's width.
+- rata-dev for Java: on Windows, the copies of the native library that
+  older versions left in `%LOCALAPPDATA%\rata-dev\native` were never
+  deleted. Loading the library now deletes the other versions' folders
+  there, as far as it can (a copy another JVM is using stays until a later
+  load).
+
 ## [0.11.0] - 2026-12-27
 
 ### Added

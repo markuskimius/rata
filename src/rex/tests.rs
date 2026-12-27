@@ -226,6 +226,43 @@ fn unknown_name_hints() {
     assert_eq!(e.hint.as_deref(), Some("did you mean `upper`?"));
 }
 
+/// Swapping two adjacent letters is one edit, so `nmae` suggests `name`
+/// rather than the built-in `max` (two edits away either way before).
+#[test]
+fn unknown_name_hint_counts_a_transposition_as_one_edit() {
+    let e = Env::new()
+        .eval("const name = \"W1\"; lower(nmae)", "t")
+        .unwrap_err();
+    assert_eq!(e.hint.as_deref(), Some("did you mean `name`?"));
+    // The same inside a template's `for`, whose variable is a scope layer.
+    let src = Source::new(
+        "t.toml",
+        "{% for name in [\"W1\"] %}\nx = \"{{ lower(nmae) }}\"\n{% end %}\n",
+    );
+    let e = template::render_toml(&Env::new(), &src).unwrap_err();
+    assert_eq!(e.hint.as_deref(), Some("did you mean `name`?"));
+}
+
+/// On a tie, a name in scope wins over a built-in: `mux` is one edit from
+/// both `max` and the constant, parameter, or loop variable `mix`.
+#[test]
+fn unknown_name_hint_prefers_names_in_scope() {
+    let e = Env::new().eval("const mix = 1; mux", "t").unwrap_err();
+    assert_eq!(e.hint.as_deref(), Some("did you mean `mix`?"));
+    let e = Env::new().eval("fn(mix) { mux }", "t").unwrap_err();
+    assert_eq!(e.hint.as_deref(), Some("did you mean `mix`?"));
+    let mut env = Env::new();
+    env.define("const mix = 1", "t").unwrap();
+    let e = env.eval("mux", "t").unwrap_err();
+    assert_eq!(e.hint.as_deref(), Some("did you mean `mix`?"));
+    let src = Source::new("t.toml", "{% for mix in [1] %}\nx = {{ mux }}\n{% end %}\n");
+    let e = template::render_toml(&Env::new(), &src).unwrap_err();
+    assert_eq!(e.hint.as_deref(), Some("did you mean `mix`?"));
+    // With no name in scope that close, the built-in is still suggested.
+    let e = Env::new().eval("mux(1, 2)", "t").unwrap_err();
+    assert_eq!(e.hint.as_deref(), Some("did you mean `max`?"));
+}
+
 #[test]
 fn access() {
     check(&[
@@ -790,6 +827,36 @@ fn error_display() {
     );
 }
 
+/// The `=` lines line up with the `|` gutter, however wide the line
+/// number is.
+#[test]
+fn error_notes_line_up_with_the_gutter() {
+    for line in [1, 9, 10, 99, 123] {
+        let text = format!("{}\"api-\" + 1", "\n".repeat(line - 1));
+        let e = Env::new().eval(&text, "t").unwrap_err().to_string();
+        let gutter = format!("{} |", " ".repeat(line.to_string().len()));
+        let note = format!("{}= hint: convert with str()", " ".repeat(gutter.len() - 1));
+        let lines: Vec<&str> = e.lines().collect();
+        assert!(lines.contains(&gutter.as_str()), "line {line}:\n{e}");
+        assert!(lines.contains(&note.as_str()), "line {line}:\n{e}");
+    }
+    // Every kind of `=` line, on line 2 of a function called from line 3.
+    let mut env = Env::new();
+    env.define("const f = fn(n) {\n  \"api-\" + n\n};", "t")
+        .unwrap();
+    let e = env.eval("\n\nf(1)", "u").unwrap_err().to_string();
+    let notes: Vec<&str> = e.lines().filter(|l| l.contains(" = ")).collect();
+    assert_eq!(
+        notes,
+        [
+            "  = hint: convert with str()",
+            "  = in fn f, defined at t:1:11",
+            "  = called from u:3:2",
+        ],
+        "{e}"
+    );
+}
+
 #[test]
 fn values_are_thread_safe() {
     fn assert_send_sync<T: Send + Sync>() {}
@@ -1257,10 +1324,10 @@ start = "${RATA}/bin/worker --id {{ lower(name) }}"
   |
 6 |     "api-" + n
   |     ^^^^^^^^^^
-   = hint: convert with str()
-   = in fn worker_name, defined at core/cfg/service.toml:5:23
-   = called from core/cfg/service.toml:11:24
-   = in for pass 1 of 3 (i = 0, name = "W1"), core/cfg/service.toml:9"#;
+  = hint: convert with str()
+  = in fn worker_name, defined at core/cfg/service.toml:5:23
+  = called from core/cfg/service.toml:11:24
+  = in for pass 1 of 3 (i = 0, name = "W1"), core/cfg/service.toml:9"#;
     assert!(as_shown(&e, want), "{e}");
 
     // In an included file, as the tutorial leaves it.
@@ -1278,8 +1345,8 @@ start = "${RATA}/bin/worker --id {{ lower(name) }}"
   |
 2 | name  = "{{ upper(rata.pkg) }}_WEB"
   |                       ^^^^
-   = hint: use ["pkg", default] or ?. if it may be missing
-   = included from core/cfg/service.toml:64"#;
+  = hint: use ["pkg", default] or ?. if it may be missing
+  = included from core/cfg/service.toml:64"#;
     assert!(as_shown(&e, want), "{e}");
 
     std::fs::write(
@@ -1293,8 +1360,8 @@ start = "${RATA}/bin/worker --id {{ lower(name) }}"
 76 | strat = "${RATA}/shop/bin/web"
    | ^^^^^
 unknown field `strat`, expected one of `name`, `description`, `start`, ...
-  = source: shop/include/service.toml:3
-  = included from core/cfg/service.toml:64"#;
+   = source: shop/include/service.toml:3
+   = included from core/cfg/service.toml:64"#;
     assert!(as_shown(&e, want), "{e}");
 }
 
@@ -1322,9 +1389,9 @@ fn book_errors_through_two_includes() {
 17 | shedule = "@daily"
    | ^^^^^^^
 unknown field `shedule`, expected one of `name`, `description`, `schedule`, ...
-  = source: foo/include/extra.toml:3
-  = included from foo/include/cron.toml:5
-  = included from core/cfg/cron.toml:7"#;
+   = source: foo/include/extra.toml:3
+   = included from foo/include/cron.toml:5
+   = included from core/cfg/cron.toml:7"#;
     assert!(as_shown(&e, want), "{e}");
 }
 

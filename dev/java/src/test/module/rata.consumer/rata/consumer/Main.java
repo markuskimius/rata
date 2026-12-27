@@ -10,6 +10,8 @@ import io.github.markuskimius.rata.rmp.Json;
 import io.github.markuskimius.rata.rmp.Server;
 import io.github.markuskimius.rata.rmp.ServerOptions;
 import java.lang.module.ModuleDescriptor;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.nio.file.Paths;
 import java.util.Map;
 import java.util.Set;
@@ -41,10 +43,21 @@ public final class Main {
         check(d.packages().contains("io.github.markuskimius.rata.internal"), "packages " + d.packages());
         check(!m.isExported("io.github.markuskimius.rata.internal"), "the internal package is exported");
 
-        // The native library: the jar's own, unless told otherwise.
-        check(Rata.VERSION.equals(Rata.nativeVersion()), Rata.nativeVersion());
+        // The native library: the jar's own, unless told otherwise. On
+        // Windows, it is copied into a cache, and loading it deletes other
+        // versions' copies there: a made-up old one, put there first.
         boolean own = System.getProperty("rata.dev.native") == null && System.getenv("RATA_DEV_NATIVE") == null;
+        Path oldCopy = null;
+        if (own && System.getProperty("os.name", "").startsWith("Windows")) {
+            String base = System.getenv("LOCALAPPDATA");
+            Path cache = base != null && !base.isEmpty() ? Paths.get(base, "rata-dev", "native")
+                    : Paths.get(System.getProperty("java.io.tmpdir"), "rata-dev-" + System.getProperty("user.name", "user"));
+            oldCopy = Files.createDirectories(cache.resolve("0.0.1-0000000000000000"));
+            Files.writeString(oldCopy.resolve("rata_dev_java.dll"), "an old copy");
+        }
+        check(Rata.VERSION.equals(Rata.nativeVersion()), Rata.nativeVersion());
         check(!own || Rata.nativeLibrary().startsWith("/io/github/markuskimius/rata/native/"), Rata.nativeLibrary());
+        check(oldCopy == null || !Files.exists(oldCopy), "the old copy is still in the cache: " + oldCopy);
 
         try (Server server = new Server(new ServerOptions().service("MODULE").server("rata.consumer " + Rata.VERSION).listen("127.0.0.1:0"))) {
             server.topic("hello", req -> "hello, " + req.content());

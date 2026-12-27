@@ -281,6 +281,10 @@ class RexTests(unittest.TestCase):
         self.assertEqual((err.code, err.source, err.line, err.column), ("rex.type.operand", "expr", 1, 1))
         self.assertIn("cannot add int and string", err.message)
         self.assertIn("hint:", err.message)
+        # `detail` is the text alone, as in JavaScript and Java; `str()` the
+        # whole line.
+        self.assertEqual(err.detail, err.message)
+        self.assertEqual(str(err), f"expr:1:1: {err.detail} (rex.type.operand)")
         with self.assertRaises(rata.Error) as e:
             env.eval("1 +\n  (2 *", "calc.rex")
         self.assertTrue(e.exception.code.startswith("rex.syntax."))

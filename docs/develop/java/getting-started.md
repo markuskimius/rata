@@ -131,7 +131,9 @@ of the jar, and loads it:
   loaded.
 - On Windows, which can't delete a library in use, into your account's
   `%LOCALAPPDATA%\rata-dev\native`, in a folder named by its version and
-  checksum, reused by later runs while it matches.
+  checksum, reused by later runs while it matches. Once it is loaded, the
+  other folders there, copies of other versions, are deleted; a copy
+  another program is still using can't be, and goes on a later run.
 
 Nothing is downloaded or compiled, so the jar works the same offline,
 from a mirror, and inside a single jar with your program (see [Running

@@ -533,6 +533,10 @@ impl Names for Scopes<'_> {
         v
     }
 
+    fn is_builtin(&self, name: &str) -> bool {
+        !self.layers.iter().any(|l| l.contains_key(name)) && self.base.is_builtin(name)
+    }
+
     fn is_defined_here(&self, name: &str) -> bool {
         self.layers.last().is_some_and(|l| l.contains_key(name))
     }
@@ -1667,7 +1671,9 @@ mod include_tests {
         );
         let text = e.to_string();
         assert!(
-            text.contains("= included from foo/inc.toml:3\n   = included from core/cfg/t.toml:2"),
+            text.contains(
+                "\n  = included from foo/inc.toml:3\n  = included from core/cfg/t.toml:2"
+            ),
             "{text}"
         );
 

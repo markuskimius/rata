@@ -7,8 +7,8 @@
 By default, a rata install's services use **TLS** with a certificate from
 the install's own certificate authority, which `rata install` creates and
 renews. A client trusts the operating system's authorities plus that
-authority (`work/public/ca.crt`), or, with `cert = "prod2.crt"` in
-`service.toml`, only the authorities in that file. A service with TLS also
+authority (`work/public/ca.crt`), or, for a remote service with
+`cert = "prod2.crt"` in `service.toml`, only the authorities in that file. A service with TLS also
 accepts plain connections, but only from the same machine.
 
 A service may also require a **secret**: a random value both ends hold,
@@ -28,7 +28,10 @@ which secret to prove.
 issues and renews the server certificate its services use. `rata cert`
 shows both; `rata cert new --host` or `--ca` replaces them. rata never
 replaces the authority by itself, and warns a year before it expires.
-`cert = false` turns TLS off for a service.
+`cert = false` turns TLS off for a service. A service rata runs always
+serves this install's certificate, so `cert` set to a file is only for
+remote services (at the top of `service.toml`, it is their default);
+on a local service it is an error.
 
 ## Connecting two hosts
 

@@ -236,7 +236,9 @@ to `BOOK` in `tests/docs.rs`, with glossary and index entries.
   version), `NativeLoader` (the jar's
   `io/github/markuskimius/rata/native/<rust target>/<lib>`, musl
   detected from `/proc/self/maps`; Unix: a private temp copy deleted once
-  loaded; Windows: `%LOCALAPPDATA%\rata-dev\native\<version>-<sha>`;
+  loaded; Windows: `%LOCALAPPDATA%\rata-dev\native\<version>-<sha>`,
+  whose other `<version>-<sha>` folders `removeOldCopies` deletes after a
+  load, best effort;
   `-Drata.dev.native` or `RATA_DEV_NATIVE` loads another file), and
   `Handle` (ids with a `Cleaner`). Tests: `dev/java/test.sh` (builds
   `native/` with cargo, `CARGO_FLAGS`; then plain javac and java, no
