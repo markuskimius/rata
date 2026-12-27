@@ -158,6 +158,8 @@ jobs:
       - run: python -m pip install -v -e dev/python
       - run: python -m unittest discover -s dev/python/tests -v
 
+  # rata-dev for Node (dev/js): the native addon, built in place (npm run
+  # build:debug, into dev/js/native), then the package's tests.
   javascript:
     name: Node ${{ matrix.node }} (${{ matrix.os }})
     strategy:
@@ -165,25 +167,37 @@ jobs:
       matrix:
         include:
           - { os: ubuntu-latest, node: "22" }
-          - { os: ubuntu-latest, node: "24" }
+          - { os: ubuntu-latest, node: "24", lint: true }
           - { os: windows-latest, node: "24" }
     runs-on: ${{ matrix.os }}
     defaults:
       run:
-        working-directory: rmp/js
+        working-directory: dev/js
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
         with:
           node-version: ${{ matrix.node }}
       - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt, clippy
       - uses: Swatinem/rust-cache@v2
-      # The tests use the rata and rmp binaries (conformance, rata init).
-      - run: cargo build --locked --bin rata --bin rmp
+        with:
+          workspaces: |
+            .
+            dev/js
+      # The tests use the rata and rmp binaries (conformance, rata init), and
+      # rata-cron, rata-monitor, and testsvc (services and jobs).
+      - run: cargo build --locked --bin rata --bin rmp --bin rata-cron --bin rata-monitor --example testsvc
         working-directory: .
+      - if: matrix.lint
+        run: |
+          cargo fmt --check
+          cargo clippy --locked --all-targets -- -D warnings
+      - run: npm run build:debug -- --locked
       - run: npm test
       - name: Type-check the declarations
-        if: matrix.os == 'ubuntu-latest' && matrix.node == '24'
+        if: matrix.lint
         run: |
           npm install --no-save --no-audit --no-fund typescript@5 @types/node@24
           npx tsc -p tests
@@ -246,8 +260,9 @@ jobs:
             .
             dev/c
             dev/python
+            dev/js
       # The Python, Node, and Java tests use the rata and rmp binaries; the C,
-      # C++, and Python tests also rata-cron, rata-monitor, and testsvc.
+      # C++, Python, and Node tests also rata-cron, rata-monitor, and testsvc.
       - run: cargo build --locked --bin rata --bin rmp --bin rata-cron --bin rata-monitor --example testsvc
       - name: C and C++
         if: success() || failure()
@@ -286,8 +301,10 @@ jobs:
           python -m unittest discover -s dev/python/tests -v
       - name: Node
         if: success() || failure()
-        working-directory: rmp/js
-        run: npm test
+        working-directory: dev/js
+        run: |
+          npm run build:debug -- --locked
+          npm test
       - name: Java
         if: success() || failure()
         run: rmp/java/test.sh
@@ -318,8 +335,11 @@ jobs:
         with:
           distribution: temurin
           java-version: "25"
-      # The Python client is rata-dev's (on the Rust client), built in place.
+      # The Python and Node clients are rata-dev's (on the Rust client), built
+      # in place.
       - run: python -m pip install -e dev/python
+      - run: npm run build:debug -- --locked
+        working-directory: dev/js
       # The clients against a server that answers wrongly (rmp/fuzz/).
       - name: Clients
         run: |

@@ -1,0 +1,31 @@
+{
+  "name": "rata-dev",
+  "version": "0.0.6",
+  "description": "rata's library for Node: a rata install and its services, the monitor and jobs, REX, and RMP (client and server); an RMP client for browsers",
+  "keywords": ["rata", "rmp", "rex", "services", "monitoring", "messaging", "websocket", "request-reply", "rpc", "client", "server", "browser", "napi"],
+  "type": "module",
+  "license": "MIT OR Apache-2.0",
+  "author": "Mark Kim",
+  "repository": { "type": "git", "url": "git+https://github.com/markuskimius/rata.git", "directory": "dev/js" },
+  "homepage": "https://github.com/markuskimius/rata/blob/main/docs/develop/js/getting-started.md",
+  "bugs": { "url": "https://github.com/markuskimius/rata/issues" },
+  "engines": { "node": ">=22" },
+  "types": "./lib/index.d.ts",
+  "typesVersions": { "*": { "browser": ["./lib/browser.d.ts"] } },
+  "exports": {
+    ".": {
+      "types": "./lib/index.d.ts",
+      "browser": "./lib/browser.js",
+      "default": "./lib/index.js"
+    },
+    "./browser": { "types": "./lib/browser.d.ts", "default": "./lib/browser.js" },
+    "./package.json": "./package.json"
+  },
+  "files": ["lib", "native/*.node", "README.md", "LICENSE-MIT", "LICENSE-APACHE"],
+  "scripts": {
+    "build": "node scripts/build.mjs --release",
+    "build:debug": "node scripts/build.mjs",
+    "test": "node --test --test-concurrency=1 tests/rmp.test.js tests/install.test.js tests/examples.test.js",
+    "typecheck": "tsc -p tests"
+  }
+}

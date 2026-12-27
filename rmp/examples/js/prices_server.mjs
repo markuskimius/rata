@@ -9,7 +9,7 @@
 import { realpathSync } from 'node:fs';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
-import { Server, ServerReply, ServiceStatus } from 'rata-rmp';
+import { Server, ServerReply, ServiceStatus } from 'rata-dev';
 
 export const STALE_AFTER = 60; // seconds without a change before `status` warns
 

@@ -1,7 +1,7 @@
-# 60. Slow work
+# 63. Slow work
 
 <!-- nav -->
-[← 59. Warnings and errors](warnings-and-errors.md) · [Contents](../../README.md) · [61. Reporting status →](status.md)
+[← 62. Warnings and errors](warnings-and-errors.md) · [Contents](../../README.md) · [64. Reporting status →](status.md)
 <!-- /nav -->
 
 A handler that waits for anything (a database, a file, another service,
@@ -22,5 +22,5 @@ at once; more get the error `busy`.
 <!-- /in-code -->
 
 <!-- nav -->
-[← 59. Warnings and errors](warnings-and-errors.md) · [Contents](../../README.md) · [61. Reporting status →](status.md)
+[← 62. Warnings and errors](warnings-and-errors.md) · [Contents](../../README.md) · [64. Reporting status →](status.md)
 <!-- /nav -->

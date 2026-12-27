@@ -8,7 +8,7 @@ import {
   responseMessage,
 } from './messages.js';
 
-export { DEFAULT_PORT, IdGen, Reply, RmpError, SUBPROTOCOL, ServiceStatus, splitId } from './messages.js';
+export { DEFAULT_PORT, IdGen, RataError, Reply, RmpError, SUBPROTOCOL, ServiceStatus, splitId } from './messages.js';
 
 async function hmacProof(secret, nonce) {
   const enc = new TextEncoder();

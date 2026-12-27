@@ -5,7 +5,7 @@
 
 import assert from 'node:assert/strict';
 import { afterEach, beforeEach, describe, test } from 'node:test';
-import { Client, RmpError } from 'rata-rmp';
+import { Client, RmpError } from 'rata-dev';
 import { Prices, STALE_AFTER, makeServer } from './prices_server.mjs';
 
 // [doc: test]

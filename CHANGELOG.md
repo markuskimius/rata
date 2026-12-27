@@ -107,10 +107,41 @@ follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   reads a `.secret` file. The package is typed (`py.typed`) and passes
   `mypy --strict`; `Level`, `LEVELS`, `IssueLevel`, `Handler`, and
   `StatusHandler` are exported for annotations.
-- RMP libraries (JavaScript): `readSecret(path)` and `readSecrets(path)`
-  read a `.secret` file. `package.json` gains `keywords`, `bugs`,
-  `sideEffects: false`, a top-level `types`, and `typesVersions`, so
-  TypeScript's `node` resolution finds `rata-rmp/browser`'s types.
+- rata-dev for Node: `rata-dev` on npm (source in `dev/js`) replaces
+  `rata-rmp`. On Node it is a native addon (napi-rs) over the rata crate,
+  and one package carries it for Linux x86-64 and ARM64 with glibc and
+  with musl, macOS x86-64 and arm64, and Windows x86-64 and ARM64 (a
+  loader picks the one to use; `RATA_DEV_NATIVE` names another; building
+  from source needs Rust 1.89). It offers what the Python library does
+  (book: Part IV, the JavaScript chapters), with Promises for everything
+  that waits, run on Node's thread pool:
+  - `Install.open(root)`: `root`, `path(name)` (camelCase names such as
+    `cronState`), `services()`, `service(name)`, `remotes()`,
+    `remote(name)`, `reload()`, `status(names)` and `statusDocument()`,
+    and `start`, `stop`, and `restart` (with `all` and `timeout` in
+    milliseconds), which take the rata lock and resolve with a `Report`;
+  - `monDocument()`, `monLevel()`, `jobDocument()`, `jobStart(name,
+    {wait})` (the exit code when waiting), and `jobStop(name)`;
+  - `rex.Env`: `set`, `define`, `eval` and `evalJson`, `evalAsync`,
+    `render` and `renderAsync`, `fileRoot`, `systemFunctions`, and limits;
+  - `datetime`: `now`, `format` (a `Date`, milliseconds, or nanoseconds
+    as a BigInt), `formatNs`, and `parse` (a `RataTime`, with `unixNs` as
+    a BigInt, and `date`);
+  - `RataError` (`code`, `detail`, `source`, `line`, `column`), the error
+    of every call, and `version`;
+  - RMP: the API of `rata-rmp` (see Changed), on rata's own client and
+    server; new: `Server.addresses` and the `busyPoll` option.
+  `readSecret(path)` and `readSecrets(path)` read a `.secret` file.
+  TypeScript declarations cover it all; `rata-dev/browser` is the browser
+  client, in plain JavaScript.
+- RMP (Rust): `server::Topics::add_deferred` adds a topic whose handler
+  answers later, from any thread, through a `server::Deferred` (for
+  handlers on an event loop of their own, as rata-dev for Node's are);
+  deferred requests don't count toward `max_inflight`, which the handler
+  applies itself with `Request::connection`, a number unique to each
+  connection. `setup::server_tls_pem` makes server TLS from PEM text, and
+  `setup::client_settings` gives a service's client options without
+  building TLS.
 - RMP libraries (Java): the jar is a named module,
   `io.github.markuskimius.rata.rmp`; its manifest has
   `Implementation-Version`, and `Rmp.VERSION` gives the version at run
@@ -126,8 +157,8 @@ follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 - RMP libraries (C, Python, JavaScript, Java): a server's default program
   name, which `info` reports, includes the library's version:
-  `rata-dev X.Y.Z (c)`, `rata-dev X.Y.Z (python)`, `rata-rmp X.Y.Z (node)`,
-  `(java)`.
+  `rata-dev X.Y.Z (c)`, `rata-dev X.Y.Z (python)`, `rata-dev X.Y.Z (node)`,
+  `rata-rmp X.Y.Z (java)`.
 - The Python library is renamed for rata-dev and moved onto the Rust
   core: `pip install rata-dev`, `import rata.rmp` (was `rata-rmp`,
   `import rata_rmp`); the source moved from `rmp/python` to `dev/python`.
@@ -147,6 +178,26 @@ follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   calls release the GIL, and `^C` takes effect when they return; the
   default `info` name is `rata-dev X.Y.Z (python)`. `rata_rmp._wire`,
   `config`, and `ids.split` are gone. See the book's upgrading notes.
+- The JavaScript library is renamed for rata-dev and moved onto the Rust
+  core on Node: `npm install rata-dev`, `import … from 'rata-dev'` and
+  `'rata-dev/browser'` (was `rata-rmp`); the source moved from `rmp/js`
+  to `dev/js` (JavaScript in `lib/`). `RmpError` is a subclass of
+  `RataError`. Behaviour that changed with the Rust client and server:
+  rata's network thread does a server's I/O while handlers run on the
+  event loop (`maxInflight` still counts unsettled Promises per
+  connection); `request.peer` is the address and port; a request whose
+  content is `null` reaches handlers with no content; `ServerReply.raw`
+  text that isn't JSON gives `handler_failed`; `close()` rejects waiting
+  requests with `closed` at once; `tls: 'default'` trusts the operating
+  system's authorities plus `ca.crt` (not Node's built-in list); a port
+  in use rejects `start()` with `RmpError` `connect_failed`, and a topic
+  added after `start()` throws; by name, settings come from the
+  install's configuration (not `work/cfg/rmp.json`), an unknown name
+  says `unknown service "NAME" (RMP services: …)`, and a server started
+  with `Server.optionsForService` picks up new TLS settings and secrets
+  after `rata install`; error messages are rata's; one id counter per
+  process; the default `info` name is `rata-dev X.Y.Z (node)`; no more
+  `sideEffects: false`. See the book's upgrading notes.
 - The C and C++ library is renamed for rata-dev: `librata_rmp` is now
   `librata` (`-lrata`), `rata_rmp.h` and `rata_rmp.hpp` are `rata.h` and
   `rata.hpp`, the pkg-config packages are `rata` and `rata_static`, the
@@ -175,9 +226,6 @@ follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   the services a client can reach (local ones with a port, and remote
   ones) instead of every local service, e.g. `unknown service "NOPE" (RMP
   services: RATA_MONITOR, RATA_CRON, FEED)`; `rmp test` says the same.
-- RMP libraries (JavaScript): a failed connection to a name with several
-  addresses, such as `localhost`, gave `connect_failed` with an empty
-  reason; it now gives each address's reason.
 
 - C and C++ library: on macOS, `librata_rmp.dylib`'s install name was a
   path on the build machine, so programs linked against it failed to

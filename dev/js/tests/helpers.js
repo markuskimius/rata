@@ -1,5 +1,5 @@
-// Helpers shared by the tests: the rata and rmp binaries, scratch folders,
-// and free ports.
+// Helpers shared by the tests: rata's binaries, scratch folders, and free
+// ports.
 
 import { chmodSync, existsSync, lstatSync, readdirSync, rmSync } from 'node:fs';
 import net from 'node:net';
@@ -9,12 +9,15 @@ import { fileURLToPath } from 'node:url';
 export const REPO = join(dirname(fileURLToPath(import.meta.url)), '..', '..', '..');
 const EXE = process.platform === 'win32' ? '.exe' : '';
 
-/** The path of the rata or rmp binary: $RATA_BIN or $RMP_BIN, or
- * target/debug; null if there is none. */
+/** The path of one of rata's programs (rata, rmp, rata-cron,
+ * rata-monitor, or the testsvc example): $RATA_BIN, $RMP_BIN,
+ * $RATA_CRON_BIN, ..., or target/debug's (cargo build --bin rata --bin rmp
+ * --bin rata-cron --bin rata-monitor --example testsvc); null if there is
+ * none. */
 export function binary(name) {
-  const env = process.env[`${name.toUpperCase()}_BIN`];
+  const env = process.env[`${name.toUpperCase().replaceAll('-', '_')}_BIN`];
   if (env) return env;
-  const p = join(REPO, 'target', 'debug', name + EXE);
+  const p = join(REPO, 'target', 'debug', ...(name === 'testsvc' ? ['examples'] : []), name + EXE);
   return existsSync(p) ? p : null;
 }
 

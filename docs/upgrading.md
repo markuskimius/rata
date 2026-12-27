@@ -1,7 +1,7 @@
 # Appendix A. Upgrading
 
 <!-- nav -->
-[← 75. RMP errors a client sees](reference/rmp-errors.md) · [Contents](README.md) · [Appendix B. Design: health checks, system status, and alerts →](design/alerts.md)
+[← 78. RMP errors a client sees](reference/rmp-errors.md) · [Contents](README.md) · [Appendix B. Design: health checks, system status, and alerts →](design/alerts.md)
 <!-- /nav -->
 
 To upgrade rata, install the new version the way you installed the old
@@ -93,6 +93,65 @@ now rata's own client and server:
   returns (its timeouts bound the wait).
 - The pure-Python internals (`rata_rmp._wire`, `rata_rmp.config`,
   `rata_rmp.ids.split`) are gone.
+
+## Upgrading JavaScript programs to rata-dev
+
+The JavaScript library `rata-rmp` (up to 0.0.6) is now `rata-dev`, and
+offers all of rata on Node, not only RMP ([Getting started with
+JavaScript](develop/js/getting-started.md)). On Node it is a native addon
+over rata's Rust code instead of plain JavaScript; the package carries the
+addon for Linux, macOS, and Windows on x86-64 and ARM64 (glibc and musl on
+Linux), and building it for another platform needs Rust. The browser
+client is still plain JavaScript. `npm uninstall rata-rmp`, `npm install
+rata-dev`, and change the imports:
+
+| Before | Now |
+|---|---|
+| `npm install rata-rmp`; `"rata-rmp": "…"` | `npm install rata-dev`; `"rata-dev": "…"` |
+| `import … from 'rata-rmp'` | `import … from 'rata-dev'` |
+| `import … from 'rata-rmp/browser'` | `import … from 'rata-dev/browser'` |
+| `RmpError` | `RmpError`, a subclass of the new `RataError` (`instanceof RmpError` works as before) |
+| `info` reports `rata-rmp X.Y.Z (node)` | `rata-dev X.Y.Z (node)` |
+| deep imports such as `rata-rmp/src/…` | gone: import from `rata-dev` |
+
+Every name `rata-rmp` exported is still there, with the same calls and
+options. What behaves differently, because it is now rata's own client and
+server:
+
+- **Who does what.** A server's connections are read and written by rata's
+  network thread; handlers still run on Node's event loop, one at a time,
+  and may return a Promise. `maxInflight` still counts a connection's
+  unsettled Promises.
+- **`request.peer`** is the address and port, such as `127.0.0.1:51234`
+  or `[::1]:51234` (it was the address alone).
+- **No content and `null`**: a request whose content is `null` reaches a
+  handler with no content (`req.content` is `undefined`), as in every
+  rata server.
+- **`ServerReply.raw(json)`** is checked: text that isn't JSON gives the
+  client `handler_failed` (it was sent as it was).
+- **`close()`** rejects the client's waiting requests with `closed` at
+  once (they used to wait for their timeout).
+- **`tls: 'default'`** trusts the operating system's authorities plus the
+  install's `ca.crt`, not the list built into Node (so
+  `NODE_EXTRA_CA_CERTS` no longer applies; add a CA to the system, or
+  name its file in `tls`).
+- **A port in use** makes `server.start()` reject with `RmpError`
+  `connect_failed`, not Node's `EADDRINUSE` error; adding a topic after
+  `start()` throws `RmpError` `invalid_argument`.
+- **By name**, `clientOptionsForService`, `serverOptionsForService`, and
+  `connectService` read the install's configuration directly, not
+  `work/cfg/rmp.json`; an unknown name says `unknown service "NAME" (RMP
+  services: …)`. A server started with `Server.optionsForService` (or a
+  copy of them) picks up new TLS settings and secrets after `rata install`.
+- **Error messages** come from rata's client and server, so their text
+  differs; the codes are the same.
+- **Ids** come from one counter per process, shared by `IdGen` and every
+  client.
+- The package no longer says `sideEffects: false`: importing it loads the
+  addon.
+
+New: `Server.addresses`, the `busyPoll` server option, and everything
+outside RMP: `Install`, `rex`, `datetime`, `RataError`, and `version`.
 
 ## Upgrading to rata 0.10
 
@@ -274,5 +333,5 @@ but a job that runs `rata` itself (such as `rata archive`) keeps `rata.exe`
 in use while it runs. Linux and macOS need nothing like this.
 
 <!-- nav -->
-[← 75. RMP errors a client sees](reference/rmp-errors.md) · [Contents](README.md) · [Appendix B. Design: health checks, system status, and alerts →](design/alerts.md)
+[← 78. RMP errors a client sees](reference/rmp-errors.md) · [Contents](README.md) · [Appendix B. Design: health checks, system status, and alerts →](design/alerts.md)
 <!-- /nav -->

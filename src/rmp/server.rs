@@ -11,8 +11,11 @@
 //! Every connection lives on the network thread, which reads requests,
 //! runs their handlers, and writes replies, with no handoff between
 //! threads. A handler added with [`Topics::add_slow`] runs on a small pool
-//! of worker threads instead, so it can't hold up other clients. Handlers
-//! must be thread-safe either way.
+//! of worker threads instead, so it can't hold up other clients. A handler
+//! added with [`Topics::add_deferred`] is called on the network thread and
+//! replies later, from any thread, through a [`Deferred`]: for an event
+//! loop (such as Node's) that does the work elsewhere. Handlers must be
+//! thread-safe either way.
 
 use super::auth::{self, Secret};
 use super::msg::{self, Issue, Level, ParseError, code, kind};
@@ -56,6 +59,7 @@ pub struct Request<'a> {
     content: Option<&'a RawValue>,
     secret: Option<&'a str>,
     peer: SocketAddr,
+    connection: u64,
 }
 
 impl<'a> Request<'a> {
@@ -99,6 +103,12 @@ impl<'a> Request<'a> {
     /// The client's address.
     pub fn peer(&self) -> SocketAddr {
         self.peer
+    }
+
+    /// The connection the request came on: a number no other connection
+    /// to this server has had.
+    pub fn connection(&self) -> u64 {
+        self.connection
     }
 
     /// Start collecting warnings and errors before acting on the request.
@@ -240,10 +250,24 @@ impl Reply {
 /// A topic's handler.
 pub type Handler = Arc<dyn Fn(&Request<'_>) -> Reply + Send + Sync>;
 
+/// A deferred topic's handler ([`Topics::add_deferred`]).
+pub type DeferredHandler = Arc<dyn Fn(&Request<'_>, Deferred) + Send + Sync>;
+
+/// How a topic is handled.
+#[derive(Clone)]
+enum Kind {
+    /// On the network thread.
+    Quick(Handler),
+    /// On a worker thread.
+    Slow(Handler),
+    /// Started on the network thread, answered later through a [`Deferred`].
+    Deferred(DeferredHandler),
+}
+
 /// The topics a server answers, besides the built-in ones.
 #[derive(Default, Clone)]
 pub struct Topics {
-    map: HashMap<String, (Handler, bool)>,
+    map: HashMap<String, Kind>,
 }
 
 impl Topics {
@@ -258,7 +282,7 @@ impl Topics {
     where
         F: Fn(&Request<'_>) -> Reply + Send + Sync + 'static,
     {
-        self.insert(topic, Arc::new(f), false)
+        self.insert(topic, Kind::Quick(Arc::new(f)))
     }
 
     /// Add a topic handled on a worker thread, for handlers that may take a
@@ -267,7 +291,27 @@ impl Topics {
     where
         F: Fn(&Request<'_>) -> Reply + Send + Sync + 'static,
     {
-        self.insert(topic, Arc::new(f), true)
+        self.insert(topic, Kind::Slow(Arc::new(f)))
+    }
+
+    /// Add a topic whose handler replies later: `f` is called on the
+    /// network thread with the request and a [`Deferred`], and must return
+    /// at once (copying what it needs from the request); the reply goes out
+    /// when [`Deferred::reply`] is called, from any thread. A `Deferred`
+    /// dropped without a reply answers `handler_failed`. This is for
+    /// handlers that run on an event loop of their own, such as
+    /// JavaScript's in rata-dev for Node.
+    ///
+    /// Deferred requests don't count toward `max_inflight`: only the
+    /// handler knows which of them are quick (answered as soon as its
+    /// event loop gets to them) and which wait, so it applies the limit
+    /// itself, per [`Request::connection`], answering `busy` (rata-dev for
+    /// Node counts the handlers' unsettled Promises).
+    pub fn add_deferred<F>(&mut self, topic: &str, f: F) -> Result<(), String>
+    where
+        F: Fn(&Request<'_>, Deferred) + Send + Sync + 'static,
+    {
+        self.insert(topic, Kind::Deferred(Arc::new(f)))
     }
 
     /// Answer the `status` topic ([`super::status`]) with what `f`
@@ -292,7 +336,7 @@ impl Topics {
         })
     }
 
-    fn insert(&mut self, topic: &str, h: Handler, slow: bool) -> Result<(), String> {
+    fn insert(&mut self, topic: &str, h: Kind) -> Result<(), String> {
         if !msg::valid_topic(topic) {
             return Err(format!(
                 "'{topic}' is not a valid topic name (letters, digits, and _)"
@@ -304,12 +348,80 @@ impl Topics {
         if self.map.contains_key(topic) {
             return Err(format!("topic '{topic}' is already defined"));
         }
-        self.map.insert(topic.to_string(), (h, slow));
+        self.map.insert(topic.to_string(), h);
         Ok(())
     }
 
     fn has_slow(&self) -> bool {
-        self.map.values().any(|(_, slow)| *slow)
+        self.map.values().any(|k| matches!(k, Kind::Slow(_)))
+    }
+}
+
+/// A request's reply, to give later ([`Topics::add_deferred`]): send it
+/// to any thread, and call [`Deferred::reply`] once the answer is known.
+/// Dropping it without a reply answers `handler_failed`.
+pub struct Deferred {
+    to: Option<DeferredTo>,
+}
+
+struct DeferredTo {
+    slot: usize,
+    generation: u64,
+    topic: String,
+    id: Option<String>,
+    results: mpsc::Sender<Done>,
+    waker: Arc<Waker>,
+}
+
+impl Deferred {
+    /// The request's topic.
+    pub fn topic(&self) -> &str {
+        self.to.as_ref().map_or("", |t| t.topic.as_str())
+    }
+
+    /// The request's id, if the client sent one.
+    pub fn id(&self) -> Option<&str> {
+        self.to.as_ref().and_then(|t| t.id.as_deref())
+    }
+
+    /// Send the reply. If the client has gone, or the server has stopped,
+    /// it is dropped.
+    pub fn reply(mut self, reply: Reply) {
+        self.send(reply);
+    }
+
+    fn send(&mut self, reply: Reply) {
+        if let Some(t) = self.to.take() {
+            let done = Done {
+                slot: t.slot,
+                generation: t.generation,
+                topic: t.topic,
+                id: t.id,
+                reply,
+                counted: false,
+            };
+            if t.results.send(done).is_ok() {
+                let _ = t.waker.wake();
+            }
+        }
+    }
+}
+
+impl Drop for Deferred {
+    fn drop(&mut self) {
+        if self.to.is_some() {
+            let why = format!("the '{}' handler never replied", self.topic());
+            self.send(Reply::error(code::HANDLER_FAILED, why));
+        }
+    }
+}
+
+impl std::fmt::Debug for Deferred {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Deferred")
+            .field("topic", &self.topic())
+            .field("id", &self.id())
+            .finish()
     }
 }
 
@@ -479,7 +591,7 @@ pub fn start(opts: ServerOptions, topics: Topics) -> io::Result<ServerHandle> {
     let (results_tx, results) = mpsc::channel();
     let pool = topics
         .has_slow()
-        .then(|| Pool::start(opts.workers, results_tx, waker.clone()));
+        .then(|| Pool::start(opts.workers, results_tx.clone(), waker.clone()));
     let mut lp = Loop {
         poll,
         listeners,
@@ -492,6 +604,8 @@ pub fn start(opts: ServerOptions, topics: Topics) -> io::Result<ServerHandle> {
         stop: stop.clone(),
         pool,
         results,
+        results_tx,
+        waker: waker.clone(),
         chunk: vec![0u8; READ_CHUNK],
     };
     if lp.opts.lock_memory {
@@ -582,6 +696,8 @@ struct Done {
     topic: String,
     id: Option<String>,
     reply: Reply,
+    /// It counted toward `max_inflight` (a slow handler's).
+    counted: bool,
 }
 
 struct Pool {
@@ -614,6 +730,7 @@ impl Pool {
                                 content: job.content.as_deref(),
                                 secret: job.secret.as_deref(),
                                 peer: job.peer,
+                                connection: job.generation,
                             };
                             let reply = run_handler(&job.handler, &req);
                             let done = Done {
@@ -622,6 +739,7 @@ impl Pool {
                                 topic: job.topic,
                                 id: job.id,
                                 reply,
+                                counted: true,
                             };
                             if results.send(done).is_err() {
                                 return;
@@ -834,6 +952,9 @@ struct Loop {
     stop: Arc<AtomicBool>,
     pool: Option<Pool>,
     results: mpsc::Receiver<Done>,
+    /// For deferred replies ([`Deferred`]).
+    results_tx: mpsc::Sender<Done>,
+    waker: Arc<Waker>,
     chunk: Vec<u8>,
 }
 
@@ -1252,7 +1373,7 @@ impl Loop {
             }
             _ => {}
         }
-        let Some((handler, slow)) = self.topics.map.get(topic).cloned() else {
+        let Some(kind) = self.topics.map.get(topic).cloned() else {
             let issues = [Issue::error(
                 code::UNKNOWN_TOPIC,
                 format!("no topic '{topic}'"),
@@ -1264,34 +1385,61 @@ impl Loop {
             Auth::Done(s) => s.clone(),
             _ => None,
         };
-        if slow {
-            if c.inflight >= self.opts.max_inflight {
-                let issues = [Issue::error(
-                    code::BUSY,
-                    format!("{} requests already waiting", self.opts.max_inflight),
-                )];
-                return c.send_message(|o| msg::write_reply_issues(o, Some(topic), id, &issues));
-            }
-            let job = Job {
-                slot,
-                generation: c.generation,
-                handler,
-                topic: topic.to_string(),
-                id: id.map(str::to_string),
-                ignore,
-                content: env.content.map(|r| r.to_owned()),
-                secret,
-                peer: c.peer,
-            };
-            if let Some(tx) = self.pool.as_ref().and_then(|p| p.jobs.as_ref())
-                && tx.send(job).is_ok()
-            {
-                c.inflight += 1;
-                return;
-            }
-            let issues = [Issue::error(code::HANDLER_FAILED, "no worker is available")];
+        if matches!(kind, Kind::Slow(_)) && c.inflight >= self.opts.max_inflight {
+            let issues = [Issue::error(
+                code::BUSY,
+                format!("{} requests already waiting", self.opts.max_inflight),
+            )];
             return c.send_message(|o| msg::write_reply_issues(o, Some(topic), id, &issues));
         }
+        let handler = match kind {
+            Kind::Quick(h) => h,
+            Kind::Slow(handler) => {
+                let job = Job {
+                    slot,
+                    generation: c.generation,
+                    handler,
+                    topic: topic.to_string(),
+                    id: id.map(str::to_string),
+                    ignore,
+                    content: env.content.map(|r| r.to_owned()),
+                    secret,
+                    peer: c.peer,
+                };
+                if let Some(tx) = self.pool.as_ref().and_then(|p| p.jobs.as_ref())
+                    && tx.send(job).is_ok()
+                {
+                    c.inflight += 1;
+                    return;
+                }
+                let issues = [Issue::error(code::HANDLER_FAILED, "no worker is available")];
+                return c.send_message(|o| msg::write_reply_issues(o, Some(topic), id, &issues));
+            }
+            Kind::Deferred(h) => {
+                let req = Request {
+                    topic,
+                    id,
+                    ignore: &ignore,
+                    content: env.content,
+                    secret: secret.as_deref(),
+                    peer: c.peer,
+                    connection: c.generation,
+                };
+                let later = Deferred {
+                    to: Some(DeferredTo {
+                        slot,
+                        generation: c.generation,
+                        topic: topic.to_string(),
+                        id: id.map(str::to_string),
+                        results: self.results_tx.clone(),
+                        waker: self.waker.clone(),
+                    }),
+                };
+                // A panic drops the Deferred, which answers handler_failed.
+                let _ = catch_unwind(AssertUnwindSafe(|| h(&req, later)));
+                return;
+            }
+        };
         let req = Request {
             topic,
             id,
@@ -1299,12 +1447,13 @@ impl Loop {
             content: env.content,
             secret: secret.as_deref(),
             peer: c.peer,
+            connection: c.generation,
         };
         let reply = run_handler(&handler, &req);
         write_reply(c, Some(topic), id, reply);
     }
 
-    /// Send replies from the worker pool.
+    /// Send replies from the worker pool and deferred handlers.
     fn collect_results(&mut self) {
         let mut touched = Vec::new();
         while let Ok(done) = self.results.try_recv() {
@@ -1314,7 +1463,9 @@ impl Loop {
             if c.generation != done.generation {
                 continue; // The client left; the slot was reused.
             }
-            c.inflight = c.inflight.saturating_sub(1);
+            if done.counted {
+                c.inflight = c.inflight.saturating_sub(1);
+            }
             if !c.closing {
                 write_reply(c, Some(&done.topic), done.id.as_deref(), done.reply);
             }

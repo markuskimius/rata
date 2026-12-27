@@ -6,7 +6,7 @@
 //     node monitor_status.mjs [SERVICE]      (default RATA_MONITOR)
 
 // [doc: main]
-import { Client, RmpError } from 'rata-rmp';
+import { Client, RmpError } from 'rata-dev';
 
 const name = process.argv[2] ?? 'RATA_MONITOR';
 

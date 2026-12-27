@@ -1,5 +1,6 @@
-// Tests for rata-rmp. Some use the rata and rmp binaries: set RATA_BIN and
-// RMP_BIN, or build them (cargo build) so target/debug has them.
+// Tests for RMP in rata-dev for Node. Some use the rata and rmp binaries:
+// set RATA_BIN and RMP_BIN, or build them (cargo build) so target/debug has
+// them. The native addon must be built first (npm run build:debug).
 
 import assert from 'node:assert/strict';
 import { execFileSync, spawn, spawnSync } from 'node:child_process';
@@ -7,9 +8,12 @@ import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { after, before, describe, test } from 'node:test';
-import { Client, RmpError, Server, ServerReply, ServiceStatus, newSecret, proof, readSecret, readSecrets, splitId } from '../src/index.js';
-import { IdGen, defaultPrefix, parseSecrets, requestMessage, replyOk } from '../src/messages.js';
-import { OP, acceptKey, decode, encode } from '../src/wire.js';
+import {
+  Client, IdGen, RataError, RmpError, Server, ServerReply, ServiceStatus, clientOptionsForService, newSecret, proof, readSecret,
+  readSecrets, splitId,
+} from '../lib/index.js';
+import { requestMessage } from '../lib/messages.js';
+import { defaultPrefix } from '../lib/rmp.js';
 import { binary, freePorts, removeTree } from './helpers.js';
 
 const SECRET = 'rmp1_AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8';
@@ -68,25 +72,10 @@ function conformanceServer(port, secret) {
   return s.start();
 }
 
-describe('wire', () => {
+describe('secrets and ids', () => {
   test('the spec test vector', () => {
     assert.equal(proof(SECRET, 'ZGVmZ2hpamtsbW5vcHFycw'), 'yj2odqGAjsdLgKZfZRjqP9Wq8Hi4_op9yt6nxoWmO0Y');
     assert.match(newSecret(), /^rmp1_[A-Za-z0-9_-]{43}$/);
-    assert.deepEqual(parseSecrets('x', `# c\n${SECRET}\n`), [SECRET]);
-  });
-  test('accept key', () => assert.equal(acceptKey('dGhlIHNhbXBsZSBub25jZQ=='), 's3pPLMBiTxaQ9kYGzzhZRbK+xOo='));
-  test('frames', () => {
-    for (const n of [0, 5, 125, 126, 1000, 65535, 65536, 70000]) {
-      const payload = Buffer.from(Array.from({ length: n }, (_, i) => i % 251));
-      for (const mask of [false, true]) {
-        const buf = Buffer.concat([encode(OP.TEXT, payload, mask), Buffer.from('next')]);
-        const f = decode(buf, mask, 1 << 20);
-        assert.equal(f.op, OP.TEXT);
-        assert.deepEqual(f.payload, payload);
-        assert.equal(buf.subarray(f.length).toString(), 'next');
-      }
-    }
-    assert.throws(() => decode(Buffer.from([0x01, 0x80, 0, 0, 0, 0]), true, 100));
   });
   test('ids', () => {
     const p = defaultPrefix('CORP\\mark');
@@ -94,12 +83,15 @@ describe('wire', () => {
     assert.equal(defaultPrefix('q')('x'), 'QXXX');
     const g = new IdGen({ prefix: p, partition: 'B' });
     const a = g.next('status');
-    assert.notEqual(a, g.next('status'));
+    const b = new IdGen({ prefix: () => 'ZZ99' }).next('x');
+    // One counter for the process: a later id has a larger counter.
+    assert.ok(Number(splitId(b).counter) > Number(splitId(a).counter));
     assert.deepEqual([splitId(a).prefix, splitId(a).partition], ['MAST', 'B']);
+    assert.throws(() => new IdGen({ partition: 'b' }), { code: 'invalid_argument' });
+    assert.throws(() => new IdGen({ prefix: () => 'toolong' }).next('x'), (e) => e instanceof RmpError && e.code === 'invalid_argument');
   });
-  test('messages', () => {
+  test('browser messages', () => {
     assert.equal(requestMessage('status', '1', [], '{"host":false}'), '{"type":"request","topic":"status","id":"1","content":{"host":false}}');
-    assert.equal(replyOk('ping', null), '{"type":"reply","topic":"ping","status":"ok"}');
   });
 });
 
@@ -160,9 +152,29 @@ describe('client', { skip: !binary('rmp') && 'needs the rmp binary' }, () => {
       c.send('echo', { id: 'b', content: 1 });
       assert.deepEqual([(await c.recv()).id, (await c.recv()).id], ['b', 'a']);
       await assert.rejects(c.request('echo', 1n), { code: 'invalid_content' });
+      assert.throws(() => c.send('echo', { content: () => 1 }), { code: 'invalid_content' });
+      // Many requests at once on one connection.
+      const many = await Promise.all(Array.from({ length: 200 }, (_, i) => c.request('echo', i)));
+      assert.deepEqual(many.map((r) => r.content), Array.from({ length: 200 }, (_, i) => i));
     } finally {
       c.close();
     }
+  });
+
+  test('close and timeouts', async () => {
+    const c = await Client.connect({ host: '127.0.0.1', port, requestTimeout: 300 });
+    // A request still waiting when the client closes rejects with closed.
+    const waiting = c.request('slow', 2000);
+    c.close();
+    await assert.rejects(waiting, { code: 'closed' });
+    await assert.rejects(c.request('ping'), { code: 'closed' });
+    assert.throws(() => c.send('ping'), { code: 'closed' });
+    const d = await Client.connect({ host: '127.0.0.1', port, requestTimeout: 300 });
+    await assert.rejects(d.request('slow', 2000), (e) => e.code === 'timeout' && e instanceof RmpError && e instanceof RataError);
+    await assert.rejects(d.recv(), { code: 'timeout' });
+    // The connection is still good.
+    assert.equal((await d.request('ping')).status, 'ok');
+    d.close();
   });
 
   test('secrets', async () => {
@@ -189,13 +201,11 @@ describe('client', { skip: !binary('rmp') && 'needs the rmp binary' }, () => {
 
   test('errors', async () => {
     await assert.rejects(Client.connect({ host: '127.0.0.1', port: 1 }), { code: 'connect_failed' });
-    // localhost: Node tries every address and throws an AggregateError with
-    // an empty message; the error must still say why.
-    await assert.rejects(
-      Client.connect({ host: 'localhost', port: 1 }),
-      (e) => e.code === 'connect_failed' && /localhost:1: \S/.test(e.message) && /ECONNREFUSED|EADDRNOTAVAIL|ENETUNREACH/.test(e.message),
-    );
+    await assert.rejects(Client.connect({ host: 'localhost', port: 1 }), (e) => e.code === 'connect_failed' && /\S/.test(e.detail));
     await assert.rejects(Client.connect({ host: '127.0.0.1', port, tls: 'default' }), (e) => e instanceof RmpError && e.code === 'tls_mismatch');
+    await assert.rejects(Client.connect({ host: '127.0.0.1', port, secret: 'hunter2' }), { code: 'invalid_argument' });
+    await assert.rejects(Client.connect({ host: '127.0.0.1', port, tls: 42 }), { code: 'invalid_argument' });
+    await assert.rejects(Client.connect({ host: '127.0.0.1', port, tls: '/no/such/ca.crt' }), { code: 'invalid_argument' });
   });
 });
 
@@ -205,7 +215,7 @@ describe('server', () => {
     const plain = await new Server({ service: 'JSPLAIN', listen: ['127.0.0.1:0'] }).start();
     try {
       const { version } = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8'));
-      for (const [s, service, program] of [[named, 'JSINFO', 'jsinfo 2.1'], [plain, 'JSPLAIN', `rata-rmp ${version} (node)`]]) {
+      for (const [s, service, program] of [[named, 'JSINFO', 'jsinfo 2.1'], [plain, 'JSPLAIN', `rata-dev ${version} (node)`]]) {
         const c = await Client.connect({ host: '127.0.0.1', port: s.port() });
         const info = (await c.request('info')).content;
         c.close();
@@ -238,6 +248,87 @@ describe('server', () => {
   });
 });
 
+describe('handlers', () => {
+  test('quick handlers never get busy; Promises count per connection', async () => {
+    let release;
+    const gate = new Promise((r) => (release = r));
+    const s = new Server({ listen: ['127.0.0.1:0'], maxInflight: 2 });
+    s.topic('quick', (req) => req.content);
+    s.topic('held', () => gate.then(() => 'released'));
+    s.topic('raw', (req) => ServerReply.raw(req.content));
+    s.topic('throws', () => {
+      throw new Error('it broke');
+    });
+    s.topic('rejects', async () => {
+      throw new Error('it broke later');
+    });
+    s.topic('unjson', () => () => 1);
+    s.topic('peer', (req) => [req.peer, req.secret, req.id, req.ignored('w'), req.topic]);
+    assert.throws(() => s.topic('quick', () => 1), { code: 'invalid_argument', message: /already defined/ });
+    assert.throws(() => s.topic('ping', () => 1), { code: 'invalid_argument', message: /built-in/ });
+    assert.throws(() => s.topic('a.b', () => 1), { code: 'invalid_argument', message: /not a valid topic/ });
+    await s.start();
+    assert.throws(() => s.topic('late', () => 1), { code: 'invalid_argument' });
+    assert.deepEqual(s.addresses, [`127.0.0.1:${s.port()}`]);
+    const c = await Client.connect({ host: '127.0.0.1', port: s.port() });
+    const other = await Client.connect({ host: '127.0.0.1', port: s.port() });
+    try {
+      // Far more pipelined quick requests than maxInflight: all answered.
+      for (let i = 0; i < 300; i++) c.send('quick', { id: `q${i}`, content: i });
+      const got = [];
+      for (let i = 0; i < 300; i++) got.push((await c.recv()).content);
+      assert.deepEqual(got, Array.from({ length: 300 }, (_, i) => i)); // in order
+      // Two held Promises on one connection: a third is busy; another
+      // connection has its own count.
+      const held = [c.request('held'), c.request('held')];
+      const busy = await c.request('held');
+      assert.deepEqual([busy.status, busy.error[0].code], ['error', 'busy']);
+      assert.equal((await c.request('quick', 1)).content, 1); // quick ones still go
+      const theirs = other.request('held');
+      release();
+      assert.deepEqual((await Promise.all([...held, theirs])).map((r) => r.content), ['released', 'released', 'released']);
+      let r = await c.request('raw', '{"a": [1]}');
+      assert.deepEqual(r.content, { a: [1] });
+      r = await c.request('raw', '{nope');
+      assert.deepEqual([r.status, r.error[0].code], ['error', 'handler_failed']);
+      assert.match(r.error[0].message, /not JSON/);
+      for (const [topic, why] of [['throws', /^it broke$/], ['rejects', /^it broke later$/], ['unjson', /isn't JSON/]]) {
+        r = await c.request(topic);
+        assert.equal(r.error[0].code, 'handler_failed', topic);
+        assert.match(r.error[0].message, why, topic);
+      }
+      r = await c.request('peer', undefined, { ignore: ['w'] });
+      const [peer, secret, id, ignored, topic] = r.content;
+      assert.match(peer, /^127\.0\.0\.1:\d+$/);
+      assert.deepEqual([secret, id, ignored, topic], [null, r.id, true, 'peer']);
+    } finally {
+      c.close();
+      other.close();
+      await s.stop();
+    }
+  });
+
+  test('a stopped server and a closed client let Node exit', () => {
+    // A child that serves, connects, closes, and stops, then must exit by
+    // itself: nothing native may keep its event loop alive.
+    const code = `
+      import { Client, Server } from ${JSON.stringify(new URL('../lib/index.js', import.meta.url).href)};
+      const s = await new Server({ listen: ['127.0.0.1:0'] }).topic('x', () => 1).start();
+      const c = await Client.connect({ host: '127.0.0.1', port: s.port() });
+      await c.request('x');
+      const d = await Client.connect({ host: '127.0.0.1', port: s.port() });
+      c.close();
+      await s.stop(); // d ends from the server's side
+      await d.request('x').catch((e) => console.log(e.code));
+      console.log('done');
+    `;
+    const r = spawnSync(process.execPath, ['--input-type=module', '-e', code], { encoding: 'utf8', timeout: 20000 });
+    assert.equal(r.signal, null, `the child didn't exit: ${r.stdout}${r.stderr}`);
+    assert.equal(r.status, 0, r.stderr);
+    assert.match(r.stdout, /^(shutdown|closed)\ndone\n$/);
+  });
+});
+
 describe('secret files', () => {
   test('readSecret and readSecrets', () => {
     const dir = mkdtempSync(join(tmpdir(), 'rmp-js-secret-'));
@@ -252,6 +343,7 @@ describe('secret files', () => {
       writeFileSync(join(dir, 'bad.secret'), `${SECRET}\nhunter2\n`);
       assert.throws(() => readSecrets(join(dir, 'bad.secret')), { code: 'invalid_argument', message: /bad\.secret:2: not an RMP secret/ });
       assert.throws(() => readSecret(join(dir, 'missing.secret')), { code: 'invalid_argument', message: /missing\.secret/ });
+      assert.throws(() => readSecret(join(dir, 'missing.secret')), (e) => e instanceof RmpError && e instanceof RataError);
     } finally {
       removeTree(dir);
     }
@@ -338,13 +430,29 @@ describe('install', { skip: !binary('rata') && 'needs the rata binary' }, () => 
     };
     const root = init('a');
     const other = init('b');
-    const server = new Server(Server.optionsForService('rata_monitor', { rata: root }));
+    const opts = Server.optionsForService('rata_monitor', { rata: root });
+    assert.equal(opts.service, 'RATA_MONITOR');
+    assert.match(opts.tls.cert, /BEGIN CERTIFICATE/);
+    assert.ok(opts.listen.includes(`127.0.0.1:${port}`), opts.listen);
+    const copts = clientOptionsForService('rata_monitor', root);
+    assert.deepEqual([copts.host, copts.port, copts.tls, copts.ownCaDir], ['localhost', port, 'default', join(root, 'work', 'public')]);
+    assert.throws(() => clientOptionsForService('NOPE', root), { code: 'invalid_argument', message: /unknown service "NOPE"/ });
+    const server = new Server({ ...opts, server: 'spread 1.0' }); // a copy keeps the install's TLS
     server.topic('echo', (req) => req.content);
     await server.start();
     try {
       const c = await Client.connectService('RATA_MONITOR', { rata: root });
       assert.equal((await c.request('echo', 'hi')).content, 'hi');
+      assert.equal((await c.request('info')).content.server, 'spread 1.0');
       c.close();
+      // TLS given as PEM text works as well.
+      const pem = new Server({ listen: ['127.0.0.1:0'], tls: { cert: Buffer.from(opts.tls.cert), key: opts.tls.key } });
+      await pem.start();
+      const p = await Client.connect({ host: 'localhost', port: pem.port(), tls: join(root, 'work', 'public', 'ca.crt') });
+      assert.equal((await p.request('ping')).status, 'ok');
+      p.close();
+      await pem.stop();
+      await assert.rejects(new Server({ tls: { cert: 'x', key: 'y' } }).start(), { code: 'invalid_argument' });
       const ca = join(root, 'work', 'public', 'ca.crt');
       const d = await Client.connect({ host: 'localhost', port, tls: ca });
       assert.equal((await d.request('ping')).status, 'ok');
@@ -365,7 +473,7 @@ describe('install', { skip: !binary('rata') && 'needs the rata binary' }, () => 
 
 describe('browser client', { skip: (!binary('rmp') || typeof WebSocket === 'undefined') && 'needs the rmp binary and WebSocket' }, () => {
   test('requests, secrets, and errors', async () => {
-    const browser = await import('../src/browser.js');
+    const browser = await import('../lib/browser.js');
     const [port, secretPort] = await freePorts(2);
     const proc = await conformanceProcess(port);
     try {

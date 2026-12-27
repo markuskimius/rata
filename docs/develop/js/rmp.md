@@ -1,13 +1,14 @@
-# 52. RMP in JavaScript
+# 55. RMP in JavaScript
 
 <!-- nav -->
-[← 51. Getting started with JavaScript](getting-started.md) · [Contents](../../README.md) · [53. Getting started with Java →](../java/getting-started.md)
+[← 54. Evaluating REX](rex.md) · [Contents](../../README.md) · [56. Getting started with Java →](../java/getting-started.md)
 <!-- /nav -->
 
-RMP is one of the features of `rata-rmp`, rata's library for JavaScript:
-it has a client and a server for Node, and a client for browsers.
-[Getting started with JavaScript](getting-started.md) covers installing
-it, setting up a project, TypeScript, and bundlers. This chapter builds
+RMP is one of the features of `rata-dev`, rata's library for JavaScript:
+it has a client and a server for Node, on rata's own implementation, and
+a client for browsers. [Getting started with
+JavaScript](getting-started.md) covers installing it, setting up a
+project, TypeScript, and bundlers. This chapter builds
 the PRICES example service and its clients; the chapters of [RMP in
 depth](../rmp/prices.md) explain the ideas behind each section, and each
 section here links to its chapter there.
@@ -23,20 +24,20 @@ A service with one topic, run by hand:
 
 <!-- example: rmp/examples/js/quickstart.mjs#server -->
 ```js
-import { Server } from 'rata-rmp';
+import { Server } from 'rata-dev';
 
 const server = new Server({ service: 'HELLO', listen: [`127.0.0.1:${PORT}`] });
 
 server.topic('hello', (req) => `hello, ${req.content}`);
 
-await server.start(); // serves on the event loop until server.stop()
+await server.start(); // serves until server.stop(); handlers run on the event loop
 ```
 
 And a client for it:
 
 <!-- example: rmp/examples/js/quickstart.mjs#client -->
 ```js
-import { Client } from 'rata-rmp';
+import { Client } from 'rata-dev';
 
 const client = await Client.connect({ host: '127.0.0.1', port: PORT });
 const reply = await client.request('hello', 'world');
@@ -72,7 +73,7 @@ function connectDirect(port) {
   return Client.connect({
     host: 'localhost',
     port,
-    tls: 'default', // Node's authorities, plus ca.crt in ownCaDir
+    tls: 'default', // the system's authorities, plus ca.crt in ownCaDir
     ownCaDir: join(rata, 'work', 'public'), // this install's own authority
     secret: readSecret(join(rata, 'work', 'private', 'prices.secret')), // the file's first secret
     requestTimeout: 5000, // milliseconds
@@ -86,18 +87,30 @@ default; `'default'`; or a PEM file whose authorities alone are trusted),
 ms), `requestTimeout` (10000 ms), `maxMessage`, `partition` (for generated
 ids), `nodelay`. Times are in milliseconds.
 
-Both return a promise of a `Client`; `close()` closes the connection.
-JavaScript runs on one thread, so any code may use a client, and its
-requests may overlap (see [Sending requests](#sending-requests)).
+`tls: 'default'` trusts the operating system's authorities (its trust
+store, as rata's own commands do), plus `ca.crt` in `ownCaDir`, this
+install's own authority. Loading the system's authorities takes a while
+(about a tenth of a second), so the library keeps them, per file, while
+the file is unchanged.
+
+Both return a promise of a `Client`; connecting runs on Node's thread
+pool, so the event loop goes on meanwhile. `close()` closes the
+connection: requests still waiting reject with `closed`, as does every
+later call. JavaScript runs on one thread, so any code may use a client,
+and its requests may overlap (see [Sending requests](#sending-requests)).
+A thread of rata's reads the connection and hands each reply to the
+event loop; a client that is still open keeps Node running, so close it
+when done.
 
 ### Browsers
 
-`rata-rmp/browser` is a client for browsers, with the same `request`,
+`rata-dev/browser` is a client for browsers, in plain JavaScript (a
+page can't load the addon), with the same `request`,
 `send`, `recv`, `status`, and `close`:
 
 <!-- example: rmp/examples/js/browser_client.mjs#browser -->
 ```js
-import { Client } from 'rata-rmp/browser';
+import { Client } from 'rata-dev/browser';
 
 /** The price of `symbol`, or null if PRICES has none. */
 export async function latestPrice(symbol, options = { host: 'prices.example.com', port: 7770 }) {
@@ -124,9 +137,9 @@ generated ids). There is no `connectService`: a page can't read `$RATA`.
 - **A secret in a page is visible** to whoever uses the page. Secrets work
   (by WebCrypto), but give a page one of its own, and check `req.secret`
   in the service.
-- Bundlers pick the browser client for `rata-rmp` too (the `browser`
-  export condition); without one, map `rata-rmp/browser` to
-  `node_modules/rata-rmp/src/browser.js` with an import map.
+- Bundlers pick the browser client for `rata-dev` too (the `browser`
+  export condition); without one, map `rata-dev/browser` to
+  `node_modules/rata-dev/lib/browser.js` with an import map.
 
 The tests run this example under Node, which has `WebSocket` too, against a
 server without TLS; no test runs it in a browser.
@@ -191,7 +204,10 @@ async function showPricesById(client, symbols) {
 
 Anything that keeps a request from getting a reply (no connection, a
 wrong secret, a timeout, the service stopping) rejects with `RmpError`,
-whose `code` is one of those in [Errors a client sees](../../reference/rmp-errors.md).
+whose `code` is one of those in [Errors a client sees](../../reference/rmp-errors.md);
+its `message` ends with the code, and `detail` is the text alone. A
+request that times out (`timeout`) leaves the connection open, and its
+reply, if it comes later, is dropped.
 Replies with status `warn` or `error` are not rejections: they are
 answers. The client's `main`:
 
@@ -211,7 +227,7 @@ async function main(args) {
     await showStatus(client);
   } catch (e) {
     if (!(e instanceof RmpError)) throw e;
-    console.error(`PRICES: ${e.message} (${e.code})`);
+    console.error(`PRICES: ${e.message}`); // the message ends with e.code
     return 1;
   } finally {
     client?.close();
@@ -235,15 +251,18 @@ export class Prices {
 }
 ```
 
-Handlers run one at a time on the event loop, so they need no lock. But a
-handler that `await`s lets others run in between: read the state again
-after an `await` rather than trusting what it read before.
+A thread of rata's does the server's network work: it accepts
+connections, does TLS, reads requests, and writes replies. It hands each
+request to the event loop, where its handler runs. Handlers run one at a
+time on the event loop, so they need no lock. But a handler that
+`await`s lets others run in between: read the state again after an
+`await` rather than trusting what it read before.
 
 A `Server` takes options. In the service, they come from `rata install`'s
 settings, by name (`Server.optionsForService('PRICES')`, see [Running
 under rata](#running-under-rata)); in tests, they are written out.
 `server` is the program the `info` topic reports, with its version
-(by default, this library's, such as `rata-rmp X.Y.Z (node)`):
+(by default, this library's, such as `rata-dev X.Y.Z (node)`):
 
 <!-- example: rmp/examples/js/prices_server.mjs#server -->
 ```js
@@ -252,7 +271,8 @@ const server = new Server({ ...options, server: 'prices-example 1.0' }); // `ser
 
 `server.topic(name, handler)` registers a handler. It gets a request
 (`content`, `contentJson`, `ignore`, `secret`: the name of the secret file
-the client proved, or `null`; also `topic`, `id`, and `peer`) and returns
+the client proved, or `null`; also `topic`, `id`, and `peer`, the
+client's address, such as `'127.0.0.1:51234'`) and returns
 any JSON value, or `undefined`, for an `ok` reply; or a `ServerReply`; or
 a promise of either. `ServerReply.error(code, message, detail)` is a
 reply with one error; `detail`, optional, is any JSON value, for programs
@@ -271,9 +291,13 @@ server.topic('price', (req) => {
 ```
 
 A handler that throws, or whose promise rejects, gives a `handler_failed`
-reply with the error's message, and the server goes on. `await
-server.start()` listens; the server runs on the event loop until `await
-server.stop()`.
+reply with the error's message, and the server goes on; so does content
+`JSON.stringify` can't write, and `ServerReply.raw` text that isn't JSON.
+`await server.start()` listens, and rejects with `connect_failed` if an
+address is taken; the server runs until `await server.stop()`.
+`server.port(i)` is the port of listen address `i`, and
+`server.addresses` lists every address with its port, which matters with
+port 0.
 
 ## Warnings and errors
 
@@ -336,7 +360,9 @@ async function setPrice(client, symbol, price, confirmed) {
 handler that blocks holds up every client of the service. There is no
 `slow` flag and no worker pool: a handler that waits for anything returns
 a promise (an `async` function), and the server answers other requests,
-on this connection and others, while it waits.
+on this connection and others, while it waits. (The network work is on
+rata's own thread either way, so a busy event loop delays answers but
+never stops the server reading.)
 
 <!-- example: rmp/examples/js/prices_server.mjs#report -->
 ```js
@@ -353,8 +379,10 @@ to another service; never a synchronous call such as `readFileSync` or a
 long loop. Move CPU-heavy work to a `worker_threads` worker, and await its
 answer.
 
-A handler's promise counts toward the connection's `maxInflight` (64)
-until it settles; past that, requests get `busy`.
+A handler's promise counts toward its connection's `maxInflight` (64)
+until it settles; past that, requests whose handlers return a promise get
+`busy`. A handler that answers at once never counts, however many
+requests a client sends at once.
 
 ## Status
 
@@ -401,14 +429,16 @@ async function showStatus(client) {
 ([The ideas](../../rmp/tls-and-secrets.md).) By name, both come from `rata
 install`'s settings, on both ends. Written out:
 
-- Client: `tls: 'default'` trusts Node's authorities and `ca.crt` in
-  `ownCaDir`; `tls: '/path/ca.crt'` trusts only that file's; `tls:
+- Client: `tls: 'default'` trusts the operating system's authorities
+  and `ca.crt` in `ownCaDir`; `tls: '/path/ca.crt'` trusts only that file's; `tls:
   'plain'` (the default) turns TLS off. `secret` is the secret's text:
   `readSecret(path)` reads the first one in a `.secret` file, the one a
   client proves (see [Connecting](#connecting)).
 - Server: `new Server({ tls: { cert, key }, secrets: [[name, text], ...]
   })`, with the certificate chain and key as PEM text or `Buffer`s;
-  `name` is what `req.secret` reports. `readSecrets(path)` reads every
+  `name` is what `req.secret` reports. The PEM text is checked when the
+  server starts: a certificate or key that isn't valid rejects with
+  `invalid_argument`. `readSecrets(path)` reads every
   secret in a `.secret` file, so `readSecrets(path).map((t) =>
   ['prices.secret', t])` accepts any of them. `newSecret()` makes a
   secret's text.
@@ -477,7 +507,7 @@ describe('PRICES', () => {
 
 ```sh
 cd rmp/examples/js
-npm install        # rata-rmp, from ../../js
+npm install        # rata-dev, from ../../../dev/js
 npm test           # node --test test_prices.mjs
 ```
 
@@ -508,6 +538,13 @@ async function main() {
 Once the server has stopped, nothing is left on the event loop, and the
 process exits.
 
+`Server.optionsForService('PRICES')` gives an object to read or change
+(`service`, `listen`, `tls`, `secrets`, and the limits), and the server
+started with it, or with a copy such as `{ ...options, server: '…' }`,
+picks up new TLS settings and secrets from its next connection after
+`rata install`, without a restart. Replace `tls` or `secrets` and it uses
+yours instead, as given.
+
 In `$RATA/core/cfg/service.toml`, with the program copied to
 `$RATA/bin`:
 
@@ -520,8 +557,8 @@ secret = "prices.secret"
 ```
 
 - `node` must be on `PATH` for rata; or give its full path.
-- `rata-rmp` must be where Node looks from `$RATA/bin`: `npm install
-  --prefix "$RATA" rata-rmp` puts it in `$RATA/node_modules`.
+- `rata-dev` must be where Node looks from `$RATA/bin`: `npm install
+  --prefix "$RATA" rata-dev` puts it in `$RATA/node_modules`.
 - Name the file `.mjs`, so Node loads it as a module wherever it is. A
   `.js` file is one only inside a package with `"type": "module"`;
   elsewhere Node guesses from its syntax, and may warn.
@@ -539,21 +576,23 @@ show its status.
 | `client.request(topic, content, { ignore })` | Send; a promise of the `Reply`. Requests may overlap |
 | `client.send(topic, { id, content, ignore })`, `client.recv()` | Ids of your own; replies in any order |
 | `client.status()` | The service's `ServiceStatus` |
-| `client.close()` | Close the connection |
-| `Client` from `rata-rmp/browser` | The same calls in a browser; `connect({ url })` or `{ host, port, tls }` |
+| `client.close()` | Close the connection; waiting requests reject with `closed` |
+| `Client` from `rata-dev/browser` | The same calls in a browser; `connect({ url })` or `{ host, port, tls }` |
 | `clientOptionsForService(name, rata)` | The options `connectService` uses |
-| `new Server(opts)`, `await server.start()`, `await server.stop()`, `server.port(i)` | Run a server |
+| `new Server(opts)`, `await server.start()`, `await server.stop()`, `server.port(i)`, `server.addresses` | Run a server |
 | `server.topic(name, handler)` | Register a handler: request → value, `ServerReply`, or a promise of either |
 | `server.status(handler)` | Register the status handler: `() → ServiceStatus` (or a promise) |
-| `{ service, server, listen, tls, secrets, maxMessage, maxInflight, … }`, `Server.optionsForService(name, { rata })` | How to serve |
-| `req.content`, `req.contentJson`, `req.ignore`, `req.secret`, `req.checks()` | The request, in a handler |
+| `{ service, server, listen, tls, secrets, maxMessage, maxInflight, handshakeTimeout, ping, busyPoll }`, `Server.optionsForService(name, { rata })` | How to serve |
+| `req.content`, `req.contentJson`, `req.ignore`, `req.secret`, `req.peer`, `req.checks()` | The request, in a handler |
 | `checks.warn(code, msg, detail)`, `checks.error(…)`, `checks.finish()` | Collect problems; `null` or the reply |
 | `ServerReply.ok(content)`, `ServerReply.raw(jsonText)`, `ServerReply.error(code, msg, detail)`, `ServerReply.issues([…])` | Replies a handler returns |
 | `ServiceStatus.ok/warn/error(summary, fields)` | A status |
-| `RmpError` (`code`, `message`) | Every failure a client rejects with |
+| `RmpError` (`code`, `message`, `detail`), a `RataError` | Every failure a client rejects with |
 | `readSecret(path)`, `readSecrets(path)` | The first secret in a `.secret` file (what a client proves), or all of them |
-| `newSecret()` | A new secret's text |
+| `newSecret()`, `proof(secret, nonce)` | A new secret's text; the proof a client sends |
+| `IdGen`, `splitId(id)` | Request ids: make them as the client does, or read one |
+| `defaultServerName()` | What `info` reports as `server` by default |
 
 <!-- nav -->
-[← 51. Getting started with JavaScript](getting-started.md) · [Contents](../../README.md) · [53. Getting started with Java →](../java/getting-started.md)
+[← 54. Evaluating REX](rex.md) · [Contents](../../README.md) · [56. Getting started with Java →](../java/getting-started.md)
 <!-- /nav -->

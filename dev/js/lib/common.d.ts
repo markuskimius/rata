@@ -12,12 +12,24 @@ export interface Issue {
   detail?: unknown;
 }
 
-/** An error with a code from docs/reference/rmp-protocol.md, such as connect_failed,
- * untrusted_cert, auth_invalid, timeout, or closed. */
-export declare class RmpError extends Error {
-  constructor(code: string, message: string);
+/** A failure: a `code` a program can test (such as unknown_service,
+ * config_invalid, rex.type.operand, or one of RMP's codes), the text for
+ * people (`detail`), and, for an error in a file or a text, where it is
+ * (`source`, `line`, `column`, 1-based; else null). `message` has them all:
+ * "source:line:column: text (code)". */
+export declare class RataError extends Error {
+  constructor(code: string, message: string, where?: { source?: string | null; line?: number | null; column?: number | null });
   readonly code: string;
   readonly detail: string;
+  readonly source: string | null;
+  readonly line: number | null;
+  readonly column: number | null;
+}
+
+/** An RMP failure, with a code from docs/reference/rmp-errors.md, such as
+ * connect_failed, untrusted_cert, auth_invalid, timeout, or closed. */
+export declare class RmpError extends RataError {
+  constructor(code: string, message: string);
 }
 
 /** A reply as a client sees it. */

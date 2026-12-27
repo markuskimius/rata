@@ -59,12 +59,14 @@ to `BOOK` in `tests/docs.rs`, with glossary and index entries.
   (generated ids: `prefix`, `counter`, `partition`; the prefix source is
   replaceable, so nothing may read meaning from it), `server.rs` (one mio
   network thread, sleep or busy-poll, TLS sniffed per connection, handlers
-  must be Send + Sync, slow ones on a worker pool), `client.rs` (blocking),
+  must be Send + Sync, slow ones on a worker pool, deferred ones answered
+  later from any thread through a `Deferred`, not counted toward
+  `max_inflight`), `client.rs` (blocking),
   `shared.rs` (`SharedClient`: many threads at once; a reading thread
   routes replies by id to waiting requests or `request_then` functions;
   with TLS, the rustls state is behind a lock taken only to encrypt or
   decrypt, never during socket I/O, and writes take the writer lock
-  first; Python's `AsyncClient` is built on it),
+  first; Python's `AsyncClient` and Node's client are built on it),
   `pki.rs` (this install's CA and server cert with rcgen; JSON records
   `ca.json`/`host.json` beside them instead of parsing X.509; the CA is
   rebuilt from its saved name and key to sign; never replaced
@@ -159,17 +161,40 @@ to `BOOK` in `tests/docs.rs`, with glossary and index entries.
   `target/debug`); with mypy installed, a test runs `mypy --strict` over
   the package and the examples. In `dev/python`: `cargo fmt --check` and
   `cargo clippy --all-targets -- -D warnings`. `work/cfg/rmp.json`
-  (`rmp::setup::compile`, written by `rata install`) is what the JS and
-  Java libraries read; it holds no secret (Python reads the
+  (`rmp::setup::compile`, written by `rata install`) is what the Java
+  library reads; it holds no secret (Python and Node read the
   configuration through the crate).
-- `rmp/js/` (`rata-rmp` on npm, Node 22+, ESM, no dependencies):
-  `messages.js` (shared by Node and browsers: messages, ids, secrets),
-  `wire.js` (Node WebSocket and HMAC), `client.js`, `server.js` (TLS sniff
-  on the first byte; TLS reads through a replaying stream, because a
-  `TLSSocket` reads the socket's handle directly), `config.js` (`rmp.json`),
-  `browser.js` (WebSocket and WebCrypto). Hand-written `.d.ts` files,
-  type-checked in CI by `tests/types.ts`. Tests: `npm test` (`node:test`),
-  same binaries as Python.
+- `dev/js/` (its own crate and workspace, `rata-dev-js`, not on
+  crates.io; `rata-dev` on npm, Node 22+, ESM; was `rmp/js`): rata-dev for
+  Node, a napi-rs addon (`src/*.rs`, like `dev/python/src`: `install.rs`,
+  `rex.rs`, `datetime.rs`, `rmp.rs`; documents and lists cross as JSON
+  text; everything that waits is an `AsyncTask` on Node's thread pool
+  (`blocking` in `lib.rs`); errors are a JS `Error` whose message is
+  `\u0001rata-error:` + JSON, which `lib/native.js` turns into
+  `RataError`/`RmpError`; a function must return `napi::Result<T>` by
+  that name, or napi-derive returns the error instead of throwing). RMP:
+  the client is a `SharedClient` whose replies reach JS through one
+  threadsafe function per client (`ClientEvent`); the server's topics are
+  `Topics::add_deferred` (the network thread hands each request to JS
+  through a threadsafe function, JS answers with `respond(token, …)`;
+  `maxInflight` counts unsettled Promises per `Request::connection` in
+  JS); threadsafe functions are let go on `close()`/`stop()` so Node can
+  exit. `lib/` is the package: `index.js` (Node), `native.js` (loads
+  `native/rata.<key>.node`, or `RATA_DEV_NATIVE`), `platform.js` (the 8
+  keys and their Rust targets; musl detected from `process.report`),
+  `install.js`, `rex.js`, `datetime.js`, `rmp.js`, `messages.js` (shared
+  with the browser: errors, `Reply`, ids, `ServiceStatus`), `browser.js`
+  (plain JS: WebSocket and WebCrypto), hand-written `.d.ts` files
+  type-checked by `tests/types.ts`. `scripts/build.mjs` (`npm run build`,
+  release; `build:debug`) runs cargo (`--target`, `--locked`; musl with
+  `-C target-feature=-crt-static`) and copies the library to `native/`;
+  `scripts/smoke.mjs` is the publish workflow's check. Tests (`npm test`,
+  `node:test`): `rmp.test.js`, `install.test.js` (scratch installs from
+  `tests/scratch.js`), `examples.test.js`; they need the addon built in
+  place and the `rata`, `rmp`, `rata-cron`, `rata-monitor`, and
+  `testsvc` binaries (`*_BIN`, or `target/debug`). In `dev/js`: `cargo
+  fmt --check` and `cargo clippy --all-targets -- -D warnings`. The local
+  Node may be older than 22: use a Node 22 for the tests.
 - `rmp/java/` (`rata-rmp` on Maven Central, Java 17+, no
   dependencies): `Json` (own reader and writer), `Wire` (frames, upgrade,
   messages, secrets), `Tls` (PEM files to JSSE), `Client` (a reader thread
@@ -231,8 +256,9 @@ to `BOOK` in `tests/docs.rs`, with glossary and index entries.
   with a monitor copy and jobs); Python:
   `dev/python/tests/test_examples.py` (also the library chapters'
   `services.py`, `jobs.py`, and `rex.py` in a scratch install with a
-  monitor copy and jobs); JS: `rmp/js/tests/examples.test.js`
-  (`.mjs` files; links `node_modules/rata-rmp` to `rmp/js`); Java:
+  monitor copy and jobs); JS: `dev/js/tests/examples.test.js`
+  (`.mjs` files; links `node_modules/rata-dev` to `dev/js`; also the
+  library chapters' examples in a scratch install); Java:
   `ExamplesTest.java` via `rmp/java/test.sh` (`-Xrs` on Windows, since a
   JVM ignores CTRL_BREAK). Package READMEs keep only a quick start, which
   their tests run. Change an example, then rewrite the blocks, never the
@@ -428,8 +454,8 @@ released separately, with tags `rmp-vX.Y.Z`, by `rmp-publish.yml`; see
 `releases/latest`, which must stay a rata release (if one ever becomes
 "Latest", run `gh release edit vX.Y.Z --latest` on the newest rata
 release). `rmp/set-version.sh` sets all their versions, which must match
-(and the C header's version macros and the Java chapter's commands; the
-C library's are in `dev/c`). The C library (rata-dev) release also gets
+(and the C header's version macros, the Node addon's `Cargo.toml`, and
+the Java chapter's commands; the C library's are in `dev/c`). The C library (rata-dev) release also gets
 `SHA256SUMS` and build attestations, 8 targets (the musl ones built in
 Alpine with `docker run`, then the quick start built and run against
 the archive), and the `homebrew` job pushes `Formula/rata-dev.rb` to the
@@ -439,12 +465,18 @@ and musllinux 1.2 on x86-64 and ARM64, macOS both, Windows both), each
 imported where the runner can run it (musl in an Alpine container), and
 an sdist that is built and imported once; the `pypi` job publishes them
 by trusted publishing (the `rata-dev` project's publisher must exist on
-PyPI first: `rmp/PUBLISHING.md`). rata-dev is to
+PyPI first: `rmp/PUBLISHING.md`). Node's `rata-dev` is one npm package
+with the addon for the same 8 targets (`js-native` builds each with
+`scripts/build.mjs` and runs `scripts/smoke.mjs` on it, musl in Alpine;
+`js-build` packs them together, checks all 8 are in, prints the sizes,
+and tries the tarball); the `npm` job publishes it with provenance by
+trusted publishing, which can't create a package, so its first version
+is published by hand (`rmp/PUBLISHING.md`). rata-dev is to
 move to rata's own release train (same version, `vX.Y.Z` tag); the
 workflows don't do that yet. Unless a program sets its own name, `info`
-reports `rata-dev X.Y.Z (c)` and `rata-dev X.Y.Z (python)` from rata-dev,
-`rata-rmp X.Y.Z (LANG)` from the JS and Java libraries, and `rata X.Y.Z`
-from Rust's.
+reports `rata-dev X.Y.Z (c)`, `(python)`, and `(node)` from rata-dev,
+`rata-rmp X.Y.Z (java)` from the Java library, and `rata X.Y.Z` from
+Rust's.
 
 `release.yml` is generated by `dist` from `dist-workspace.toml`. Run
 `scripts/dist-generate.sh`, never plain `dist generate` and never hand

@@ -8,7 +8,7 @@ for other languages, all with one version:
 | rata-dev for C and C++ (`librata`, from `dev/c`) | archives `rata-dev-X.Y.Z-TARGET` for 8 targets (Linux with glibc and with musl, macOS, Windows) on a GitHub Release `rmp-vX.Y.Z`, with `SHA256SUMS` and build attestations; the musl ones are built in Alpine with `docker run` |
 | `rata-dev` (C, C++) | a Homebrew formula in the tap, for the macOS and Linux (glibc) archives |
 | `rata-dev` (Python, from `dev/python`; imported as `rata`) | PyPI: an abi3 wheel (every Python from 3.10) for each of 8 targets (Linux x86-64 and ARM64 as manylinux 2.28 and musllinux 1.2, macOS x86-64 and arm64, Windows x86-64 and ARM64), built by maturin, and an sdist |
-| `rata-rmp` (JavaScript) | npm |
+| `rata-dev` (Node, from `dev/js`; the browser's RMP client is in it too) | npm: one package holding the native addon for 8 targets (Linux x86-64 and ARM64 with glibc and with musl, macOS x86-64 and arm64, Windows x86-64 and ARM64), each built and tried on its own runner (the musl ones in Alpine with `docker run`), then packed together and checked |
 | `rata-rmp` (Java), group `io.github.OWNER` | Maven Central |
 
 Rust users get RMP from the `rata` crate (feature `rmp`), released with
@@ -26,8 +26,9 @@ rata itself (see CLAUDE.md, "Releasing").
 
 The tag must match the packages' version. Each destination publishes as
 soon as its own package is built: the GitHub Release once all eight C builds
-are done, PyPI once all eight wheels and the sdist are, and npm and Maven
-Central once theirs are. A version
+are done, PyPI once all eight wheels and the sdist are, npm once all
+eight Node builds and the package made from them are, and Maven Central
+once its package is. A version
 already published is skipped, so after a partial failure the whole
 workflow can be re-run. The library releases are never marked "Latest" on GitHub: rata's
 installers are downloaded from `releases/latest`, so that must stay a rata
@@ -66,22 +67,47 @@ trusted publisher can stay, or be removed; its last release stays
 installable. Optionally, edit `rata-rmp`'s description on PyPI to point to
 `rata-dev`.
 
-**npm** (no stored token after the first release). Trusted publishing
-can't create a package, so publish the first version by hand:
+**npm** (no stored token after the first release). Node's package is
+`rata-dev`, a new package (up to 0.0.6 it was the pure-JavaScript
+`rata-rmp`, which is no longer published). Trusted publishing can't create
+a package, so its first version is published by hand, from the tarball
+the workflow builds (so it has all eight native libraries):
 
-```sh
-cp LICENSE-MIT LICENSE-APACHE rmp/js/
-cd rmp/js && npm login && npm publish --access public
-```
+1. Run the workflow by hand on `main` (Actions → Publish RMP libraries →
+   Run workflow, or `gh workflow run rmp-publish.yml --ref main`), after
+   `rmp/set-version.sh X.Y.Z` is pushed. It builds every package and
+   publishes nothing.
+2. Download the npm package from that run and look at it (its `js-build`
+   job's log lists the eight binaries and the package's size):
 
-That version is then taken (npm never accepts a version twice), so the
-workflow's first release must be a later one.
+   ```sh
+   gh run download RUN_ID --name javascript --dir npm-first
+   tar tzf npm-first/rata-dev-X.Y.Z.tgz
+   ```
 
-Then, on npmjs.com, open the package's Settings → Trusted Publisher and add
-GitHub Actions: user `OWNER`, repository `rata`, workflow
-`rmp-publish.yml`, environment `npm`. Allow direct `npm publish` (new
-configurations may otherwise only allow staged publishing), and publish
-through the workflow within two days, or the configuration expires.
+3. Publish it (npm asks for your password and one-time code):
+
+   ```sh
+   npm login
+   npm publish --access public npm-first/rata-dev-X.Y.Z.tgz
+   ```
+
+4. On npmjs.com, open `rata-dev` → Settings → Trusted Publisher, and add
+   GitHub Actions: user `OWNER`, repository `rata`, workflow
+   `rmp-publish.yml`, environment `npm`. Allow direct `npm publish` (new
+   configurations may otherwise only allow staged publishing). Publish
+   through the workflow within two days, or the configuration expires.
+5. Push the `rmp-vX.Y.Z` tag as usual. Its `npm` job finds X.Y.Z already
+   on npm and skips it; every later version is published by the workflow,
+   with provenance.
+
+X.Y.Z is then taken for good: npm never accepts a version twice (even
+after an unpublish), so if the hand-published package turns out wrong, the
+fix is a new version. If `rata-dev` was taken on npm meanwhile (it was free
+when this was written), the package needs another name in
+`dev/js/package.json`, the workflow, and the book. Optionally, mark the old
+package: `npm deprecate rata-rmp "replaced by rata-dev"`, and remove
+`rata-rmp`'s trusted publisher.
 
 **Maven Central** (stored credentials).
 

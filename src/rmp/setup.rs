@@ -50,6 +50,29 @@ pub fn server_tls_files(cert: &Path, key_path: &Path) -> Result<Arc<rustls::Serv
     Ok(Arc::new(cfg))
 }
 
+/// TLS for a server, from a PEM certificate chain and a PEM private key
+/// in memory (`what` names them in errors).
+pub fn server_tls_pem(
+    cert: &[u8],
+    key: &[u8],
+    what: &str,
+) -> Result<Arc<rustls::ServerConfig>, String> {
+    let certs: Vec<_> = CertificateDer::pem_slice_iter(cert)
+        .collect::<Result<_, _>>()
+        .map_err(|e| format!("{what}: the certificate: {e}"))?;
+    if certs.is_empty() {
+        return Err(format!("{what}: no certificate in the PEM text"));
+    }
+    let key = PrivateKeyDer::from_pem_slice(key).map_err(|e| format!("{what}: the key: {e}"))?;
+    let cfg = rustls::ServerConfig::builder_with_provider(provider())
+        .with_safe_default_protocol_versions()
+        .map_err(|e| e.to_string())?
+        .with_no_client_auth()
+        .with_single_cert(certs, key)
+        .map_err(|e| format!("{what}: {e}"))?;
+    Ok(Arc::new(cfg))
+}
+
 /// Which authorities a client trusts.
 pub enum Trust<'a> {
     /// Only the authority certificates in this file.
@@ -327,7 +350,21 @@ pub fn server_options_for(rata: &Rata, name: &str) -> Result<ServerOptions, supe
 /// Options for connecting to a service by name: a remote service, or a
 /// local one that serves RMP (reached over loopback).
 pub fn client_options(rata: &Rata, cfg: &Config, name: &str) -> Result<ClientOptions, String> {
-    let (private, public) = keys::paths(rata);
+    let (mut o, cert) = client_settings(rata, cfg, name)?;
+    o.tls = client_tls_for(cert.as_ref(), &public_of(rata))?;
+    Ok(o)
+}
+
+/// [`client_options`] without building TLS, which loads the operating
+/// system's trust store (a library may cache it): the options with `tls`
+/// unset, and the service's `cert` setting, which says what TLS to use
+/// ([`client_tls_for`], with `work/public`).
+pub fn client_settings(
+    rata: &Rata,
+    cfg: &Config,
+    name: &str,
+) -> Result<(ClientOptions, Option<CertSetting>), String> {
+    let (private, _) = keys::paths(rata);
     let (host, port, eff) = if let Some(r) = cfg.remote(name) {
         (r.host.clone(), r.port, cfg.rmp_for(&r.rmp))
     } else {
@@ -363,7 +400,6 @@ pub fn client_options(rata: &Rata, cfg: &Config, name: &str) -> Result<ClientOpt
         ("localhost".to_string(), port, cfg.rmp_for(&svc.rmp))
     };
     let mut o = ClientOptions::new(&host, port);
-    o.tls = client_tls_for(eff.cert.as_ref(), &public)?;
     o.secret = match (&eff.secret, cfg.remote(name)) {
         (Some(SecretSetting::Files(p)), None) => first_secret(&private, p)?,
         (s, _) => client_secret(s.as_ref(), &private)?,
@@ -378,7 +414,7 @@ pub fn client_options(rata: &Rata, cfg: &Config, name: &str) -> Result<ClientOpt
         o.max_message = n as usize;
     }
     o.tuning = tuning(&eff);
-    Ok(o)
+    Ok((o, eff.cert))
 }
 
 /// The first secret of the first file matching `patterns`.
@@ -585,5 +621,19 @@ mod tests {
         );
         let none = SecretSetting::Files(vec!["c.secret".into()]);
         assert_eq!(client_secret(Some(&none), tmp.path()).unwrap(), None);
+    }
+
+    #[test]
+    fn server_tls_from_pem_text() {
+        let ck = rcgen::generate_simple_self_signed(vec!["localhost".into()]).unwrap();
+        let (cert, key) = (ck.cert.pem(), ck.signing_key.serialize_pem());
+        assert!(server_tls_pem(cert.as_bytes(), key.as_bytes(), "x").is_ok());
+        let e = server_tls_pem(b"", key.as_bytes(), "the options").unwrap_err();
+        assert_eq!(e, "the options: no certificate in the PEM text");
+        assert!(
+            server_tls_pem(cert.as_bytes(), b"nope", "x")
+                .unwrap_err()
+                .starts_with("x: the key: ")
+        );
     }
 }

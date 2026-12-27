@@ -130,7 +130,7 @@ certificate authority the first time, issues and renews the server
 certificate its services use, merges the packages' `private/` and
 `public/` folders into `work/private` and `work/public`, and writes
 `work/cfg/rmp.json`, each RMP service's settings resolved, for the RMP
-libraries in JavaScript and Java. It holds no secret. Running RMP services
+library in Java. It holds no secret. Running RMP services
 pick up new secrets and certificates at their next connection, without a
 restart. [TLS and secrets](../rmp/tls-and-secrets.md) explains
 these.
@@ -186,7 +186,7 @@ $RATA/
     ├── cfg/monitor.toml   monitor configuration (optional)
     ├── cfg/archive.toml   rules for rata archive (optional)
     ├── cfg/cron.toml      jobs for rata-cron (optional)
-    ├── cfg/rmp.json       RMP settings for the JavaScript and Java libraries
+    ├── cfg/rmp.json       RMP settings for the Java library
     ├── cron/              job runs (run_YYYYMMDD.csv) and state/ (each job's latest run)
     ├── log/               one log file per start
     ├── log/cron/          one log file per job run

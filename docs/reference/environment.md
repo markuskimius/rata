@@ -1,7 +1,7 @@
-# 70. Environment variables
+# 73. Environment variables
 
 <!-- nav -->
-[← 69. Files and directories](files.md) · [Contents](../README.md) · [71. Exit codes →](exit-codes.md)
+[← 72. Files and directories](files.md) · [Contents](../README.md) · [74. Exit codes →](exit-codes.md)
 <!-- /nav -->
 
 Every environment variable rata reads, and every one it sets for the
@@ -14,7 +14,8 @@ programs it runs.
 | `RATA` | every program, and the RMP libraries when they look a service up by name | The install's root directory. Required by every `rata` command except `help`, and by `init` when no directory is given. It must be an absolute path to an existing directory, and valid Unicode. `rmp test HOST:PORT` works without it |
 | `RATA_LOCK_TIMEOUT` | `rata start`, `stop`, `restart`, `install`, `cert new` | Seconds to wait for the install's lock, `work/run/rata.lock`, before failing with exit code 3. Default 30; `0` tries once. A value that isn't a whole number is ignored |
 | `RMP_PARTITION` | `rmp test`, and programs using any RMP library | The partition letter, `A` to `Z`, in the ids the program generates. Default `A`; any other value is ignored. `rmp test --partition` overrides it. See [Generated ids](rmp-protocol.md#generated-ids) |
-| `USER`, `LOGNAME`, `USERNAME` | RMP programs in Rust | The first one set gives the first two letters of generated ids. Nothing may read meaning from them |
+| `USER`, `LOGNAME`, `USERNAME` | RMP programs in Rust, and rata-dev's libraries (C, C++, Python, Node) | The first one set gives the first two letters of generated ids. Nothing may read meaning from them |
+| `RATA_DEV_NATIVE` | rata-dev for Node | The native addon to load instead of the one in the package, such as an addon built from source: a path to any file name (a build's `librata_dev_js.so`, `librata_dev_js.dylib`, or `rata_dev_js.dll` works). See [Getting started with JavaScript](../develop/js/getting-started.md) |
 | `PATH` | `rata check` | Where it looks for notifier and heartbeat programs given as bare names, to warn about ones not found. Services and jobs are started the operating system's usual way, which also searches `PATH` |
 
 REX's `env()` function, in config sources, reads any variable while `rata
@@ -52,5 +53,5 @@ and [cron.toml](cron-toml.md#how-a-run-sees-the-job).
 | `RATA_CRON_TEST_TICK` | Seconds. Makes `rata-cron` treat every tick of this many seconds as a new minute. For rata's own tests only; it may change or go away in any release |
 
 <!-- nav -->
-[← 69. Files and directories](files.md) · [Contents](../README.md) · [71. Exit codes →](exit-codes.md)
+[← 72. Files and directories](files.md) · [Contents](../README.md) · [74. Exit codes →](exit-codes.md)
 <!-- /nav -->

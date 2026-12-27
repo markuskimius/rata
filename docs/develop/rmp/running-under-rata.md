@@ -1,7 +1,7 @@
-# 63. Running your service under rata
+# 66. Running your service under rata
 
 <!-- nav -->
-[← 62. Testing a service](testing.md) · [Contents](../../README.md) · [Part V. References →](../../reference/README.md)
+[← 65. Testing a service](testing.md) · [Contents](../../README.md) · [Part V. References →](../../reference/README.md)
 <!-- /nav -->
 
 A service becomes part of a rata install with an entry in
@@ -75,5 +75,5 @@ including letting the service listen beyond its own machine.
 <!-- /in-code -->
 
 <!-- nav -->
-[← 62. Testing a service](testing.md) · [Contents](../../README.md) · [Part V. References →](../../reference/README.md)
+[← 65. Testing a service](testing.md) · [Contents](../../README.md) · [Part V. References →](../../reference/README.md)
 <!-- /nav -->

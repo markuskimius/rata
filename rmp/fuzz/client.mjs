@@ -1,5 +1,6 @@
-// Fuzz the Node client (and, where Node has WebSocket, the browser
-// client) against a hostile server.
+// Fuzz rata-dev's Node client (the Rust client through the addon, which
+// dev/js must have built: npm run build:debug there) and, where Node has
+// WebSocket, the browser client (plain JavaScript) against a hostile server.
 //
 //   rmp-fuzz hostile --port P --seconds N &     (examples/rmp-fuzz.rs)
 //   node rmp/fuzz/client.mjs P N
@@ -8,11 +9,11 @@
 // uncaught exception, or an attempt that doesn't end within 15 s is a
 // finding (exit status 1).
 
-import { Client, RmpError } from '../js/src/index.js';
+import { Client, RmpError } from '../../dev/js/lib/index.js';
 
 const SECRET = 'rmp1_AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8';
 const [port, seconds] = [Number(process.argv[2]), Number(process.argv[3])];
-const browser = typeof WebSocket === 'undefined' ? null : await import('../js/src/browser.js');
+const browser = typeof WebSocket === 'undefined' ? null : await import('../../dev/js/lib/browser.js');
 const outcomes = {};
 let found = 0;
 process.on('uncaughtException', (e) => { found += 1; console.error('FOUND uncaught exception:', e); });

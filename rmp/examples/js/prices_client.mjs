@@ -8,7 +8,7 @@
 //     node prices_client.mjs --direct PORT  # build the options by hand
 
 import { join } from 'node:path';
-import { Client, RmpError, readSecret } from 'rata-rmp';
+import { Client, RmpError, readSecret } from 'rata-dev';
 
 // [doc: connect]
 /** Connect to PRICES with its settings from the rata install in $RATA:
@@ -25,7 +25,7 @@ function connectDirect(port) {
   return Client.connect({
     host: 'localhost',
     port,
-    tls: 'default', // Node's authorities, plus ca.crt in ownCaDir
+    tls: 'default', // the system's authorities, plus ca.crt in ownCaDir
     ownCaDir: join(rata, 'work', 'public'), // this install's own authority
     secret: readSecret(join(rata, 'work', 'private', 'prices.secret')), // the file's first secret
     requestTimeout: 5000, // milliseconds
@@ -116,7 +116,7 @@ async function main(args) {
     await showStatus(client);
   } catch (e) {
     if (!(e instanceof RmpError)) throw e;
-    console.error(`PRICES: ${e.message} (${e.code})`);
+    console.error(`PRICES: ${e.message}`); // the message ends with e.code
     return 1;
   } finally {
     client?.close();

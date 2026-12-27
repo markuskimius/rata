@@ -83,9 +83,10 @@ then read [Upgrading](../upgrading.md) for any steps it needs.
 ## RMP libraries
 
 The libraries for programs in other languages are separate packages:
-rata-dev's `librata` for C and C++, and `rata-dev` for Python (PyPI),
-which also offer the rest of rata (services, the monitor, jobs, and
-REX); and `rata-rmp` for JavaScript (npm) and Java (Maven Central). Each language's chapter in
+rata-dev's `librata` for C and C++, `rata-dev` for Python (PyPI), and
+`rata-dev` for JavaScript (npm), which also offer the rest of rata
+(services, the monitor, jobs, and REX; in JavaScript, on Node); and
+`rata-rmp` for Java (Maven Central). Each language's chapter in
 [Part IV](../develop/README.md) says how to install it. Rust
 programs use the `rata` crate itself (see
 [The rata crate](../develop/rust/crate.md)).

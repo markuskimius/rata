@@ -6,17 +6,17 @@
 const PORT = Number(process.argv[2] ?? 7771);
 
 // [doc: server]
-import { Server } from 'rata-rmp';
+import { Server } from 'rata-dev';
 
 const server = new Server({ service: 'HELLO', listen: [`127.0.0.1:${PORT}`] });
 
 server.topic('hello', (req) => `hello, ${req.content}`);
 
-await server.start(); // serves on the event loop until server.stop()
+await server.start(); // serves until server.stop(); handlers run on the event loop
 // [/doc]
 
 // [doc: client]
-import { Client } from 'rata-rmp';
+import { Client } from 'rata-dev';
 
 const client = await Client.connect({ host: '127.0.0.1', port: PORT });
 const reply = await client.request('hello', 'world');

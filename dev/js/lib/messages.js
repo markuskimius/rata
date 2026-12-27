@@ -1,15 +1,34 @@
-// RMP messages and secrets, shared by Node and browsers (docs/reference/rmp-protocol.md).
+// Errors, RMP replies, ids, and the status convention, shared by Node and
+// browsers; and the messages the browser client writes and reads
+// (docs/reference/rmp-protocol.md).
 
 export const SUBPROTOCOL = 'rmp.1+json';
 export const DEFAULT_PORT = 7767;
 
-/** An error with a code from docs/reference/rmp-protocol.md and a message for people. */
-export class RmpError extends Error {
-  constructor(code, message) {
-    super(`${message} (${code})`);
-    this.name = 'RmpError';
+/** A failure: a `code` a program can test (such as `unknown_service`,
+ * `config_invalid`, `rex.type.operand`, or one of RMP's codes), the text
+ * for people (`detail`), and, for an error in a file or a text, where it
+ * is (`source`, `line`, `column`, 1-based; else null). `message` has them
+ * all: "source:line:column: text (code)". */
+export class RataError extends Error {
+  constructor(code, message, { source = null, line = null, column = null } = {}) {
+    const where = source && line ? `${source}:${line}:${column}: ` : '';
+    super(`${where}${message} (${code})`);
+    this.name = 'RataError';
     this.code = code;
     this.detail = message;
+    this.source = source;
+    this.line = line;
+    this.column = column;
+  }
+}
+
+/** An RMP failure: a code from docs/reference/rmp-errors.md
+ * (connect_failed, auth_invalid, timeout, closed, ...) and a message. */
+export class RmpError extends RataError {
+  constructor(code, message) {
+    super(code, message);
+    this.name = 'RmpError';
   }
 }
 
@@ -24,32 +43,6 @@ export function requestMessage(topic, id, ignore, contentJson) {
   return s + '}';
 }
 
-export function replyOk(topic, id, contentJson) {
-  let s = '{"type":"reply"';
-  if (topic != null) s += `,"topic":${json(topic)}`;
-  if (id != null) s += `,"id":${json(id)}`;
-  s += ',"status":"ok"';
-  if (contentJson !== undefined) s += `,"content":${contentJson}`;
-  return s + '}';
-}
-
-export function replyIssues(topic, id, issues) {
-  const status = issues.some((i) => i.level === 'error') ? 'error' : 'warn';
-  const ordered = [...issues].sort((a, b) => (a.level === 'error' ? 0 : 1) - (b.level === 'error' ? 0 : 1));
-  let s = '{"type":"reply"';
-  if (topic != null) s += `,"topic":${json(topic)}`;
-  if (id != null) s += `,"id":${json(id)}`;
-  return s + `,"status":"${status}","error":${json(ordered.map(issueJson))}}`;
-}
-
-function issueJson(i) {
-  const o = { level: i.level, code: i.code, message: i.message };
-  if (i.detail !== undefined && i.detail !== null) o.detail = i.detail;
-  return o;
-}
-
-export const abortMessage = (code, message) => json({ type: 'abort', abort: [{ code, message }] });
-export const challengeMessage = (nonce) => json({ type: 'challenge', nonce });
 export const responseMessage = (proof) => json({ type: 'response', proof });
 
 /** A reply as a client sees it. */
@@ -92,29 +85,6 @@ export function parseServerMessage(text) {
     throw new RmpError(first.code || 'closed', first.message || 'the server aborted the connection');
   }
   throw new RmpError('invalid_message', `the server sent a '${m.type}' message`);
-}
-
-export function validTopic(s) {
-  return typeof s === 'string' && s.length > 0 && s.length <= 128 && /^[A-Za-z0-9_]+$/.test(s);
-}
-
-const SECRET_RE = /^rmp1_[A-Za-z0-9_-]{43}$/;
-
-export function validSecret(s) {
-  return SECRET_RE.test(s);
-}
-
-/** The secrets in a .secret file's text: one per line; # comments ignored. */
-export function parseSecrets(name, text) {
-  const out = [];
-  text.split(/\r?\n/).forEach((line, i) => {
-    const l = line.trim();
-    if (!l || l.startsWith('#')) return;
-    if (!validSecret(l)) throw new RmpError('invalid_argument', `${name}:${i + 1}: not an RMP secret`);
-    out.push(l);
-  });
-  if (!out.length) throw new RmpError('invalid_argument', `${name}: no secret in the file`);
-  return out;
 }
 
 export function b64url(bytes) {

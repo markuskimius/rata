@@ -1,6 +1,6 @@
 import type { Reply, RequestOptions, SendOptions, ServiceStatus } from './common.js';
 
-export { DEFAULT_PORT, IdGen, Issue, Level, Reply, RequestOptions, RmpError, SendOptions, ServiceLevel, ServiceStatus, Status, SUBPROTOCOL, splitId } from './common.js';
+export { DEFAULT_PORT, IdGen, Issue, Level, RataError, Reply, RequestOptions, RmpError, SendOptions, ServiceLevel, ServiceStatus, Status, SUBPROTOCOL, splitId } from './common.js';
 
 export interface ClientOptions {
   /** Such as wss://host:7767/; or give host, port, and tls. */

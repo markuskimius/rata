@@ -201,6 +201,14 @@ A job run whose runner died before the job ended; it has no exit code. See [How 
 How many requests may wait for replies at once on one connection (64 by
 default); more get the error `busy`. See [Slow work](develop/rmp/slow-work.md).
 
+### Native addon
+
+A shared library Node loads as a module. rata-dev for JavaScript is one,
+built from rata's Rust code with napi-rs; the npm package holds one for
+each platform it supports (`native/rata.<platform>.node`), and loads the
+one for the machine it runs on. See [Getting started with
+JavaScript](develop/js/getting-started.md#installing).
+
 ### Near miss
 
 A process running a service's program with different arguments, listed by `rata status -v` and `rata check`. See [Commands and processes](services/processes.md#near-misses).
@@ -264,8 +272,9 @@ How rata writes times: local time with nanoseconds, the UTC offset, and a mark f
 rata's libraries for developers. For C and C++ it is librata (`rata.h`,
 `rata.hpp`), with release archives `rata-dev-X.Y.Z-TARGET` and the
 Homebrew formula `rata-dev`; for Python it is the `rata-dev` package on
-PyPI, imported as `rata` (it was `rata-rmp`, with RMP only, up to 0.0.6);
-Rust programs use the `rata` crate. See [Developing with
+PyPI, imported as `rata`, and for JavaScript the `rata-dev` package on
+npm (both were `rata-rmp`, with RMP only, up to 0.0.6); Rust programs use
+the `rata` crate. See [Developing with
 rata](develop/overview.md).
 
 ### Remote service
@@ -309,9 +318,8 @@ prints the reply; its exit code follows the reply's status. See
 ### `rmp.json`
 
 `work/cfg/rmp.json`, which `rata install` writes from `service.toml`: every
-RMP service's settings, resolved, for the JavaScript and Java libraries
-(the others read `service.toml` through the rata crate). It holds no
-secret. See [Files and directories](reference/files.md#rmpjson).
+RMP service's settings, resolved, for the Java library (the others read
+`service.toml` through the rata crate). It holds no secret. See [Files and directories](reference/files.md#rmpjson).
 
 ### rpath
 

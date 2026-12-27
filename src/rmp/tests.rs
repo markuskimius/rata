@@ -390,6 +390,103 @@ fn topic_registration_rules() {
     assert!(server::start(o, slow).is_err());
 }
 
+#[test]
+fn deferred_topics_reply_later_from_any_thread() {
+    use std::sync::mpsc;
+    // Deferred requests go to a thread of the test's, which answers them in
+    // the order it is told to, as an event loop would.
+    let (tx, rx) = mpsc::channel::<(String, server::Deferred)>();
+    let tx = std::sync::Mutex::new(tx);
+    let mut t = Topics::new();
+    t.add_deferred("later", move |req, d| {
+        assert_eq!(d.topic(), "later");
+        let content = req
+            .content_raw()
+            .map(|c| c.get().to_string())
+            .unwrap_or_default();
+        tx.lock().unwrap().send((content, d)).unwrap();
+    })
+    .unwrap();
+    t.add_deferred("now", |req, d| {
+        // Answered at once, on the network thread.
+        let echo = req.content_raw().map(|c| c.get().as_bytes().to_vec());
+        d.reply(echo.map_or_else(Reply::ok, Reply::raw));
+    })
+    .unwrap();
+    t.add_deferred("dropped", |_, d| drop(d)).unwrap();
+    t.add_deferred("conn", |req, d| d.reply(Reply::json(&req.connection())))
+        .unwrap();
+    t.add_deferred("panics", |_, _| panic!("handler bug"))
+        .unwrap();
+    assert!(t.add("later", |_| Reply::ok()).is_err());
+    let o = ServerOptions {
+        listen: local(),
+        max_inflight: 1, // not applied to deferred requests
+        ..ServerOptions::default()
+    };
+    let s = server::start(o, t).unwrap();
+    let answerer = std::thread::spawn(move || {
+        let mut held = Vec::new();
+        while let Ok((content, d)) = rx.recv() {
+            if content == "\"hold\"" {
+                held.push(d);
+            } else if content == "\"release\"" {
+                d.reply(Reply::json(&held.len()));
+                for h in held.drain(..) {
+                    h.reply(Reply::json(&"released"));
+                }
+            } else {
+                d.reply(Reply::raw(content.into_bytes()));
+            }
+        }
+    });
+    let mut c = connect(&s);
+    let r = c.request("now", Some(&json!({"a": 1}))).unwrap();
+    assert_eq!(r.content::<serde_json::Value>().unwrap(), json!({"a": 1}));
+    let r = c.request("later", Some(&5)).unwrap();
+    assert_eq!(r.content::<i64>().unwrap(), 5);
+    for topic in ["dropped", "panics"] {
+        let r = c.request(topic, None::<&()>).unwrap();
+        assert_eq!(r.error[0].code, code::HANDLER_FAILED, "{topic}");
+    }
+    let r = c.request("dropped", None::<&()>).unwrap();
+    assert_eq!(r.error[0].message, "the 'dropped' handler never replied");
+    let mine: u64 = c.request("conn", None::<&()>).unwrap().content().unwrap();
+    let mut other = connect(&s);
+    let theirs: u64 = other
+        .request("conn", None::<&()>)
+        .unwrap()
+        .content()
+        .unwrap();
+    assert_ne!(mine, theirs);
+    other.close();
+
+    // Held requests don't count toward max_inflight (the handler limits
+    // its own): a third is held too, and a quick one is answered
+    // meanwhile; each request knows its connection.
+    let hold = json!("hold");
+    for id in ["h1", "h2", "h3"] {
+        c.send(&Outgoing {
+            topic: "later",
+            id: Some(id),
+            ignore: &[],
+            content: Some(&serde_json::value::to_raw_value(&hold).unwrap()),
+        });
+    }
+    c.send_now().unwrap();
+    let r = c.request("ping", None::<&()>).unwrap();
+    assert_eq!(r.status, Status::Ok);
+    let r = c.request("later", Some(&"release")).unwrap();
+    assert_eq!(r.content::<usize>().unwrap(), 3);
+    let mut ids: Vec<String> = (0..3).map(|_| c.recv().unwrap().id.unwrap()).collect();
+    ids.sort();
+    assert_eq!(ids, ["h1", "h2", "h3"]);
+    s.stop();
+    // Held replies to a stopped server are dropped, not sent.
+    drop(c);
+    answerer.join().unwrap();
+}
+
 // ---------------------------------------------------------------- raw frames
 
 /// A client that speaks raw WebSocket, to send what the library won't.

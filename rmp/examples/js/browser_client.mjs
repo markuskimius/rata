@@ -3,7 +3,7 @@
 // too, against a server without TLS.
 
 // [doc: browser]
-import { Client } from 'rata-rmp/browser';
+import { Client } from 'rata-dev/browser';
 
 /** The price of `symbol`, or null if PRICES has none. */
 export async function latestPrice(symbol, options = { host: 'prices.example.com', port: 7770 }) {

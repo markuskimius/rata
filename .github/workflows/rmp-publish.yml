@@ -4,7 +4,8 @@
 #   on a GitHub Release, and the Homebrew formula rata-dev
 # - rata-dev on PyPI (Python, from dev/python): abi3 wheels for 8 targets
 #   and an sdist
-# - rata-rmp on npm (JavaScript)
+# - rata-dev on npm (Node, from dev/js): one package holding the native
+#   addon for 8 targets, and the browser's RMP client
 # - rata-rmp on Maven Central (Java)
 #
 # Pushing a tag rmp-vX.Y.Z publishes all of them; every package's version
@@ -44,11 +45,12 @@ jobs:
         run: |
           py=$(sed -n 's/^version = "\(.*\)"/\1/p' dev/python/pyproject.toml)
           pyrs=$(sed -n 's/^version = "\(.*\)"/\1/p' dev/python/Cargo.toml)
-          js=$(node -p "require('./rmp/js/package.json').version")
+          js=$(node -p "require('./dev/js/package.json').version")
+          jsrs=$(sed -n 's/^version = "\(.*\)"/\1/p' dev/js/Cargo.toml)
           java=$(sed -n 's|^  <version>\(.*\)</version>|\1|p' rmp/java/pom.xml | head -1)
           c=$(sed -n 's/^version = "\(.*\)"/\1/p' dev/c/Cargo.toml)
-          echo "python $py (native $pyrs), javascript $js, java $java, c $c"
-          if [ "$py" != "$pyrs" ] || [ "$py" != "$js" ] || [ "$py" != "$java" ] || [ "$py" != "$c" ]; then
+          echo "python $py (native $pyrs), javascript $js (native $jsrs), java $java, c $c"
+          if [ "$py" != "$pyrs" ] || [ "$py" != "$js" ] || [ "$py" != "$jsrs" ] || [ "$py" != "$java" ] || [ "$py" != "$c" ]; then
             echo "::error::the RMP packages' versions differ; run rmp/set-version.sh"
             exit 1
           fi
@@ -227,18 +229,109 @@ jobs:
           path: dist/*.tar.gz
           if-no-files-found: error
 
-  js-build:
-    name: npm package
+  # rata-dev for Node: the native addon for each target (dev/js, built by
+  # scripts/build.mjs into native/rata.<key>.node), each loaded and tried
+  # where the runner can run it (musl in Alpine, as for C); then js-build
+  # puts all 8 in one package. One package rather than one per platform:
+  # npm makes each new package's first version a manual publish, with its
+  # own trusted publisher.
+  js-native:
+    name: rata-dev Node (${{ matrix.key }})
     needs: version
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { key: linux-x64-gnu, target: x86_64-unknown-linux-gnu, runner: ubuntu-22.04 }
+          - { key: linux-arm64-gnu, target: aarch64-unknown-linux-gnu, runner: ubuntu-22.04-arm }
+          - { key: linux-x64-musl, target: x86_64-unknown-linux-musl, runner: ubuntu-24.04, alpine: true }
+          - { key: linux-arm64-musl, target: aarch64-unknown-linux-musl, runner: ubuntu-24.04-arm, alpine: true }
+          - { key: darwin-x64, target: x86_64-apple-darwin, runner: macos-15-intel }
+          - { key: darwin-arm64, target: aarch64-apple-darwin, runner: macos-latest }
+          - { key: win32-x64-msvc, target: x86_64-pc-windows-msvc, runner: windows-latest }
+          - { key: win32-arm64-msvc, target: aarch64-pc-windows-msvc, runner: windows-11-arm }
+    runs-on: ${{ matrix.runner }}
+    defaults:
+      run:
+        shell: bash
+        working-directory: dev/js
+    steps:
+      - uses: actions/checkout@v7
+      - if: ${{ !matrix.alpine }}
+        uses: actions/setup-node@v7
+        with:
+          node-version: "22"
+      - if: ${{ !matrix.alpine }}
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ matrix.target }}
+      # glibc: built on Ubuntu 22.04 (glibc 2.35), so it loads on that and
+      # later. musl: in Alpine (rust:alpine, the runner's own architecture),
+      # with Alpine's Node for the check, as the C library's musl build is.
+      - name: Build and check
+        env:
+          VERSION: ${{ needs.version.outputs.version }}
+        run: |
+          if [ "${{ matrix.alpine }}" = true ]; then
+            docker run --rm -v "$PWD/../..:/w" -w /w/dev/js -e CARGO_TERM_COLOR=never rust:1-alpine sh -euc "
+              apk add --no-cache build-base cmake perl nodejs
+              node scripts/build.mjs --release --locked --target ${{ matrix.target }}
+              node scripts/smoke.mjs $VERSION
+              chown -R $(id -u):$(id -g) native target"
+          else
+            node scripts/build.mjs --release --locked --target ${{ matrix.target }}
+            node scripts/smoke.mjs "$VERSION"
+          fi
+          ls -l native
+      - uses: actions/upload-artifact@v7
+        with:
+          name: js-native-${{ matrix.key }}
+          path: dev/js/native/rata.${{ matrix.key }}.node
+          if-no-files-found: error
+
+  js-build:
+    name: npm package (rata-dev)
+    needs: [version, js-native]
     runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: dev/js
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
         with:
           node-version: "24"
-      - run: cp LICENSE-MIT LICENSE-APACHE rmp/js/
-      - run: mkdir -p ../../dist && npm pack --pack-destination ../../dist
-        working-directory: rmp/js
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: js-native-*
+          merge-multiple: true
+          path: dev/js/native
+      - run: cp ../../LICENSE-MIT ../../LICENSE-APACHE .
+      # The package, with every binary in it; its sizes; then installed in
+      # an empty project and tried (here: linux-x64-gnu).
+      - name: Pack and check
+        env:
+          VERSION: ${{ needs.version.outputs.version }}
+        run: |
+          ls -l native
+          mkdir -p ../../dist
+          npm pack --json --pack-destination ../../dist > ../../dist/pack.json
+          node -e '
+            const [p] = require("../../dist/pack.json");
+            const mib = (n) => (n / 1048576).toFixed(1) + " MiB";
+            console.log(`${p.filename}: ${mib(p.size)} packed, ${mib(p.unpackedSize)} unpacked, ${p.entryCount} files`);
+            const keys = ["linux-x64-gnu", "linux-arm64-gnu", "linux-x64-musl", "linux-arm64-musl",
+              "darwin-x64", "darwin-arm64", "win32-x64-msvc", "win32-arm64-msvc"];
+            const have = new Set(p.files.map((f) => f.path));
+            const missing = keys.filter((k) => !have.has(`native/rata.${k}.node`));
+            if (missing.length) { console.error(`::error::the package lacks ${missing.join(", ")}`); process.exit(1); }
+            for (const f of p.files) if (f.path.startsWith("native/")) console.log(`  ${f.path} ${mib(f.size)}`);
+          '
+          rm ../../dist/pack.json
+          tar tzf ../../dist/rata-dev-$VERSION.tgz | sort
+          t=$(mktemp -d)
+          (cd "$t" && npm init -y > /dev/null && npm install --no-audit --no-fund "$GITHUB_WORKSPACE/dist/rata-dev-$VERSION.tgz")
+          cp scripts/smoke.mjs "$t/" && (cd "$t" && node smoke.mjs "$VERSION" rata-dev)
       - uses: actions/upload-artifact@v7
         with:
           name: javascript
@@ -303,7 +396,7 @@ jobs:
           # the README's installer links download from releases/latest.
           gh release create "$TAG" dist/* --repo "$GITHUB_REPOSITORY" --latest=false \
             --title "RMP libraries ${TAG#rmp-v}" \
-            --notes "rata-dev for C and C++ (librata) for 8 targets: each archive an install prefix with the static and shared library, rata.h and rata.hpp, and pkg-config and CMake files. The same version is on PyPI as rata-dev (Python), and on npm and Maven Central as rata-rmp."
+            --notes "rata-dev for C and C++ (librata) for 8 targets: each archive an install prefix with the static and shared library, rata.h and rata.hpp, and pkg-config and CMake files. The same version is on PyPI and npm as rata-dev (Python and Node), and on Maven Central as rata-rmp (Java)."
 
   homebrew:
     name: Homebrew formula (rata-dev)
@@ -362,7 +455,7 @@ jobs:
           skip-existing: true
 
   npm:
-    name: Publish to npm
+    name: Publish to npm (rata-dev)
     if: startsWith(github.ref, 'refs/tags/rmp-v')
     needs: [version, js-build]
     runs-on: ubuntu-latest
@@ -379,15 +472,16 @@ jobs:
           name: javascript
           path: dist
       # Trusted publishing (OIDC): no stored token; needs npm 11.5 or later.
+      # The package must exist on npm first (rmp/PUBLISHING.md).
       - run: npm install -g npm@latest
       # npm never takes a version twice; skip one already there (such as
       # after a re-run), so the job can be retried.
       - run: |
           v="${GITHUB_REF_NAME#rmp-v}"
-          if npm view "rata-rmp@$v" version > /dev/null 2>&1; then
-            echo "rata-rmp $v is already on npm; skipping"
+          if npm view "rata-dev@$v" version > /dev/null 2>&1; then
+            echo "rata-dev $v is already on npm; skipping"
           else
-            npm publish --access public --provenance ./dist/rata-rmp-*.tgz
+            npm publish --access public --provenance "./dist/rata-dev-$v.tgz"
           fi
 
   maven:
