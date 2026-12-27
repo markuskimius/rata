@@ -1222,7 +1222,12 @@ fn rata_dev_and_the_book_have_ratas_version() {
         env!("CARGO_PKG_VERSION_MAJOR"),
         env!("CARGO_PKG_VERSION_MINOR")
     );
-    let read = |p: &str| fs::read_to_string(root.join(p)).unwrap();
+    // Line endings aside: a Windows checkout may have CRLF.
+    let read = |p: &str| {
+        fs::read_to_string(root.join(p))
+            .unwrap()
+            .replace("\r\n", "\n")
+    };
     // The first line starting with `prefix`, without it.
     let first = |p: &str, prefix: &str| -> String {
         read(p)
