@@ -6,6 +6,8 @@ follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [0.11.0] - 2026-12-27
+
 ### Added
 
 - RMP (Rust): `Client::connect_service`, `ClientOptions::for_service`, and
@@ -191,12 +193,22 @@ follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   `info` reports; `Client.connectService(name, rata)`. `Reply.error`, `Checks.warn` and
   `error`, and `Issue.warn` and `error` take an optional `detail`.
   `Secrets.read(path)` and `Secrets.readFirst(path)` read a `.secret` file.
-- RMP releases: the rata-dev C and C++ archives come with `SHA256SUMS` and build
-  attestations (`gh attestation verify`), and npm publishing requires
-  provenance.
+- Releases: the rata-dev C and C++ archives come with checksums
+  (`rata-dev-X.Y.Z-SHA256SUMS`) and build attestations (`gh attestation
+  verify`), and npm publishing requires provenance.
 
 ### Changed
 
+- Releases: rata-dev (the libraries for C, C++, Python, JavaScript, and
+  Java) is released with rata, with the same version and the same tag
+  `vX.Y.Z`, starting with this release (they were 0.0.6, tagged
+  `rmp-v0.0.6`). The C and C++ archives (`rata-dev-X.Y.Z-TARGET`, with
+  `rata-dev-X.Y.Z-SHA256SUMS`) are on rata's own GitHub release, and the
+  Homebrew formula `rata-dev` downloads them from there. For
+  contributors: `scripts/set-version.sh` sets every version (it replaces
+  `rmp/set-version.sh`), and `.github/workflows/dev-publish.yml` (was
+  `rmp-publish.yml`) publishes rata-dev; its setup is in
+  `dev/PUBLISHING.md` (was `rmp/PUBLISHING.md`).
 - RMP libraries (C, Python, JavaScript, Java): a server's default program
   name, which `info` reports, includes the library's version:
   `rata-dev X.Y.Z (c)`, `rata-dev X.Y.Z (python)`, `rata-dev X.Y.Z (node)`,
@@ -878,7 +890,8 @@ service to the top of `service.toml` (see "Upgrading an install from rata
 - Prebuilt binaries for Linux, macOS, and Windows (x86_64 and ARM64) on
   GitHub Releases, with shell and PowerShell installers.
 
-[Unreleased]: https://github.com/markuskimius/rata/compare/v0.10.1...HEAD
+[Unreleased]: https://github.com/markuskimius/rata/compare/v0.11.0...HEAD
+[0.11.0]: https://github.com/markuskimius/rata/compare/v0.10.1...v0.11.0
 [0.10.1]: https://github.com/markuskimius/rata/compare/v0.10.0...v0.10.1
 [0.10.0]: https://github.com/markuskimius/rata/compare/v0.9.1...v0.10.0
 [0.9.1]: https://github.com/markuskimius/rata/compare/v0.9.0...v0.9.1

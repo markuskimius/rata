@@ -48,10 +48,12 @@ MSVC).
 
 ### From a release archive
 
-Each GitHub release tagged `rmp-vX.Y.Z` has an archive for each platform,
-`rata-dev-X.Y.Z-TARGET.tar.gz` (`.zip` on Windows), and a `SHA256SUMS`
-file. The targets are `x86_64-unknown-linux-gnu`,
-`aarch64-unknown-linux-gnu`, `x86_64-unknown-linux-musl`,
+rata-dev is released with rata, with the same version: each [GitHub
+release](https://github.com/markuskimius/rata/releases) of rata, tagged
+`vX.Y.Z` (from 0.11.0), also has an archive of rata-dev for each
+platform, `rata-dev-X.Y.Z-TARGET.tar.gz` (`.zip` on Windows), and their
+checksums, `rata-dev-X.Y.Z-SHA256SUMS`. The targets are
+`x86_64-unknown-linux-gnu`, `aarch64-unknown-linux-gnu`, `x86_64-unknown-linux-musl`,
 `aarch64-unknown-linux-musl` (for Alpine and other musl systems),
 `x86_64-apple-darwin`, `aarch64-apple-darwin`, `x86_64-pc-windows-msvc`,
 and `aarch64-pc-windows-msvc`. The archive holds one folder, an install
@@ -71,7 +73,7 @@ rata-dev-X.Y.Z-aarch64-apple-darwin/
 Put the folder anywhere. This book uses `/opt/rata-dev`:
 
 ```sh
-curl -LO https://github.com/markuskimius/rata/releases/download/rmp-vX.Y.Z/rata-dev-X.Y.Z-aarch64-apple-darwin.tar.gz
+curl -LO https://github.com/markuskimius/rata/releases/download/vX.Y.Z/rata-dev-X.Y.Z-aarch64-apple-darwin.tar.gz
 gh attestation verify rata-dev-X.Y.Z-aarch64-apple-darwin.tar.gz -R markuskimius/rata   # optional
 tar xzf rata-dev-X.Y.Z-aarch64-apple-darwin.tar.gz
 sudo mv rata-dev-X.Y.Z-aarch64-apple-darwin /opt/rata-dev
@@ -79,17 +81,23 @@ sudo mv rata-dev-X.Y.Z-aarch64-apple-darwin /opt/rata-dev
 
 The pkg-config and CMake files find the rest relative to themselves, so
 the folder works wherever it is, and you can also copy its folders into
-an existing prefix such as `/usr/local`. (Releases up to 0.0.6 were
-called `librata_rmp`, with `rata_rmp.h` and RMP only; see [Upgrading C
-and C++ programs](../../upgrading.md#upgrading-c-and-c-programs-to-rata-dev).)
+an existing prefix such as `/usr/local`. (Releases up to 0.0.6, tagged
+`rmp-vX.Y.Z`, were called `librata_rmp`, with `rata_rmp.h` and RMP only;
+see [Upgrading C and C++
+programs](../../upgrading.md#upgrading-c-and-c-programs-to-rata-dev).)
 
 ### With Homebrew
 
-From the next release, on macOS and Linux:
+On macOS and Linux, from the same tap as rata. Homebrew 7 and later
+load a formula from a third-party tap only once you trust it, so trust
+the formula first, then install it:
 
 ```sh
+brew trust --formula markuskimius/tap/rata-dev
 brew install markuskimius/tap/rata-dev
 ```
+
+`brew upgrade rata-dev` installs later versions.
 
 Its prefix is `$(brew --prefix rata-dev)`: use it wherever this chapter
 says `/opt/rata-dev`.
@@ -316,7 +324,7 @@ prints both:
 
 ```text
 $ ./monitor_status --version
-built with 0.0.6, running 0.0.6
+built with 0.11.0, running 0.11.0
 ```
 
 `rata_abi_version()` returns the library's interface version, to compare

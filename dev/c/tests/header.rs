@@ -1,5 +1,5 @@
 //! include/rata.h must match what cbindgen generates from src/lib.rs,
-//! with the version macros of Cargo.toml's version (rmp/set-version.sh
+//! with the version macros of Cargo.toml's version (scripts/set-version.sh
 //! updates them). To update it: RATA_WRITE_HEADER=1 cargo test --test header
 
 use std::path::Path;
@@ -75,7 +75,7 @@ fn version_matches_cargo() {
         let line = format!("#define RATA_VERSION_{name} {value}");
         assert!(
             header.contains(&line),
-            "include/rata.h has no {line:?}; run rmp/set-version.sh or RATA_WRITE_HEADER=1 cargo test --test header"
+            "include/rata.h has no {line:?}; run scripts/set-version.sh or RATA_WRITE_HEADER=1 cargo test --test header"
         );
     }
 }

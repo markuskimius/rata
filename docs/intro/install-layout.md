@@ -116,7 +116,7 @@ name     = "FOO_CLEANUP"
 schedule = "0 * * * *"
 command  = "${RATA}/foo/bin/cleanup"
 #@ end foo/include/cron.toml                         [core/cfg/cron.toml:55]
-#@ generated from core/cfg/cron.toml by rata install 0.10.1 at 2026-11-26 14:30:00.000000000 -0500 
+#@ generated from core/cfg/cron.toml by rata install 0.11.0 at 2026-11-26 14:30:00.000000000 -0500 
 ```
 
 `rata install` refuses to replace a file in `work/cfg` that it did not

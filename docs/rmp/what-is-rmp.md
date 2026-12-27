@@ -72,7 +72,7 @@ $ rmp test RATA_MONITOR info
 {
   "max_inflight": 64,
   "max_message": 1048576,
-  "server": "rata-monitor 0.10.1",
+  "server": "rata-monitor 0.11.0",
   "service": "RATA_MONITOR",
   "topics": [
     "info",

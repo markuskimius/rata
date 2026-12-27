@@ -1,7 +1,8 @@
-# Build and publish rata's libraries for other languages:
+# Build and publish rata-dev, rata's libraries for other languages:
 #
-# - rata-dev for C and C++ (librata, from dev/c): archives for 8 targets
-#   on a GitHub Release, and the Homebrew formula rata-dev
+# - rata-dev for C and C++ (librata, from dev/c): archives for 8 targets,
+#   added to rata's own GitHub Release vX.Y.Z, and the Homebrew formula
+#   rata-dev
 # - rata-dev on PyPI (Python, from dev/python): abi3 wheels for 8 targets
 #   and an sdist
 # - rata-dev on npm (Node, from dev/js): one package holding the native
@@ -9,30 +10,33 @@
 # - rata-dev on Maven Central (Java, from dev/java): one jar holding the JNI
 #   library for 8 targets
 #
-# Pushing a tag rmp-vX.Y.Z publishes all of them; every package's version
-# must be X.Y.Z (rmp/set-version.sh sets them). Running the workflow by hand,
-# or changing it on main, only builds the packages and keeps them as
+# rata-dev is released with rata: the same version, and the same tag
+# vX.Y.Z, which also starts release.yml (rata's binaries, installers,
+# Homebrew formula, and crate). Pushing the tag publishes all of them;
+# every package's version, and rata's (Cargo.toml), must be X.Y.Z
+# (scripts/set-version.sh sets them). Running the workflow by hand, or
+# changing it on main, only builds the packages and keeps them as
 # artifacts, to check the build.
-# The one-time setup each registry needs is in rmp/PUBLISHING.md.
+# The one-time setup each registry needs is in dev/PUBLISHING.md.
 #
-# Rust users get RMP from the rata crate (feature rmp), published by
-# release.yml with rata itself.
-name: Publish RMP libraries
+# Rust users get all of this from the rata crate, published by release.yml.
+name: Publish rata-dev
 
 on:
   push:
-    tags: ["rmp-v*"]
+    # Release tags only (v0.11.0), not other tags that start with v.
+    tags: ["v[0-9]+.[0-9]+.[0-9]+"]
     # Changes to this workflow build the packages, to check it (paths are
     # ignored for tags, and only tags publish).
     branches: [main]
-    paths: [".github/workflows/rmp-publish.yml"]
+    paths: [".github/workflows/dev-publish.yml"]
   workflow_dispatch:
 
 permissions:
   contents: read
 
 env:
-  PUBLISH: ${{ startsWith(github.ref, 'refs/tags/rmp-v') }}
+  PUBLISH: ${{ startsWith(github.ref, 'refs/tags/v') }}
 
 jobs:
   version:
@@ -44,6 +48,7 @@ jobs:
       - uses: actions/checkout@v7
       - id: v
         run: |
+          rata=$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -1)
           py=$(sed -n 's/^version = "\(.*\)"/\1/p' dev/python/pyproject.toml)
           pyrs=$(sed -n 's/^version = "\(.*\)"/\1/p' dev/python/Cargo.toml)
           js=$(node -p "require('./dev/js/package.json').version")
@@ -52,16 +57,19 @@ jobs:
           javars=$(sed -n 's/^version = "\(.*\)"/\1/p' dev/java/native/Cargo.toml)
           javatext=$(sed -n 's/^    private static final String VERSION_TEXT = "\(.*\)";/\1/p' dev/java/src/main/java/io/github/markuskimius/rata/Rata.java)
           c=$(sed -n 's/^version = "\(.*\)"/\1/p' dev/c/Cargo.toml)
-          echo "python $py (native $pyrs), javascript $js (native $jsrs), java $java (native $javars, Rata.VERSION $javatext), c $c"
-          if [ "$py" != "$pyrs" ] || [ "$py" != "$js" ] || [ "$py" != "$jsrs" ] || [ "$py" != "$java" ] || [ "$py" != "$javars" ] || [ "$py" != "$javatext" ] || [ "$py" != "$c" ]; then
-            echo "::error::the RMP packages' versions differ; run rmp/set-version.sh"
+          ch=$(sed -n 's/^#define RATA_VERSION_STRING "\(.*\)"/\1/p' dev/c/include/rata.h)
+          echo "rata $rata; python $py (native $pyrs), javascript $js (native $jsrs), java $java (native $javars, Rata.VERSION $javatext), c $c (rata.h $ch)"
+          for x in "$py" "$pyrs" "$js" "$jsrs" "$java" "$javars" "$javatext" "$c" "$ch"; do
+            if [ "$x" != "$rata" ]; then
+              echo "::error::rata-dev's versions differ from rata's ($rata); run scripts/set-version.sh $rata"
+              exit 1
+            fi
+          done
+          if [ "$PUBLISH" = true ] && [ "$GITHUB_REF_NAME" != "v$rata" ]; then
+            echo "::error::tag $GITHUB_REF_NAME doesn't match version $rata"
             exit 1
           fi
-          if [ "$PUBLISH" = true ] && [ "${GITHUB_REF_NAME#rmp-v}" != "$py" ]; then
-            echo "::error::tag $GITHUB_REF_NAME doesn't match version $py"
-            exit 1
-          fi
-          echo "version=$py" >> "$GITHUB_OUTPUT"
+          echo "version=$rata" >> "$GITHUB_OUTPUT"
 
   c-build:
     name: rata-dev C (${{ matrix.target }})
@@ -465,17 +473,26 @@ jobs:
           path: dev/java/target/*.jar
 
   # ------------------------------------------------------------ publishing
-  # Each publishing job runs in an environment that only rmp-v* tags may
-  # use (see rmp/PUBLISHING.md). Each waits only for its own package, so a
-  # slow or cancelled build elsewhere (macOS runners can be scarce) doesn't
-  # hold it up, and each skips a version that is already published, so the
+  # Each publishing job runs in an environment that only v* tags may use
+  # (see dev/PUBLISHING.md). Each waits only for its own package, so a slow
+  # or cancelled build elsewhere (macOS runners can be scarce) doesn't hold
+  # it up, and each skips a version that is already published, so the
   # workflow can be re-run after a partial failure.
 
+  # The C archives go on rata's own release vX.Y.Z, which release.yml
+  # (dist) creates once rata's binaries are built. dist's `gh release
+  # create` fails if the release already exists, so this job never creates
+  # it: it waits for it, then adds the archives, their checksums
+  # (rata-dev-X.Y.Z-SHA256SUMS; dist's own are sha256.sum and *.sha256),
+  # and attestations. Uploading doesn't change which release is "Latest"
+  # (rata's, as dist made it; the README's installers download from
+  # releases/latest).
   c-release:
     name: GitHub Release (rata-dev C)
-    if: startsWith(github.ref, 'refs/tags/rmp-v')
+    if: startsWith(github.ref, 'refs/tags/v')
     needs: [version, c-build]
     runs-on: ubuntu-latest
+    timeout-minutes: 120
     permissions:
       contents: write
       # Build provenance for the archives (gh attestation verify FILE --repo OWNER/rata).
@@ -489,27 +506,41 @@ jobs:
           path: dist
       - name: Checksums
         working-directory: dist
-        run: sha256sum rata-dev-* > SHA256SUMS && cat SHA256SUMS
+        env:
+          SUMS: rata-dev-${{ needs.version.outputs.version }}-SHA256SUMS
+        run: |
+          sha256sum rata-dev-*.tar.gz rata-dev-*.zip > "$SUMS.tmp" && mv "$SUMS.tmp" "$SUMS"
+          cat "$SUMS"
       - uses: actions/attest-build-provenance@v4.2.2
         with:
           subject-path: dist/rata-dev-*
-      - env:
+      - name: Wait for rata's release (release.yml)
+        env:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ github.ref_name }}
         run: |
-          if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" > /dev/null 2>&1; then
-            gh release upload "$TAG" dist/* --clobber --repo "$GITHUB_REPOSITORY"
-            exit 0
-          fi
-          # --latest=false: GitHub's "latest" release must stay rata's, because
-          # the README's installer links download from releases/latest.
-          gh release create "$TAG" dist/* --repo "$GITHUB_REPOSITORY" --latest=false \
-            --title "RMP libraries ${TAG#rmp-v}" \
-            --notes "rata-dev for C and C++ (librata) for 8 targets: each archive an install prefix with the static and shared library, rata.h and rata.hpp, and pkg-config and CMake files. The same version is on PyPI and npm as rata-dev (Python and Node), and on Maven Central as io.github.markuskimius:rata-dev (Java)."
+          # gh release create publishes the release after uploading dist's
+          # files, so wait until it is there and no longer a draft.
+          deadline=$((SECONDS + 90 * 60))
+          until [ "$(gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json isDraft -q .isDraft 2> /dev/null)" = false ]; do
+            if [ "$SECONDS" -ge "$deadline" ]; then
+              echo "::error::rata's release $TAG doesn't exist after 90 minutes. release.yml creates it: check that run (Actions → Release), and once the release exists, re-run this job"
+              exit 1
+            fi
+            echo "waiting for release.yml to create the release $TAG"
+            sleep 60
+          done
+          gh release view "$TAG" --repo "$GITHUB_REPOSITORY"
+      - name: Upload
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+        # --clobber: a re-run replaces the files.
+        run: gh release upload "$TAG" dist/rata-dev-* --clobber --repo "$GITHUB_REPOSITORY"
 
   homebrew:
     name: Homebrew formula (rata-dev)
-    if: startsWith(github.ref, 'refs/tags/rmp-v')
+    if: startsWith(github.ref, 'refs/tags/v')
     needs: [version, c-release]
     runs-on: ubuntu-latest
     steps:
@@ -522,29 +553,51 @@ jobs:
           repository: ${{ github.repository_owner }}/homebrew-tap
           token: ${{ secrets.HOMEBREW_TAP_TOKEN }}
           path: tap
+          # Whole history, so pulling release.yml's commit fast-forwards.
+          fetch-depth: 0
       - uses: actions/download-artifact@v8
         with:
           pattern: c-*
           merge-multiple: true
           path: dist
+      # release.yml pushes rata's formula to the same tap at about the same
+      # time; a push between its checkout and its push would make its push
+      # fail. So wait (up to 30 minutes) for Formula/rata.rb to be at this
+      # version first, and pull again before each try to push.
       - env:
           VERSION: ${{ needs.version.outputs.version }}
           REPO: ${{ github.repository }}
         run: |
-          mkdir -p tap/Formula
-          rata/dev/c/homebrew-formula.sh "$VERSION" dist "$REPO" > tap/Formula/rata-dev.rb
-          cat tap/Formula/rata-dev.rb
           cd tap
+          deadline=$((SECONDS + 30 * 60))
+          until grep -q "^ *version \"$VERSION\"" Formula/rata.rb 2> /dev/null; do
+            if [ "$SECONDS" -ge "$deadline" ]; then
+              echo "::warning::the tap's Formula/rata.rb isn't at $VERSION after 30 minutes; pushing rata-dev's formula anyway"
+              break
+            fi
+            echo "waiting for release.yml to push rata $VERSION's formula"
+            sleep 30
+            git pull -q --ff-only
+          done
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          mkdir -p Formula
+          ../rata/dev/c/homebrew-formula.sh "$VERSION" ../dist "$REPO" > Formula/rata-dev.rb
+          cat Formula/rata-dev.rb
           git add Formula/rata-dev.rb
           if git diff --cached --quiet; then exit 0; fi
-          git commit -m "rata-dev $VERSION"
-          git push
+          git commit -q -m "rata-dev $VERSION"
+          for try in 1 2 3 4 5; do
+            if git push; then exit 0; fi
+            sleep 20
+            git pull -q --rebase
+          done
+          echo "::error::couldn't push Formula/rata-dev.rb to the tap"
+          exit 1
 
   pypi:
     name: Publish to PyPI (rata-dev)
-    if: startsWith(github.ref, 'refs/tags/rmp-v')
+    if: startsWith(github.ref, 'refs/tags/v')
     needs: [version, python-build, python-sdist]
     runs-on: ubuntu-latest
     environment: pypi
@@ -565,7 +618,7 @@ jobs:
 
   npm:
     name: Publish to npm (rata-dev)
-    if: startsWith(github.ref, 'refs/tags/rmp-v')
+    if: startsWith(github.ref, 'refs/tags/v')
     needs: [version, js-build]
     runs-on: ubuntu-latest
     environment: npm
@@ -581,12 +634,14 @@ jobs:
           name: javascript
           path: dist
       # Trusted publishing (OIDC): no stored token; needs npm 11.5 or later.
-      # The package must exist on npm first (rmp/PUBLISHING.md).
+      # The package must exist on npm first (dev/PUBLISHING.md).
       - run: npm install -g npm@latest
       # npm never takes a version twice; skip one already there (such as
       # after a re-run), so the job can be retried.
-      - run: |
-          v="${GITHUB_REF_NAME#rmp-v}"
+      - env:
+          VERSION: ${{ needs.version.outputs.version }}
+        run: |
+          v="$VERSION"
           if npm view "rata-dev@$v" version > /dev/null 2>&1; then
             echo "rata-dev $v is already on npm; skipping"
           else
@@ -595,7 +650,7 @@ jobs:
 
   maven:
     name: Publish to Maven Central (rata-dev)
-    if: startsWith(github.ref, 'refs/tags/rmp-v')
+    if: startsWith(github.ref, 'refs/tags/v')
     needs: [version, java-build]
     runs-on: ubuntu-latest
     environment: maven-central
@@ -621,7 +676,7 @@ jobs:
       - name: Deploy (unless this version is already on Central)
         working-directory: dev/java
         run: |
-          v="${GITHUB_REF_NAME#rmp-v}"
+          v="$VERSION"
           g=$(sed -n 's|^  <groupId>\(.*\)</groupId>|\1|p' pom.xml | head -1)
           if curl -sfI "https://repo1.maven.org/maven2/${g//.//}/rata-dev/$v/rata-dev-$v.pom" > /dev/null; then
             echo "rata-dev $v is already on Maven Central; skipping"
@@ -629,6 +684,7 @@ jobs:
             mvn -B -ntp -P release deploy
           fi
         env:
+          VERSION: ${{ needs.version.outputs.version }}
           CENTRAL_USERNAME: ${{ secrets.CENTRAL_USERNAME }}
           CENTRAL_PASSWORD: ${{ secrets.CENTRAL_PASSWORD }}
           MAVEN_GPG_PASSPHRASE: ${{ secrets.MAVEN_GPG_PASSPHRASE }}

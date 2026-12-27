@@ -6,15 +6,16 @@
 #
 # DIR holds the release archives (rata-dev-VERSION-TARGET.tar.gz) for the
 # macOS and Linux (glibc) targets; their SHA-256 sums go in the formula,
-# whose URLs point at the GitHub Release rmp-vVERSION. rmp-publish.yml runs
-# this after the release, and CI runs it on locally built archives to test
-# the formula with brew.
+# whose URLs point at rata's GitHub Release vVERSION, which carries them
+# (RATA_DEV_FORMULA_BASE_URL replaces .../releases/download/vVERSION).
+# dev-publish.yml runs this after adding the archives to the release, and
+# CI runs it on locally built archives to test the formula with brew.
 set -eu
 
 version=$1
 dir=$2
 repo=${3:-markuskimius/rata}
-base=${RMP_FORMULA_BASE_URL:-https://github.com/$repo/releases/download/rmp-v$version}
+base=${RATA_DEV_FORMULA_BASE_URL:-https://github.com/$repo/releases/download/v$version}
 
 sum() {
     f="$dir/rata-dev-$version-$1.tar.gz"

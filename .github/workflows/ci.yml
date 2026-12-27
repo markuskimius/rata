@@ -305,8 +305,10 @@ jobs:
           cargo fmt --check
           cargo clippy --locked --all-targets -- -D warnings
           cargo test --locked
-      # The Homebrew formula rmp-publish.yml pushes to the tap, installed by
+      # The Homebrew formula dev-publish.yml pushes to the tap, installed by
       # brew from a local tap with a locally built archive, and its test run.
+      # Its real URLs must point at rata's own release vX.Y.Z, which carries
+      # the rata-dev archives.
       - name: Homebrew formula
         if: success() || failure()
         run: |
@@ -320,7 +322,12 @@ jobs:
           done
           brew tap-new --no-git local/rmptest
           tap=$(brew --repository)/Library/Taps/local/homebrew-rmptest
-          RMP_FORMULA_BASE_URL="file://$d" dev/c/homebrew-formula.sh "$v" "$d" > "$tap/Formula/rata-dev.rb"
+          dev/c/homebrew-formula.sh "$v" "$d" > "$d/real.rb"
+          for t in aarch64-apple-darwin x86_64-apple-darwin aarch64-unknown-linux-gnu x86_64-unknown-linux-gnu; do
+            grep -qF "url \"https://github.com/markuskimius/rata/releases/download/v$v/rata-dev-$v-$t.tar.gz\"" "$d/real.rb" \
+              || { echo "::error::the formula's URL for $t is wrong"; cat "$d/real.rb"; exit 1; }
+          done
+          RATA_DEV_FORMULA_BASE_URL="file://$d" dev/c/homebrew-formula.sh "$v" "$d" > "$tap/Formula/rata-dev.rb"
           brew trust --formula local/rmptest/rata-dev || true
           HOMEBREW_NO_INSTALL_FROM_API=1 brew install local/rmptest/rata-dev
           brew test local/rmptest/rata-dev

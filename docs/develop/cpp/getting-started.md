@@ -51,12 +51,13 @@ musl), macOS 11 and later, and Windows (x86-64 and ARM64, with MSVC).
 [the C chapter](../c/getting-started.md#installing):
 
 - **A release archive** (`rata-dev-X.Y.Z-TARGET.tar.gz`, `.zip` on
-  Windows) from a GitHub release tagged `rmp-vX.Y.Z`. It is an install
+  Windows) from rata's GitHub release `vX.Y.Z`. It is an install
   prefix: `include/` (`rata.h` and `rata.hpp`), `lib/` (the libraries,
   `pkgconfig/`, and `cmake/rata/`), `bin/` on Windows (`rata.dll`), and
   `share/doc/rata-dev/`. This book puts it in `/opt/rata-dev`.
-- **Homebrew**, from the next release: `brew install
-  markuskimius/tap/rata-dev`. Its prefix is `$(brew --prefix rata-dev)`.
+- **Homebrew**: `brew trust --formula markuskimius/tap/rata-dev`, then
+  `brew install markuskimius/tap/rata-dev`. Its prefix is `$(brew
+  --prefix rata-dev)`.
 - **From source**: `dev/c/package.sh /opt/rata-dev` in the rata
   repository makes the same prefix.
 
@@ -239,7 +240,7 @@ version, `RATA_ABI_VERSION` the header's. `monitor_status
 
 ```text
 $ ./monitor_status --version
-built with 0.0.6, running 0.0.6
+built with 0.11.0, running 0.11.0
 ```
 
 ## Where next

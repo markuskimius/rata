@@ -6,7 +6,7 @@
 
   <groupId>io.github.markuskimius</groupId>
   <artifactId>rata-dev</artifactId>
-  <version>0.0.6</version>
+  <version>0.11.0</version>
   <packaging>jar</packaging>
 
   <name>rata-dev</name>
@@ -122,7 +122,7 @@
   <profiles>
     <!-- mvn -P release deploy: checks that all eight native libraries are in
          natives/, signs, and uploads to Maven Central (needs the credentials
-         and key described in rmp/PUBLISHING.md). -->
+         and key described in dev/PUBLISHING.md). -->
     <profile>
       <id>release</id>
       <build>
@@ -141,7 +141,7 @@
                 <configuration>
                   <rules>
                     <requireFilesExist>
-                      <message>The jar needs the native library for every platform in natives/ (rmp-publish.yml gathers them).</message>
+                      <message>The jar needs the native library for every platform in natives/ (dev-publish.yml gathers them).</message>
                       <files>
                         <file>${rata.native.dir}/x86_64-unknown-linux-gnu/librata_dev_java.so</file>
                         <file>${rata.native.dir}/aarch64-unknown-linux-gnu/librata_dev_java.so</file>

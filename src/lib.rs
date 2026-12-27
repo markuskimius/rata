@@ -24,7 +24,7 @@
 //! | `cli` | yes | `cli` and the `rata` and `rmp` binaries (implies `service`, `monitor`, `archive`, `cron`, `rex`, and `rmp`) |
 //!
 //! Library users that do not need the CLI can turn the default off, as in
-//! `rata = { version = "0.10", default-features = false, features = ["service"] }`.
+//! `rata = { version = "0.11", default-features = false, features = ["service"] }`.
 //! The rata book (`docs/README.md` in the repository) covers the library in
 //! its Part IV (`docs/develop/rust/crate.md`), with RMP in Rust and embedding REX.
 

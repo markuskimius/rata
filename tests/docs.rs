@@ -1205,3 +1205,102 @@ fn example_files(dir: &Path) -> Vec<PathBuf> {
     }
     out
 }
+
+/// rata and rata-dev are released together, with one version: every
+/// package under dev/ and the version strings of the book must be rata's
+/// (`scripts/set-version.sh` sets them all). Skipped outside the
+/// repository (the published crate has no dev/).
+#[test]
+fn rata_dev_and_the_book_have_ratas_version() {
+    let root = repo();
+    if !root.join("dev").is_dir() {
+        return;
+    }
+    let v = env!("CARGO_PKG_VERSION");
+    let minor = format!(
+        "{}.{}",
+        env!("CARGO_PKG_VERSION_MAJOR"),
+        env!("CARGO_PKG_VERSION_MINOR")
+    );
+    let read = |p: &str| fs::read_to_string(root.join(p)).unwrap();
+    // The first line starting with `prefix`, without it.
+    let first = |p: &str, prefix: &str| -> String {
+        read(p)
+            .lines()
+            .find_map(|l| l.strip_prefix(prefix).map(str::to_string))
+            .unwrap_or_else(|| panic!("{p} has no line starting with {prefix:?}"))
+    };
+    let mut wrong = Vec::new();
+    let mut want = |file: &str, found: String, expected: String| {
+        if found != expected {
+            wrong.push(format!("{file}: {found:?}, want {expected:?}"));
+        }
+    };
+    for p in [
+        "dev/c/Cargo.toml",
+        "dev/python/Cargo.toml",
+        "dev/python/pyproject.toml",
+        "dev/js/Cargo.toml",
+        "dev/java/native/Cargo.toml",
+    ] {
+        want(p, first(p, "version = "), format!("\"{v}\""));
+    }
+    let p = "dev/js/package.json";
+    want(p, first(p, "  \"version\": "), format!("\"{v}\","));
+    let p = "dev/java/pom.xml";
+    want(p, first(p, "  <version>"), format!("{v}</version>"));
+    let p = "dev/java/src/main/java/io/github/markuskimius/rata/Rata.java";
+    want(
+        p,
+        first(p, "    private static final String VERSION_TEXT = "),
+        format!("\"{v}\";"),
+    );
+    let p = "dev/c/include/rata.h";
+    want(
+        p,
+        first(p, "#define RATA_VERSION_STRING "),
+        format!("\"{v}\""),
+    );
+    // The book: each of these must be there (and no other version of it).
+    let mut texts = vec![
+        ("docs/intro/installing.md", format!("\nrata {v}\n")),
+        (
+            "docs/develop/python/getting-started.md",
+            format!("rata-dev=={v}"),
+        ),
+        (
+            "docs/develop/js/getting-started.md",
+            format!("\"rata-dev\": \"^{v}\""),
+        ),
+        (
+            "docs/develop/java/getting-started.md",
+            format!("rata-dev:{v}\""),
+        ),
+        (
+            "docs/develop/java/getting-started.md",
+            format!("rata-dev-{v}.jar"),
+        ),
+        ("dev/java/README.md", format!("<version>{v}</version>")),
+        (
+            "docs/develop/c/getting-started.md",
+            format!("built with {v}, running {v}"),
+        ),
+    ];
+    for p in [
+        "docs/develop/rust/getting-started.md",
+        "docs/develop/rust/crate.md",
+        "src/lib.rs",
+    ] {
+        texts.push((p, format!("rata = {{ version = \"{minor}\"")));
+    }
+    for (p, t) in texts {
+        if !read(p).contains(&t) {
+            wrong.push(format!("{p}: no {t:?}"));
+        }
+    }
+    assert!(
+        wrong.is_empty(),
+        "versions differ from rata's {v}; run scripts/set-version.sh {v}:\n{}",
+        wrong.join("\n")
+    );
+}

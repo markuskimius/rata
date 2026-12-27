@@ -336,7 +336,7 @@ function issuesJson(issues) {
 }
 
 /** What `info` reports as `server` unless the options say: this library
- * and its version, such as "rata-dev 0.0.6 (node)". */
+ * and its version, such as "rata-dev 1.2.3 (node)". */
 export function defaultServerName() {
   return native.defaultServerName();
 }

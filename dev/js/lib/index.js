@@ -22,5 +22,5 @@ export {
 } from './rmp.js';
 export { datetime, rex };
 
-/** This library's version, such as "0.0.6". */
+/** This library's version, such as "1.2.3". */
 export const version = native.version();

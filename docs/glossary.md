@@ -277,13 +277,14 @@ How rata writes times: local time with nanoseconds, the UTC offset, and a mark f
 
 ### rata-dev
 
-rata's libraries for developers. For C and C++ it is librata (`rata.h`,
-`rata.hpp`), with release archives `rata-dev-X.Y.Z-TARGET` and the
-Homebrew formula `rata-dev`; for Python it is the `rata-dev` package on
-PyPI, imported as `rata`, for JavaScript the `rata-dev` package on npm,
-and for Java `io.github.markuskimius:rata-dev` on Maven Central (all
-three were `rata-rmp`, with RMP only, up to 0.0.6); Rust programs use
-the `rata` crate. See [Developing with
+rata's libraries for developers, released with rata, with the same
+version (since 0.11.0). For C and C++ it is librata (`rata.h`,
+`rata.hpp`), with archives `rata-dev-X.Y.Z-TARGET` on rata's GitHub
+release and the Homebrew formula `rata-dev`; for Python it is the
+`rata-dev` package on PyPI, imported as `rata`, for JavaScript the
+`rata-dev` package on npm, and for Java `io.github.markuskimius:rata-dev`
+on Maven Central (all three were `rata-rmp`, with RMP only, up to
+0.0.6); Rust programs use the `rata` crate. See [Developing with
 rata](develop/overview.md).
 
 ### Remote service

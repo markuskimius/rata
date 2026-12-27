@@ -2,7 +2,7 @@ import type { Issue, Reply, RequestOptions, SendOptions, ServiceStatus } from '.
 
 export { DEFAULT_PORT, IdGen, Issue, Level, RataError, Reply, RequestOptions, RmpError, SendOptions, ServiceLevel, ServiceStatus, Status, SUBPROTOCOL, splitId } from './common.js';
 
-/** This library's version, such as "0.0.6". */
+/** This library's version, such as "1.2.3". */
 export declare const version: string;
 
 // ---------------------------------------------------------------- an install
@@ -247,7 +247,7 @@ export interface ServerOptions {
   /** The service's name, which `info` reports; default "". */
   service?: string;
   /** The program, which `info` reports as `server`, such as "prices 1.2";
-   * default this library's, such as "rata-dev 0.0.6 (node)". */
+   * default this library's, such as "rata-dev 1.2.3 (node)". */
   server?: string;
   /** Addresses such as "127.0.0.1:7767" or "[::1]:7767"; port 0 picks one. */
   listen?: string[];

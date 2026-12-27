@@ -29,7 +29,8 @@ written that way too, so on an install older than 0.7, do the
 ## Upgrading C and C++ programs to rata-dev
 
 The C and C++ library `librata_rmp` (up to 0.0.6) is now `librata`, part
-of rata-dev, and offers all of rata, not only RMP ([Getting started with
+of rata-dev (from 0.11.0, released with rata, with rata's version), and
+offers all of rata, not only RMP ([Getting started with
 C](develop/c/getting-started.md)). A program that used it needs these
 changes, and nothing else; RMP's functions keep their names:
 
@@ -53,10 +54,11 @@ the old one keeps using the old one until it is rebuilt.
 ## Upgrading Python programs to rata-dev
 
 The Python library `rata-rmp` (up to 0.0.6, imported as `rata_rmp`) is
-now `rata-dev`, imported as `rata`, and offers all of rata, not only RMP
-([Getting started with Python](develop/python/getting-started.md)). It
-is a native extension over rata's Rust code instead of pure Python.
-`pip uninstall rata-rmp`, `pip install rata-dev`, and change the imports:
+now `rata-dev` (from 0.11.0, with rata's version), imported as `rata`,
+and offers all of rata, not only RMP ([Getting started with
+Python](develop/python/getting-started.md)). It is a native extension
+over rata's Rust code instead of pure Python. `pip uninstall rata-rmp`,
+`pip install rata-dev`, and change the imports:
 
 | Before | Now |
 |---|---|
@@ -96,7 +98,8 @@ now rata's own client and server:
 
 ## Upgrading JavaScript programs to rata-dev
 
-The JavaScript library `rata-rmp` (up to 0.0.6) is now `rata-dev`, and
+The JavaScript library `rata-rmp` (up to 0.0.6) is now `rata-dev` (from
+0.11.0, with rata's version), and
 offers all of rata on Node, not only RMP ([Getting started with
 JavaScript](develop/js/getting-started.md)). On Node it is a native addon
 over rata's Rust code instead of plain JavaScript; the package carries the
@@ -162,8 +165,8 @@ outside RMP: `Install`, `rex`, `datetime`, `RataError`, and `version`.
 ## Upgrading Java programs to rata-dev
 
 The Java library `io.github.markuskimius:rata-rmp` (up to 0.0.6) is now
-`io.github.markuskimius:rata-dev`, and offers all of rata, not only RMP
-([Getting started with Java](develop/java/getting-started.md)). It runs
+`io.github.markuskimius:rata-dev` (from 0.11.0, with rata's version),
+and offers all of rata, not only RMP ([Getting started with Java](develop/java/getting-started.md)). It runs
 rata's Rust code through JNI instead of being plain Java; the jar carries
 the native library for Linux, macOS, and Windows on x86-64 and ARM64
 (glibc and musl on Linux), and another platform needs it built from

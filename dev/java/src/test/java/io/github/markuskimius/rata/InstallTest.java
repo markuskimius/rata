@@ -83,7 +83,7 @@ public final class InstallTest {
         test("version and the native library", () -> {
             eq(Rata.VERSION, Rata.nativeVersion());
             String pom = Files.readString(TestKit.REPO.resolve("dev/java/pom.xml"));
-            // The project's own <version> is the first one indented by two spaces (as rmp/set-version.sh finds it).
+            // The project's own <version> is the first one indented by two spaces (as scripts/set-version.sh finds it).
             java.util.regex.Matcher m = java.util.regex.Pattern.compile("(?m)^  <version>([^<]+)</version>").matcher(pom);
             check(m.find(), "no version in pom.xml");
             eq(m.group(1), Rata.VERSION);

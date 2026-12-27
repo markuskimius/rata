@@ -83,7 +83,7 @@ a mirror, or with `--ignore-scripts`. Check it:
 
 ```console
 $ node -e "import('rata-dev').then((r) => console.log(r.version))"
-0.0.6
+0.11.0
 ```
 
 The library is young: before 1.0, any release may change its API. Pin
@@ -229,7 +229,7 @@ other fields too; `engines` and `scripts` are worth adding):
   "type": "module",
   "engines": { "node": ">=22" },
   "scripts": { "test": "node --test" },
-  "dependencies": { "rata-dev": "^0.0.6" }
+  "dependencies": { "rata-dev": "^0.11.0" }
 }
 ```
 
@@ -238,9 +238,9 @@ other fields too; `engines` and `scripts` are worth adding):
   why the examples use `.mjs`; a `.js` file outside such a package is
   CommonJS, or Node guesses from its syntax.
 - **The version range.** Before 1.0, npm's `^` doesn't cross the first
-  digit that isn't zero (`^0.0.6` accepts only 0.0.6, `^0.1.0` only
-  0.1.x), so `npm update` doesn't move to the next release: run `npm
-  install rata-dev@latest` to upgrade.
+  digit that isn't zero (`^0.11.0` accepts 0.11.1 but not 0.12.0), so
+  `npm update` takes patch releases but doesn't move to the next minor
+  release: run `npm install rata-dev@latest` to upgrade.
 - **Where Node finds the library.** Node looks in `node_modules` folders
   from the program's own folder upward, not from the current folder. A
   service that rata runs from `$RATA/bin` needs the library in

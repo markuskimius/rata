@@ -68,7 +68,7 @@ C compiler, and on some platforms CMake.
 
 ```console
 $ rata --version
-rata 0.10.1
+rata 0.11.0
 ```
 
 `rata help` lists the commands, and `rata help COMMAND` describes one.
@@ -82,14 +82,16 @@ then read [Upgrading](../upgrading.md) for any steps it needs.
 
 ## RMP libraries
 
-The libraries for programs in other languages are separate packages:
-rata-dev's `librata` for C and C++, `rata-dev` for Python (PyPI),
-`rata-dev` for JavaScript (npm), and `rata-dev` for Java (Maven Central),
-which also offer the rest of rata (services, the monitor, jobs, and REX;
-in JavaScript, on Node). Each language's chapter in
-[Part IV](../develop/README.md) says how to install it. Rust
-programs use the `rata` crate itself (see
-[The rata crate](../develop/rust/crate.md)).
+The libraries for programs in other languages are rata-dev, installed
+separately: `librata` for C and C++ (archives on the same GitHub
+release as rata's, and the Homebrew formula `rata-dev`), `rata-dev` for
+Python (PyPI), `rata-dev` for JavaScript (npm), and `rata-dev` for Java
+(Maven Central), which also offer the rest of rata (services, the
+monitor, jobs, and REX; in JavaScript, on Node). rata-dev is released
+with rata, with the same version (since 0.11.0). Each language's chapter
+in [Part IV](../develop/README.md) says how to install it. Rust programs
+use the `rata` crate itself (see [The rata
+crate](../develop/rust/crate.md)).
 
 <!-- nav -->
 [← 1. What rata is](what-is-rata.md) · [Contents](../README.md) · [3. A tour of rata →](tour.md)

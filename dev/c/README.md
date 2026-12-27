@@ -22,9 +22,10 @@ cover all of it; the programs are in [rmp/examples/c](https://github.com/markusk
 
 ## Install
 
-Each GitHub release has an archive for each platform,
-`rata-dev-X.Y.Z-TARGET.tar.gz` (`.zip` on Windows), laid out as an
-install prefix:
+rata-dev is released with rata, with the same version: each of rata's
+[GitHub releases](https://github.com/markuskimius/rata/releases), `vX.Y.Z`,
+has an archive for each platform, `rata-dev-X.Y.Z-TARGET.tar.gz` (`.zip`
+on Windows), laid out as an install prefix:
 
 ```text
 include/              rata.h, rata.hpp
@@ -46,7 +47,8 @@ cc app.c $(pkg-config --cflags --libs rata_static) -o app                       
 
 With CMake, `find_package(rata X.Y.Z REQUIRED)` gives the targets
 `rata::rata` (shared), `rata::static`, and `rata::cpp` (the C++17
-wrapper). With Homebrew: `brew install markuskimius/tap/rata-dev`.
+wrapper). With Homebrew: `brew trust --formula markuskimius/tap/rata-dev`,
+then `brew install markuskimius/tap/rata-dev`.
 [Getting started with
 C](https://github.com/markuskimius/rata/blob/main/docs/develop/c/getting-started.md)
 has the details: the shared library's names, rpaths, Windows, and
@@ -67,7 +69,7 @@ on macOS), and only the prefix has files by those names. For a `*-musl`
 target, package.sh builds with `-C target-feature=-crt-static`, since
 Rust makes no shared library for a statically linked musl; build on a
 musl system such as Alpine. The release workflow
-(`.github/workflows/rmp-publish.yml`) archives what `package.sh` makes.
+(`.github/workflows/dev-publish.yml`) archives what `package.sh` makes.
 
 The crate is `rata-dev-c` (not published), and its library is named
 `rata`, so it depends on the rata crate under the name `rata_rs`.
@@ -127,7 +129,7 @@ The tests use rata's programs from the repository root (`rata`, `rmp`,
 they build them there.
 
 It also checks that `include/rata.h` matches the code, and that its
-version macros match `Cargo.toml` (`rmp/set-version.sh` sets them). After
+version macros match `Cargo.toml` (`scripts/set-version.sh` sets them). After
 changing the interface, update the header with:
 
 ```sh

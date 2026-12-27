@@ -143,7 +143,7 @@ to `BOOK` in `tests/docs.rs`, with glossary and index entries.
   `-C target-feature=-crt-static`, or Rust makes no cdylib) from the
   templates `rata.pc.in`, `rata_static.pc.in` (the static archive by path,
   since `-lrata` picks the shared library), and `cmake/`;
-  `rmp-publish.yml` and `tests/package.rs` both use it, so the tests check
+  `dev-publish.yml` and `tests/package.rs` both use it, so the tests check
   what ships (`RMP_REQUIRE_TOOLS=1` fails instead of skipping without
   pkg-config or cmake). `homebrew-formula.sh` writes the tap's `rata-dev`
   formula from the archives; CI installs it with brew from a local tap.
@@ -229,7 +229,7 @@ to `BOOK` in `tests/docs.rs`, with glossary and index entries.
   `io.github.markuskimius.rata` exporting `rata` (`Install`, records
   `Service`, `Remote`, `ServiceState`, `ReportEntry`, `Report`,
   `RataTime`, `RataException`, `Json`, `Rata.VERSION`, kept by
-  `rmp/set-version.sh`), `rata.rex` (`Env`), and `rata.rmp` (the old
+  `scripts/set-version.sh`), `rata.rex` (`Env`), and `rata.rmp` (the old
   `rata-rmp` API; `rmp.Json` is a subclass of `rata.Json`, so old code
   compiles; `RmpException` extends `RataException`); `rata.internal`
   (not exported): `Native` (the `native` methods; checks the library's
@@ -472,66 +472,88 @@ to `BOOK` in `tests/docs.rs`, with glossary and index entries.
 
 ## Releasing
 
-1. Bump `version` in `Cargo.toml` (semver; pre-1.0, a breaking API change
-   bumps the minor version). Move the `CHANGELOG.md` "Unreleased" entries
-   under the new version and update the compare links at the bottom.
-2. Commit and push to `main`, then wait for CI to pass.
-3. Run `git tag -a vX.Y.Z -m "rata X.Y.Z" && git push origin vX.Y.Z`.
-   This starts `release.yml`, which does everything else, in this order:
-   - Builds the 6 targets and the shell and PowerShell installers, then
-     creates the GitHub Release.
-   - Pushes `Formula/rata.rb` to `markuskimius/homebrew-tap`, using the
-     `HOMEBREW_TAP_TOKEN` secret (a fine-grained token with write access to
-     the tap's contents; if it expires, this job fails).
-   - Runs `cargo publish` via `publish-crates.yml`, using crates.io trusted
-     publishing with no stored token. The crates.io config names workflow
-     `release.yml` (the caller, from the OIDC `workflow_ref` claim) and
-     environment `release`, which GitHub restricts to `v*` tags. Do not
-     publish from a laptop.
-4. Install locally with `brew upgrade rata` or `cargo install rata`.
-5. Run `scripts/check-install.sh`: every install path in README.md must
-   work (GitHub's latest release is the new one, both installer links and
-   the archives download, Homebrew and crates.io have the new version).
-   Run it after RMP library releases too, and after changing the README's
-   install section or a release workflow. It checks downloads only: ask
-   the user to try an installer on a platform you can't run.
+rata and rata-dev (the libraries for C, C++, Python, JavaScript, and Java)
+are one release train: one version, one tag `vX.Y.Z` (since 0.11.0; up to
+0.0.6 the libraries had their own `rmp-vX.Y.Z` tags and versions).
 
-The libraries for other languages (C, Python, JavaScript, Java) are
-released separately, with tags `rmp-vX.Y.Z`, by `rmp-publish.yml`; see
-`rmp/PUBLISHING.md`. Their GitHub releases are created with
-`--latest=false`, because the README's installer links use
-`releases/latest`, which must stay a rata release (if one ever becomes
-"Latest", run `gh release edit vX.Y.Z --latest` on the newest rata
-release). `rmp/set-version.sh` sets all their versions, which must match
-(and the C header's version macros, the Node addon's `Cargo.toml`, and
-the Java library's `Rata.VERSION`, JNI crate, and chapters; the C
-library's are in `dev/c`). The C library (rata-dev) release also gets
-`SHA256SUMS` and build attestations, 8 targets (the musl ones built in
-Alpine with `docker run`, then the quick start built and run against
-the archive), and the `homebrew` job pushes `Formula/rata-dev.rb` to the
-tap with the same `HOMEBREW_TAP_TOKEN` as rata's formula. Python's
+1. Run `scripts/set-version.sh X.Y.Z` (semver; pre-1.0, a breaking API
+   change bumps the minor version). It sets rata's `Cargo.toml` and
+   `Cargo.lock`, every dev/ package (`dev/c` with `rata.h`'s version
+   macros, `dev/python`'s pyproject and crate, `dev/js`'s package.json
+   and crate, `dev/java`'s pom, `Rata.VERSION`, and JNI crate, and their
+   locks), and the version strings in the book and the Java README (the
+   Rust dependency lines, rata's output, the library chapters' pins and
+   commands); a second run changes nothing, and `tests/docs.rs`
+   (`rata_dev_and_the_book_have_ratas_version`) fails if any of them
+   differs from `Cargo.toml`'s. Move the `CHANGELOG.md`
+   "Unreleased" entries under the new version and update the compare
+   links at the bottom.
+2. Commit and push to `main`, then wait for CI to pass. Optionally run
+   `gh workflow run dev-publish.yml --ref main` to build every rata-dev
+   package without publishing.
+3. Run `git tag -a vX.Y.Z -m "rata X.Y.Z" && git push origin vX.Y.Z`.
+   This starts two workflows:
+   - `release.yml` (rata; generated by dist): builds the 6 targets and the
+     shell and PowerShell installers, then creates the GitHub Release
+     (which becomes "Latest"); pushes `Formula/rata.rb` to
+     `markuskimius/homebrew-tap`, using the `HOMEBREW_TAP_TOKEN` secret (a
+     fine-grained token with write access to the tap's contents; if it
+     expires, this job fails); runs `cargo publish` via
+     `publish-crates.yml`, using crates.io trusted publishing with no
+     stored token. The crates.io config names workflow `release.yml` (the
+     caller, from the OIDC `workflow_ref` claim) and environment
+     `release`, which GitHub restricts to `v*` tags. Do not publish from a
+     laptop.
+   - `dev-publish.yml` (rata-dev, "Publish rata-dev"; tags
+     `v[0-9]+.[0-9]+.[0-9]+`): checks the tag equals rata's and every
+     dev/ package's version, builds every package for 8 targets, and
+     publishes each as soon as it is built. `c-release` waits (up to 90
+     minutes) for `release.yml` to create the release, since dist's
+     `gh release create` fails if it exists, then uploads the
+     `rata-dev-X.Y.Z-TARGET` archives, `rata-dev-X.Y.Z-SHA256SUMS` (dist's
+     own checksums are `sha256.sum` and `*.sha256`), and attestations,
+     with `--clobber`, never changing which release is "Latest";
+     `homebrew` waits for the tap's `rata.rb` to reach X.Y.Z (so it never
+     breaks dist's push), then pushes `Formula/rata-dev.rb` (URLs
+     `releases/download/vX.Y.Z/...`, from `dev/c/homebrew-formula.sh`);
+     `pypi`, `npm`, and `maven` publish in the environments of those
+     names, which allow only `v*` tags, and skip a version already
+     published, so a failed run can be re-run. One-time registry setup,
+     and retiring the old `rata-rmp` packages: `dev/PUBLISHING.md`.
+4. Install locally with `brew upgrade rata` or `cargo install rata`.
+5. Run `scripts/check-install.sh`: every install path in README.md and
+   the book must work (GitHub's latest release is the new one, both
+   installer links and the archives download, Homebrew and crates.io have
+   the new version; from 0.11.0, rata-dev too: the 8 archives and the
+   checksums on the release, the `rata-dev` formula, the PyPI wheels and
+   sdist, npm, and Maven Central). It checks rata-dev only for 0.11.0 and
+   later (`--no-dev` skips it). Run it also after changing an install
+   section or a release workflow. It checks downloads only: ask the user
+   to try an installer on a platform you can't run.
+
+The rata-dev packages: the C library's archives are an install prefix
+(`package.sh`), 8 targets (the musl ones built in Alpine with `docker
+run`, then the quick start built and run against the archive). Python's
 `rata-dev` is 8 abi3 wheels from `PyO3/maturin-action` (manylinux 2.28
 and musllinux 1.2 on x86-64 and ARM64, macOS both, Windows both), each
 imported where the runner can run it (musl in an Alpine container), and
 an sdist that is built and imported once; the `pypi` job publishes them
-by trusted publishing (the `rata-dev` project's publisher must exist on
-PyPI first: `rmp/PUBLISHING.md`). Node's `rata-dev` is one npm package
-with the addon for the same 8 targets (`js-native` builds each with
+by trusted publishing. Node's `rata-dev` is one npm package with the
+addon for the same 8 targets (`js-native` builds each with
 `scripts/build.mjs` and runs `scripts/smoke.mjs` on it, musl in Alpine;
 `js-build` packs them together, checks all 8 are in, prints the sizes,
 and tries the tarball); the `npm` job publishes it with provenance by
 trusted publishing, which can't create a package, so its first version
-is published by hand (`rmp/PUBLISHING.md`). Java's `rata-dev` is one jar
+is published by hand (`dev/PUBLISHING.md`). Java's `rata-dev` is one jar
 with the JNI library for the same 8 targets (`java-native` builds each
 with cargo, musl in Alpine with `openjdk17-jdk`, and runs `Smoke.java`
 with the library laid out as the jar has it, so the loader picks it;
 `java-build` runs `mvn package` with all 8 in `natives/`, checks they
 are in the jar, prints its size, and tries it as a module); the `maven`
-job publishes with `mvn -P release deploy` (stored credentials). rata-dev is to
-move to rata's own release train (same version, `vX.Y.Z` tag); the
-workflows don't do that yet. Unless a program sets its own name, `info`
-reports `rata-dev X.Y.Z (c)`, `(python)`, `(node)`, and `(java)` from
-rata-dev, and `rata X.Y.Z` from Rust's.
+job publishes with `mvn -P release deploy` (stored credentials). Unless
+a program sets its own name, `info` reports `rata-dev X.Y.Z (c)`,
+`(python)`, `(node)`, and `(java)` from rata-dev, and `rata X.Y.Z` from
+Rust's.
 
 `release.yml` is generated by `dist` from `dist-workspace.toml`. Run
 `scripts/dist-generate.sh`, never plain `dist generate` and never hand
