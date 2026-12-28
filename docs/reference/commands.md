@@ -21,7 +21,7 @@ These work with every `rata` command:
 |---|---|
 | `-q`, `--quiet` | Print errors only. With `rata mon` and `rata job`, print nothing: only the exit code says what was found |
 | `-h`, `--help` | Show help for the command, then exit 0 |
-| `-V`, `--version` | Show the version (`rata 0.11.0`), then exit 0. Only before a command: `rata -V` |
+| `-V`, `--version` | Show the version (`rata 0.12.0`), then exit 0. Only before a command: `rata -V` |
 
 `rmp` takes `-h`, `--help` after any command, and `-V`, `--version` on
 its own. `rata-monitor` and `rata-cron` take `-h`, `--help` and `-V`,

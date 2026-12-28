@@ -694,7 +694,7 @@ checksum = "985ede7b27e96936c369ba18787c9178af0ef38d130792fc88e936242a7071c4"
 
 [[package]]
 name = "rata"
-version = "0.11.0"
+version = "0.12.0"
 dependencies = [
  "aws-lc-rs",
  "jiff",
@@ -716,7 +716,7 @@ dependencies = [
 
 [[package]]
 name = "rata-dev-js"
-version = "0.11.0"
+version = "0.12.0"
 dependencies = [
  "jiff",
  "napi",

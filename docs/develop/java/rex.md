@@ -14,8 +14,8 @@ The program is
 [dev/examples/java/Rex.java](../../../dev/examples/java/Rex.java):
 
 ```sh
-java --enable-native-access=ALL-UNNAMED -cp rata-dev-0.11.0.jar Rex.java
-java --enable-native-access=ALL-UNNAMED -cp rata-dev-0.11.0.jar Rex.java '[base, upper(region)]'
+java --enable-native-access=ALL-UNNAMED -cp rata-dev-0.12.0.jar Rex.java
+java --enable-native-access=ALL-UNNAMED -cp rata-dev-0.12.0.jar Rex.java '[base, upper(region)]'
 ```
 
 <!-- example: dev/examples/java/Rex.java#imports -->
@@ -143,15 +143,15 @@ Codes never change; messages may be reworded, so test the code.
 ## The program
 
 ```text
-$ java --enable-native-access=ALL-UNNAMED -cp rata-dev-0.11.0.jar Rex.java
+$ java --enable-native-access=ALL-UNNAMED -cp rata-dev-0.12.0.jar Rex.java
 {name=web-eu, port=8081}
 [[service]]
 name = "WEB_EU"
 port = 8081
 bad:1:1: cannot add int and string; hint: convert with str() (rex.type.operand)
-$ java --enable-native-access=ALL-UNNAMED -cp rata-dev-0.11.0.jar Rex.java '[base, upper(region)]'
+$ java --enable-native-access=ALL-UNNAMED -cp rata-dev-0.12.0.jar Rex.java '[base, upper(region)]'
 [8080,"EU"]
-$ java --enable-native-access=ALL-UNNAMED -cp rata-dev-0.11.0.jar Rex.java '1 +'
+$ java --enable-native-access=ALL-UNNAMED -cp rata-dev-0.12.0.jar Rex.java '1 +'
 expr:1:4: expected an expression, found the end (rex.syntax.token)
 ```
 

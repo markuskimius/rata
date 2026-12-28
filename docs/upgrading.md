@@ -26,6 +26,27 @@ written that way too, so on an install older than 0.7, do the
 [0.7 step](#upgrading-to-rata-07) first. Every change is also in the
 [CHANGELOG](../CHANGELOG.md).
 
+## Upgrading to rata 0.12
+
+A certificate file is now only for remote services. In
+`core/cfg/service.toml` (or a package's), `cert = "x.crt"` on a service
+rata runs (one with `start`) is an error, and `rata install` and `rata
+check` name its line. Such a service always served this install's own
+certificate, whatever the line said, and clients on the same install
+then trusted only `x.crt`, so they could not connect. Remove the line,
+or write `cert = false` if the service has no TLS:
+
+```toml
+[[service]]
+name  = "PRICES"
+start = "${RATA}/shop/bin/prices"
+port  = 7801
+cert  = false
+```
+
+A top-level `cert = "x.crt"` is still allowed: it is the default for
+remote services, and services rata runs no longer take it.
+
 ## Upgrading C and C++ programs to rata-dev
 
 The C and C++ library `librata_rmp` (up to 0.0.6) is now `librata`, part

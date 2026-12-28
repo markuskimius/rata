@@ -324,7 +324,7 @@ prints both:
 
 ```text
 $ ./monitor_status --version
-built with 0.11.0, running 0.11.0
+built with 0.12.0, running 0.12.0
 ```
 
 `rata_abi_version()` returns the library's interface version, to compare

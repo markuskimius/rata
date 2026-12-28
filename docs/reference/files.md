@@ -69,7 +69,7 @@ and makes it read-only: edit the sources instead. Each file ends with a
 footer line,
 
 ```text
-#@ generated from core/cfg/service.toml by rata install 0.11.0 at 2026-11-26 14:30:00.000000000 -0500
+#@ generated from core/cfg/service.toml by rata install 0.12.0 at 2026-11-26 14:30:00.000000000 -0500
 ```
 
 and `#@` lines inside it name the source line (and the chain of includes)
@@ -296,7 +296,7 @@ epoch.
 | `work/run/cron/<JOB>.state.lock` | Held while a job's state file is updated |
 | `work/run/cron/<JOB>.stop` | A request from `rata job stop` to the job's runner |
 | `work/run/cron/<JOB>.<pid>.<n>.ready` | A runner's report to whoever started it. Removed once read |
-| `work/run/bin/` | Windows only: copies of `rata-monitor.exe` and other programs installed next to `rata.exe` that services run, and versioned job runners (`rata-cron-0.11.0.exe`), so a running program never blocks an upgrade |
+| `work/run/bin/` | Windows only: copies of `rata-monitor.exe` and other programs installed next to `rata.exe` that services run, and versioned job runners (`rata-cron-0.12.0.exe`), so a running program never blocks an upgrade |
 
 A lock is held through the operating system's file lock, so it is
 released when its process ends, even if it crashed. The files stay.

@@ -512,8 +512,8 @@ static void tests() {
 
 ```sh
 cd dev/examples/java
-javac -cp rata-dev-0.11.0.jar -d classes *.java
-java --enable-native-access=ALL-UNNAMED -cp rata-dev-0.11.0.jar:classes PricesTest     # on Windows, ; for :
+javac -cp rata-dev-0.12.0.jar -d classes *.java
+java --enable-native-access=ALL-UNNAMED -cp rata-dev-0.12.0.jar:classes PricesTest     # on Windows, ; for :
 ```
 
 `makeServer` builds the server without starting it or reading `$RATA`,
@@ -550,8 +550,8 @@ assembly plugin's `jar-with-dependencies`); with Gradle, the Shadow
 plugin. By hand:
 
 ```sh
-javac -cp rata-dev-0.11.0.jar -d classes PricesServer.java
-(cd classes && jar --extract --file ../rata-dev-0.11.0.jar)
+javac -cp rata-dev-0.12.0.jar -d classes PricesServer.java
+(cd classes && jar --extract --file ../rata-dev-0.12.0.jar)
 jar --create --file $RATA/bin/prices.jar --main-class PricesServer -C classes .
 ```
 

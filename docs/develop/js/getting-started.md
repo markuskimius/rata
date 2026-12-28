@@ -83,7 +83,7 @@ a mirror, or with `--ignore-scripts`. Check it:
 
 ```console
 $ node -e "import('rata-dev').then((r) => console.log(r.version))"
-0.11.0
+0.12.0
 ```
 
 The library is young: before 1.0, any release may change its API. Pin
@@ -229,7 +229,7 @@ other fields too; `engines` and `scripts` are worth adding):
   "type": "module",
   "engines": { "node": ">=22" },
   "scripts": { "test": "node --test" },
-  "dependencies": { "rata-dev": "^0.11.0" }
+  "dependencies": { "rata-dev": "^0.12.0" }
 }
 ```
 

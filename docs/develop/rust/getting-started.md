@@ -59,7 +59,7 @@ version = "0.1.0"
 edition = "2024"
 
 [dependencies]
-rata = { version = "0.11", default-features = false, features = ["rmp", "service"] }
+rata = { version = "0.12", default-features = false, features = ["rmp", "service"] }
 ```
 
 The API may change between minor versions before 1.0, so keep the minor

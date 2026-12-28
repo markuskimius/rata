@@ -66,11 +66,11 @@ compiler. Check it:
 
 ```console
 $ python -c "import rata; print(rata.version())"
-0.11.0
+0.12.0
 ```
 
 The library is young: before 1.0, any release may change its API. Pin
-the version you test with (`rata-dev==0.11.0`), and read the
+the version you test with (`rata-dev==0.12.0`), and read the
 [changelog](../../../CHANGELOG.md) before moving to a newer one.
 
 If you use [uv](https://docs.astral.sh/uv/), `uv add rata-dev` adds the
@@ -234,7 +234,7 @@ build-backend = "setuptools.build_meta"
 name = "myproject"
 version = "0.1.0"
 requires-python = ">=3.10"
-dependencies = ["rata-dev==0.11.0"]
+dependencies = ["rata-dev==0.12.0"]
 
 [tool.mypy]
 strict = true
