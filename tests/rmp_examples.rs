@@ -1,9 +1,9 @@
-//! The Rust examples in rmp/examples/rust, which docs/develop/rust/rmp.md and
+//! The Rust examples in dev/examples/rust, which docs/develop/rust/rmp.md and
 //! getting-started.md show: their own tests (in `prices.rs`), the quick
 //! start, the PRICES service run by rata in a scratch install, with the
 //! client run against it, and the first program, `monitor-status`.
 
-#[path = "../rmp/examples/rust/prices.rs"]
+#[path = "../dev/examples/rust/prices.rs"]
 mod prices;
 
 use std::path::{Path, PathBuf};

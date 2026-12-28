@@ -12,7 +12,7 @@ and `rata start` of its own, with `rata::Install` from `rata.hpp`.
 services; [the C chapter](../c/install-and-services.md) shows the C calls
 underneath.
 
-The program is [rmp/examples/cpp/services.cpp](../../../rmp/examples/cpp/services.cpp).
+The program is [dev/examples/cpp/services.cpp](../../../dev/examples/cpp/services.cpp).
 Build it as [Getting started](getting-started.md#building) shows:
 
 ```sh
@@ -24,7 +24,7 @@ c++ -std=c++17 services.cpp $(pkg-config --cflags --libs rata_static) -o service
 `rata::Install::open()` opens the install in `$RATA`, or the one at the
 absolute path it is given:
 
-<!-- example: rmp/examples/cpp/services.cpp#main -->
+<!-- example: dev/examples/cpp/services.cpp#main -->
 ```cpp
 int main(int argc, char** argv) {
     try {
@@ -55,7 +55,7 @@ reload it.
 `services()` lists the services rata runs, and `remotes()` the remote
 ones, as plain structs:
 
-<!-- example: rmp/examples/cpp/services.cpp#list -->
+<!-- example: dev/examples/cpp/services.cpp#list -->
 ```cpp
 // The services in service.toml: the ones rata runs, then remote ones.
 void list(const rata::Install& install) {
@@ -86,7 +86,7 @@ case), and throws `unknown_service`, `ambiguous_service`, or
 status`](../../services/starting-and-stopping.md#rata-status) does, for
 the services named, or all of them:
 
-<!-- example: rmp/examples/cpp/services.cpp#status -->
+<!-- example: dev/examples/cpp/services.cpp#status -->
 ```cpp
 // Whether each service is running: from the processes, as `rata status`.
 void status(const rata::Install& install) {
@@ -115,7 +115,7 @@ to 3 seconds for a service that doesn't answer.
 `start`, `stop`, and `restart` do what [`rata start`, `rata stop`, and
 `rata restart`](../../services/starting-and-stopping.md) do:
 
-<!-- example: rmp/examples/cpp/services.cpp#act -->
+<!-- example: dev/examples/cpp/services.cpp#act -->
 ```cpp
 // Start, stop, or restart one service, as `rata start NAME` does.
 bool act(rata::Install& install, const std::string& action, const std::string& name) {

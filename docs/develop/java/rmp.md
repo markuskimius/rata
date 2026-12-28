@@ -14,7 +14,7 @@ This chapter builds the PRICES example service and its client; the chapters
 of [RMP in depth](../rmp/prices.md) explain the ideas behind each
 section, and each section here links to its chapter there.
 
-The complete programs are in [rmp/examples/java](../../../rmp/examples/java):
+The complete programs are in [dev/examples/java](../../../dev/examples/java):
 `PricesServer.java`, `PricesClient.java`, `PricesTest.java`, and
 `Quickstart.java`.
 
@@ -22,12 +22,12 @@ The complete programs are in [rmp/examples/java](../../../rmp/examples/java):
 
 A service with one topic, run by hand:
 
-<!-- example: rmp/examples/java/Quickstart.java#imports -->
+<!-- example: dev/examples/java/Quickstart.java#imports -->
 ```java
 import io.github.markuskimius.rata.rmp.*;
 ```
 
-<!-- example: rmp/examples/java/Quickstart.java#server -->
+<!-- example: dev/examples/java/Quickstart.java#server -->
 ```java
 Server server = new Server(new ServerOptions().service("HELLO").listen("127.0.0.1:" + port));
 server.topic("hello", req -> "hello, " + req.content());
@@ -36,7 +36,7 @@ server.start(); // serves on its own threads until server.close()
 
 And a client for it:
 
-<!-- example: rmp/examples/java/Quickstart.java#client -->
+<!-- example: dev/examples/java/Quickstart.java#client -->
 ```java
 try (Client client = Client.connect(new ClientOptions("127.0.0.1", port))) {
     Reply reply = client.request("hello", "world");
@@ -51,7 +51,7 @@ The rest of this chapter builds something closer to a real service.
 ([The ideas](../rmp/connecting.md).) By name, with the settings `rata
 install` wrote for PRICES:
 
-<!-- example: rmp/examples/java/PricesClient.java#connect -->
+<!-- example: dev/examples/java/PricesClient.java#connect -->
 ```java
 /** Connect to PRICES with its settings from the rata install in $RATA:
  * host, port, TLS, and the secret to prove. */
@@ -64,7 +64,7 @@ Directly, with the options written out. This connects to the same
 service; the TLS and secret settings are what connecting by name would
 have used:
 
-<!-- example: rmp/examples/java/PricesClient.java#connect-direct -->
+<!-- example: dev/examples/java/PricesClient.java#connect-direct -->
 ```java
 /** The same connection, with the options written out. */
 static Client connectDirect(int port) throws IOException {
@@ -110,7 +110,7 @@ close its side.
 ignore)` sends a request and waits for its reply; `request(topic,
 content)` and `request(topic)` leave out the ignore list and the content.
 
-<!-- example: rmp/examples/java/PricesClient.java#price -->
+<!-- example: dev/examples/java/PricesClient.java#price -->
 ```java
 static void showPrice(Client client, String symbol) {
     Reply reply = client.request("price", symbol);
@@ -150,7 +150,7 @@ thread writes requests, in order, so no caller waits for a service that
 is slow to read). Replies may come back in
 any order; each future completes with its own:
 
-<!-- example: rmp/examples/java/PricesClient.java#pipeline -->
+<!-- example: dev/examples/java/PricesClient.java#pipeline -->
 ```java
 /** Send every request first, then wait for the replies. Each future
  * completes when its own reply arrives, in whatever order they come. */
@@ -190,7 +190,7 @@ connection is broken for good: every later call throws the same
 `RmpException`, so connect again. Replies with status `warn` or `error` are
 not exceptions: they are answers. The client's `main`:
 
-<!-- example: rmp/examples/java/PricesClient.java#main -->
+<!-- example: dev/examples/java/PricesClient.java#main -->
 ```java
 public static void main(String[] args) throws IOException {
     List<String> argv = List.of(args);
@@ -215,7 +215,7 @@ public static void main(String[] args) throws IOException {
 handler shares, is guarded by a lock, because handlers run on more than
 one thread (see [Slow work](#slow-work)). Prices are `BigDecimal`s, so `187.5` stays `187.5`:
 
-<!-- example: rmp/examples/java/PricesServer.java#state -->
+<!-- example: dev/examples/java/PricesServer.java#state -->
 ```java
 /** The service's state. Handlers run on several threads at once, so
  * every use of it holds its lock: synchronized (prices). */
@@ -233,7 +233,7 @@ install`'s settings, by name (`ServerOptions.forService("PRICES")`, see
 [Running under rata](#running-under-rata)); in tests, they are written out
 (`new ServerOptions().service("PRICES").listen("127.0.0.1:0")`):
 
-<!-- example: rmp/examples/java/PricesServer.java#server -->
+<!-- example: dev/examples/java/PricesServer.java#server -->
 ```java
 Server server = new Server(options);
 ```
@@ -247,7 +247,7 @@ the name of the secret file the client proved, or null; `peer()`; and
 `Reply.error(code, message, detail)` one with a `detail` (any value
 `Json.write` takes); `Reply.issues(list)` is a reply with several:
 
-<!-- example: rmp/examples/java/PricesServer.java#price -->
+<!-- example: dev/examples/java/PricesServer.java#price -->
 ```java
 server.topic("price", req -> {
     if (!(req.content() instanceof String symbol)) {
@@ -280,7 +280,7 @@ optional third argument, the `detail`. `finish()` returns null if the
 request may go ahead, or the `Reply` to return: every error, and every
 warning the client didn't ignore.
 
-<!-- example: rmp/examples/java/PricesServer.java#set -->
+<!-- example: dev/examples/java/PricesServer.java#set -->
 ```java
 server.topic("set", req -> {
     Map<String, Object> content = req.content() instanceof Map ? Json.object(req.content()) : Map.of();
@@ -316,7 +316,7 @@ server.topic("set", req -> {
 The client shows the warnings and, if the user agrees, sends the request
 again with their codes (`reply.warningCodes()`) as the ignore list:
 
-<!-- example: rmp/examples/java/PricesClient.java#set -->
+<!-- example: dev/examples/java/PricesClient.java#set -->
 ```java
 static boolean setPrice(Client client, String symbol, BigDecimal price, boolean confirmed) {
     Map<String, Object> content = new LinkedHashMap<>();
@@ -356,7 +356,7 @@ that sends faster than the handlers answer never piles up requests
 without limit; a client that sends many at once should send at most
 `maxInflight` before reading replies.
 
-<!-- example: rmp/examples/java/PricesServer.java#report -->
+<!-- example: dev/examples/java/PricesServer.java#report -->
 ```java
 server.slowTopic("report", req -> {
     Thread.sleep(200); // stands for slow work: a database, a file, another service
@@ -379,7 +379,7 @@ status handler, which takes no arguments and returns a `ServiceStatus`.
 `ServiceStatus.ok`, `.warn`, and `.error` take the summary; `with(name,
 value)` returns a copy with one more field of the service's own:
 
-<!-- example: rmp/examples/java/PricesServer.java#status -->
+<!-- example: dev/examples/java/PricesServer.java#status -->
 ```java
 server.status(() -> {
     int count;
@@ -403,7 +403,7 @@ Use `server.slowStatus(handler)` for one that waits.
 no `status` topic, `invalid_status` if its answer has no valid level.
 `statusAsync()` returns a future.
 
-<!-- example: rmp/examples/java/PricesClient.java#status -->
+<!-- example: dev/examples/java/PricesClient.java#status -->
 ```java
 static void showStatus(Client client) {
     ServiceStatus st;
@@ -446,7 +446,7 @@ each test, on a free port with no TLS or secret, and checks each topic
 through a client. It uses no test framework (a JUnit test would do the
 same in `@BeforeEach` and `@AfterEach`):
 
-<!-- example: rmp/examples/java/PricesTest.java#test -->
+<!-- example: dev/examples/java/PricesTest.java#test -->
 ```java
 interface Body {
     void run(PricesServer.Prices prices, Client client) throws Exception;
@@ -511,7 +511,7 @@ static void tests() {
 ```
 
 ```sh
-cd rmp/examples/java
+cd dev/examples/java
 javac -cp rata-dev-0.11.0.jar -d classes *.java
 java --enable-native-access=ALL-UNNAMED -cp rata-dev-0.11.0.jar:classes PricesTest     # on Windows, ; for :
 ```
@@ -524,7 +524,7 @@ which is what lets the tests run it with their own options and state.
 ([The ideas](../rmp/running-under-rata.md).) The program takes its settings
 by name, starts the server, and waits for `rata stop`:
 
-<!-- example: rmp/examples/java/PricesServer.java#main -->
+<!-- example: dev/examples/java/PricesServer.java#main -->
 ```java
 public static void main(String[] args) throws Exception {
     ServerOptions options = ServerOptions.forService("PRICES") // settings from $RATA

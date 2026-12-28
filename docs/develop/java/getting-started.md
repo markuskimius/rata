@@ -210,16 +210,16 @@ To name the install in code instead, pass its path:
 
 `MonitorStatus` asks a service for its status and prints it. It asks
 RATA_MONITOR unless given another name. The whole program is
-[rmp/examples/java/MonitorStatus.java](../../../rmp/examples/java/MonitorStatus.java).
+[dev/examples/java/MonitorStatus.java](../../../dev/examples/java/MonitorStatus.java).
 
-<!-- example: rmp/examples/java/MonitorStatus.java#imports -->
+<!-- example: dev/examples/java/MonitorStatus.java#imports -->
 ```java
 import io.github.markuskimius.rata.rmp.Client;
 import io.github.markuskimius.rata.rmp.RmpException;
 import io.github.markuskimius.rata.rmp.ServiceStatus;
 ```
 
-<!-- example: rmp/examples/java/MonitorStatus.java#main -->
+<!-- example: dev/examples/java/MonitorStatus.java#main -->
 ```java
 public static void main(String[] args) {
     String name = args.length > 0 ? args[0] : "RATA_MONITOR";
@@ -277,7 +277,7 @@ set it.
 The jar is a module, `io.github.markuskimius.rata`, which needs only
 `java.base`. A program that is a module requires it:
 
-<!-- example: rmp/examples/java/module/module-info.java#module -->
+<!-- example: dev/examples/java/module/module-info.java#module -->
 ```java
 module com.example.prices {
     requires io.github.markuskimius.rata;

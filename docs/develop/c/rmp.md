@@ -13,7 +13,7 @@ RMP](../rmp/prices.md) explain the ideas behind each section, and each
 section here links to its chapter there. For C++, see [the C++
 chapter](../cpp/rmp.md).
 
-The complete programs are in [rmp/examples/c](../../../rmp/examples/c):
+The complete programs are in [dev/examples/c](../../../dev/examples/c):
 `quickstart.c`, `prices.c` (the service's topics), `prices_server.c`,
 `prices_client.c`, and `test_prices.c`. They use POSIX threads and
 clocks, so they build on Linux and macOS as they are; on Windows, put a
@@ -22,7 +22,7 @@ clocks, so they build on Linux and macOS as they are; on Windows, put a
 shows, with `-pthread`:
 
 ```sh
-cd rmp/examples/c
+cd dev/examples/c
 export PKG_CONFIG_PATH=/opt/rata-dev/lib/pkgconfig
 cc prices.c prices_server.c -pthread $(pkg-config --cflags --libs rata_static) -o prices_server
 cc prices_client.c $(pkg-config --cflags --libs rata_static) -o prices_client
@@ -32,7 +32,7 @@ cc prices_client.c $(pkg-config --cflags --libs rata_static) -o prices_client
 
 A service with one topic, run by hand:
 
-<!-- example: rmp/examples/c/quickstart.c#server -->
+<!-- example: dev/examples/c/quickstart.c#server -->
 ```c
 #include "rata.h"
 
@@ -69,7 +69,7 @@ static rmp_server *serve(const char *addr, rmp_error *err) {
 
 And a client for it:
 
-<!-- example: rmp/examples/c/quickstart.c#client -->
+<!-- example: dev/examples/c/quickstart.c#client -->
 ```c
 rmp_client_options *o = rmp_client_options_new("127.0.0.1", (uint16_t)port);
 rmp_client *client = rmp_client_connect(o, &err);
@@ -89,7 +89,7 @@ Content is **JSON text**, both ways: the client sends `"\"world\""`, a
 JSON string, and the reply's content is `"hello, world"`, quotes and all.
 librata checks that it is valid JSON, and leaves reading and writing
 it to you, with whatever JSON library you like. The PRICES examples carry
-a small reader, [json_lite.h](../../../rmp/examples/c/json_lite.h), so they
+a small reader, [json_lite.h](../../../dev/examples/c/json_lite.h), so they
 need nothing else; it is not part of the library.
 
 The conventions, for every call:
@@ -111,7 +111,7 @@ The rest of this chapter builds something closer to a real service.
 ([The ideas](../rmp/connecting.md).) By name, with the settings `rata
 install` wrote for PRICES:
 
-<!-- example: rmp/examples/c/prices_client.c#connect -->
+<!-- example: dev/examples/c/prices_client.c#connect -->
 ```c
 /* Connect to PRICES with its settings from the rata install in $RATA:
  * host, port, TLS, and the secret to prove. */
@@ -124,7 +124,7 @@ Directly, with the options written out. This connects to the same
 service; the TLS and secret settings are what connecting by name would
 have used:
 
-<!-- example: rmp/examples/c/prices_client.c#connect-direct -->
+<!-- example: dev/examples/c/prices_client.c#connect-direct -->
 ```c
 /* A client proves the first secret in a .secret file: its first line that
  * isn't blank or a # comment. */
@@ -195,7 +195,7 @@ content, ignore, n_ignore, err)` sends a request and waits for its reply.
 `content` is JSON text, or NULL to send none; `ignore` is an array of
 `n_ignore` warning codes (NULL and 0 for none).
 
-<!-- example: rmp/examples/c/prices_client.c#price -->
+<!-- example: dev/examples/c/prices_client.c#price -->
 ```c
 static void print_issues(const char *what, const rmp_reply *reply) {
     for (size_t i = 0; i < rmp_reply_issue_count(reply); i++) {
@@ -235,7 +235,7 @@ To have several requests in flight, `rmp_client_send` them, then
 `rmp_client_recv` the replies, which come back in any order. Each request
 gets an id of its own; here, the symbol:
 
-<!-- example: rmp/examples/c/prices_client.c#pipeline -->
+<!-- example: dev/examples/c/prices_client.c#pipeline -->
 ```c
 /* Send every request first, then read the replies. They may come back in
  * any order, so each request gets its own id: the symbol. */
@@ -270,7 +270,7 @@ the error's code in `err`; see [Errors a client sees](../../reference/rmp-errors
 Replies with status `warn` or `error` are not failures: they are answers.
 The client's `main`:
 
-<!-- example: rmp/examples/c/prices_client.c#main -->
+<!-- example: dev/examples/c/prices_client.c#main -->
 ```c
 int main(int argc, char **argv) {
     int confirmed = 0, direct = 0;
@@ -305,7 +305,7 @@ int main(int argc, char **argv) {
 handler shares, has its own lock, because handlers run on several threads
 at once:
 
-<!-- example: rmp/examples/c/prices.h#state -->
+<!-- example: dev/examples/c/prices.h#state -->
 ```c
 /* The service's state. Handlers run on several threads at once, so every
  * use of it holds the lock. */
@@ -327,7 +327,7 @@ A server takes an `rmp_server_options`. In the service, they come from
 options over, and `rmp_server_topic` registers a handler for a topic,
 with a `user_data` pointer it passes along; here, the state:
 
-<!-- example: rmp/examples/c/prices.c#server -->
+<!-- example: dev/examples/c/prices.c#server -->
 ```c
 rmp_server *make_server(rmp_server_options *options, struct prices *p, rmp_error *err) {
     /* What `info` reports as the program. */
@@ -354,7 +354,7 @@ NULL) and fills in the `rmp_response`: `rmp_response_ok(res, json)` for an
 `ok` reply (NULL for no content), or `rmp_response_error(res, code,
 message, detail_json)` for an error. Both copy their arguments.
 
-<!-- example: rmp/examples/c/prices.c#price -->
+<!-- example: dev/examples/c/prices.c#price -->
 ```c
 static void price(const rmp_request *req, rmp_response *res, void *user_data) {
     struct prices *p = user_data;
@@ -406,7 +406,7 @@ checks helper: add each problem with `rmp_response_warn` or
 returns 1 (no errors, and the client ignored every warning). The library
 replies with every error, and every warning the client didn't ignore.
 
-<!-- example: rmp/examples/c/prices.c#set -->
+<!-- example: dev/examples/c/prices.c#set -->
 ```c
 static void set_price(const rmp_request *req, rmp_response *res, void *user_data) {
     struct prices *p = user_data;
@@ -451,7 +451,7 @@ static void set_price(const rmp_request *req, rmp_response *res, void *user_data
 The client shows the warnings and, if the user agrees, sends the request
 again with their codes in `ignore`:
 
-<!-- example: rmp/examples/c/prices_client.c#set -->
+<!-- example: dev/examples/c/prices_client.c#set -->
 ```c
 static int set_price(rmp_client *client, const char *symbol, double price, int confirmed, rmp_error *err) {
     char quoted[64], content[128];
@@ -493,7 +493,7 @@ connection, and runs a handler there unless it is registered slow (`slow`
 that waits holds up every client of the service, so register anything
 that waits as slow:
 
-<!-- example: rmp/examples/c/prices.c#report -->
+<!-- example: dev/examples/c/prices.c#report -->
 ```c
 static void report(const rmp_request *req, rmp_response *res, void *user_data) {
     (void)req;
@@ -521,7 +521,7 @@ summary: `rmp_service_status_set(st, level, summary)` sets both, and
 `rmp_service_status_field(st, name, json)` adds a field of the service's
 own, as JSON text.
 
-<!-- example: rmp/examples/c/prices.c#status -->
+<!-- example: dev/examples/c/prices.c#status -->
 ```c
 static void status(rmp_service_status *st, void *user_data) {
     struct prices *p = user_data;
@@ -554,7 +554,7 @@ the service has no `status` topic, `invalid_status` if its answer has no
 valid level. `rmp_status_name(level)` gives the level's name (`ok`,
 `warn`, or `error`), as `rmp_level_name` does an issue's.
 
-<!-- example: rmp/examples/c/prices_client.c#status -->
+<!-- example: dev/examples/c/prices_client.c#status -->
 ```c
 static int show_status(rmp_client *client, rmp_error *err) {
     rmp_service_status *st = rmp_client_status(client, err);
@@ -594,7 +594,7 @@ install`'s settings, on both ends. Written out:
 each test, on a free port with no TLS or secret, and checks each topic
 through a client:
 
-<!-- example: rmp/examples/c/test_prices.c#test -->
+<!-- example: dev/examples/c/test_prices.c#test -->
 ```c
 struct fixture {
     struct prices prices;
@@ -681,7 +681,7 @@ static void test_status(struct fixture *f) {
 ```
 
 ```sh
-cd rmp/examples/c
+cd dev/examples/c
 cc prices.c test_prices.c -pthread $(pkg-config --cflags --libs rata_static) -o test_prices
 ./test_prices
 ```
@@ -696,7 +696,7 @@ can free its state right after.
 ([The ideas](../rmp/running-under-rata.md).) The program takes its settings
 by name, starts the server, and waits for `rata stop`:
 
-<!-- example: rmp/examples/c/prices_server.c#main -->
+<!-- example: dev/examples/c/prices_server.c#main -->
 ```c
 static volatile sig_atomic_t stopping = 0;
 

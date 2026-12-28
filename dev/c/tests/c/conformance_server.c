@@ -1,4 +1,4 @@
-/* The conformance topics (rmp/conformance/README.md), served through the
+/* The conformance topics (dev/conformance/README.md), served through the
  * C interface: conformance_server OPEN_PORT SECRET_PORT. Prints "ready" and
  * serves until its standard input closes. */
 #include "rata.h"

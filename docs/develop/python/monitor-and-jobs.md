@@ -10,7 +10,7 @@ jobs](../../jobs/README.md) as `rata job` does, and run or stop a job.
 This chapter builds `jobs.py`, which does each.
 
 The program is
-[rmp/examples/python/jobs.py](../../../rmp/examples/python/jobs.py). It
+[dev/examples/python/jobs.py](../../../dev/examples/python/jobs.py). It
 opens the install in `$RATA` as [the previous
 chapter](install-and-services.md#opening-an-install) does:
 
@@ -27,7 +27,7 @@ checks](../../monitoring/health-checks.md). `inst.mon_level()` gives the
 result, the system's level, and `inst.mon_document()` the whole of what
 `rata mon --json` prints:
 
-<!-- example: rmp/examples/python/jobs.py#monitor -->
+<!-- example: dev/examples/python/jobs.py#monitor -->
 ```python
 def monitor(inst: rata.Install) -> int:
     """The system's level, and the summary from the monitor's document."""
@@ -80,7 +80,7 @@ rata does; `format_ns` takes nanoseconds.
 each job with its schedule, next run, last run, and checks. RATA_CRON
 serves the same on its `status` topic.
 
-<!-- example: rmp/examples/python/jobs.py#jobs -->
+<!-- example: dev/examples/python/jobs.py#jobs -->
 ```python
 def jobs(inst: rata.Install) -> int:
     """The jobs' level and summary, from `rata job --json`'s document."""
@@ -100,7 +100,7 @@ case), else the call raises `unknown_job` or `ambiguous_job`.
 start`](../../jobs/rata-job.md#rata-job-start) does, and can wait for it
 to end:
 
-<!-- example: rmp/examples/python/jobs.py#run -->
+<!-- example: dev/examples/python/jobs.py#run -->
 ```python
 def run(inst: rata.Install, name: str) -> int:
     """Run a job, as `rata job start --wait` does, and exit with its exit code."""
@@ -137,7 +137,7 @@ stop`](../../jobs/rata-job.md#rata-job-stop) does, and waits until its
 end is recorded. It returns True if it stopped a run, False if none was
 going:
 
-<!-- example: rmp/examples/python/jobs.py#stop -->
+<!-- example: dev/examples/python/jobs.py#stop -->
 ```python
 def stop(inst: rata.Install, name: str) -> int:
     """Stop a job's run, if one is going."""

@@ -11,7 +11,7 @@ the same code as `rata install`. This chapter builds `rex`, which does
 both and shows an error. [The C chapter](../c/rex.md) has more on each
 call.
 
-The program is [rmp/examples/cpp/rex.cpp](../../../rmp/examples/cpp/rex.cpp).
+The program is [dev/examples/cpp/rex.cpp](../../../dev/examples/cpp/rex.cpp).
 Build it as [Getting started](getting-started.md#building) shows:
 
 ```sh
@@ -23,7 +23,7 @@ c++ -std=c++17 rex.cpp $(pkg-config --cflags --libs rata_static) -o rex
 A `rata::rex::Env` holds the built-in functions and the names a program
 gives it:
 
-<!-- example: rmp/examples/cpp/rex.cpp#env -->
+<!-- example: dev/examples/cpp/rex.cpp#env -->
 ```cpp
 rata::rex::Env rex;
 // A name the program sets, from JSON, and a definition kept for later.
@@ -39,7 +39,7 @@ later ones. Use an `Env` from one thread at a time.
 `eval(text)` evaluates a program and returns its value as compact JSON
 text:
 
-<!-- example: rmp/examples/cpp/rex.cpp#eval -->
+<!-- example: dev/examples/cpp/rex.cpp#eval -->
 ```cpp
 // One expression; its value comes back as JSON text.
 std::cout << rex.eval(R"({"name": "web-" + region, "port": base + 1})") << "\n";
@@ -53,7 +53,7 @@ second argument names the text in errors (`expr` by default).
 `render(text, name)` renders a [TOML template](../../rex/templates.md)
 and returns the TOML:
 
-<!-- example: rmp/examples/cpp/rex.cpp#render -->
+<!-- example: dev/examples/cpp/rex.cpp#render -->
 ```cpp
 // A TOML template, as `rata install` renders the config.
 std::string template_text = "[[service]]\n"
@@ -69,7 +69,7 @@ Every failure throws `rata::Error`, with the REX code (such as
 lists them), the message, and where: `source()`, `line()`, and
 `column()`. `what()` puts them together.
 
-<!-- example: rmp/examples/cpp/rex.cpp#fail -->
+<!-- example: dev/examples/cpp/rex.cpp#fail -->
 ```cpp
 // An error: a rata::Error with the REX code and where it is.
 try {

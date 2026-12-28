@@ -126,7 +126,7 @@ $env:RATA = "C:\rata"            # PowerShell
 `monitor_status.mjs` asks a service for its status, by name, and prints
 its level and summary:
 
-<!-- example: rmp/examples/js/monitor_status.mjs#main -->
+<!-- example: dev/examples/js/monitor_status.mjs#main -->
 ```js
 import { Client, RmpError } from 'rata-dev';
 
@@ -197,13 +197,13 @@ status` asks the same question from the command line ([Trying services
 with rmp test](../../rmp/rmp-test.md)).
 
 The program is in the repository as
-[rmp/examples/js/monitor_status.mjs](../../../rmp/examples/js/monitor_status.mjs),
+[dev/examples/js/monitor_status.mjs](../../../dev/examples/js/monitor_status.mjs),
 and the library's tests run it against a service under rata. To run it
 from a checkout, with the addon built:
 
 ```sh
-cd rmp/examples/js
-npm install                      # rata-dev, from ../../../dev/js
+cd dev/examples/js
+npm install                      # rata-dev, from ../../js
 node monitor_status.mjs
 ```
 
@@ -257,7 +257,7 @@ later, with `require('rata-dev')`, which needs no flag there (22.12 prints
 an `ExperimentalWarning` the first time; 22.13 and later don't). Earlier,
 `require` fails with `ERR_REQUIRE_ESM`.
 
-<!-- example: rmp/examples/js/commonjs.cjs#commonjs -->
+<!-- example: dev/examples/js/commonjs.cjs#commonjs -->
 ```js
 /** Ask HELLO, on this machine at `port`, for "hello, world". */
 async function hello(port) {

@@ -11,7 +11,7 @@ and `rata start` of its own. [Services](../../services/README.md)
 explains what rata does with services; this chapter shows the calls.
 
 The program is
-[rmp/examples/java/Services.java](../../../rmp/examples/java/Services.java).
+[dev/examples/java/Services.java](../../../dev/examples/java/Services.java).
 Run it with `RATA` set to the install:
 
 ```sh
@@ -19,7 +19,7 @@ java --enable-native-access=ALL-UNNAMED -cp rata-dev-0.11.0.jar Services.java
 java --enable-native-access=ALL-UNNAMED -cp rata-dev-0.11.0.jar Services.java start WORKER
 ```
 
-<!-- example: rmp/examples/java/Services.java#imports -->
+<!-- example: dev/examples/java/Services.java#imports -->
 ```java
 import io.github.markuskimius.rata.Install;
 import io.github.markuskimius.rata.RataException;
@@ -35,7 +35,7 @@ import io.github.markuskimius.rata.ServiceState;
 Everything starts from an `Install`, which `Install.open()` makes from
 `$RATA`, and `Install.open(root)` from a root folder (a `Path`):
 
-<!-- example: rmp/examples/java/Services.java#main -->
+<!-- example: dev/examples/java/Services.java#main -->
 ```java
 public static void main(String[] args) {
     int code;
@@ -98,7 +98,7 @@ name it doesn't know throws `invalid_argument`.
 The configuration has two kinds of entries: services rata runs (with a
 `start` command), and remote services, reached over RMP:
 
-<!-- example: rmp/examples/java/Services.java#list -->
+<!-- example: dev/examples/java/Services.java#list -->
 ```java
 /** The services in service.toml: the ones rata runs, then remote ones. */
 static void listServices(Install inst) {
@@ -133,7 +133,7 @@ as an `Optional`.
 status`](../../services/starting-and-stopping.md#rata-status) does, for the
 services named, or all of them:
 
-<!-- example: rmp/examples/java/Services.java#status -->
+<!-- example: dev/examples/java/Services.java#status -->
 ```java
 /** Whether each service is running: from the processes, as `rata status`. */
 static int status(Install inst) {
@@ -170,7 +170,7 @@ when the processes are enough.
 `rata stop`, and `rata restart`](../../services/starting-and-stopping.md)
 do, and report what happened to each service:
 
-<!-- example: rmp/examples/java/Services.java#act -->
+<!-- example: dev/examples/java/Services.java#act -->
 ```java
 /** Start, stop, or restart one service, as `rata start NAME` does. */
 static int act(Install inst, String action, String name) {

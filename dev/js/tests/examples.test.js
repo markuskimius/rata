@@ -1,4 +1,4 @@
-// The examples in rmp/examples/js, which the JavaScript chapters of the
+// The examples in dev/examples/js, which the JavaScript chapters of the
 // book show (docs/develop/js): their own tests, the quick starts (the
 // guide's and the README's), CommonJS, the browser client, then the PRICES
 // service run by rata in a scratch install, with the clients and the first
@@ -20,7 +20,7 @@ import { Client } from '../lib/index.js';
 import { REPO, binary, freePorts, removeTree } from './helpers.js';
 import { Scratch, needs, pathWithCron, tomlArgs } from './scratch.js';
 
-const EXAMPLES = join(REPO, 'rmp', 'examples', 'js');
+const EXAMPLES = join(REPO, 'dev', 'examples', 'js');
 const LIB = join(REPO, 'dev', 'js');
 
 /** Make `import ... from 'rata-dev'` in `dir` find this checkout's library,

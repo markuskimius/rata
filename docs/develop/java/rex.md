@@ -11,14 +11,14 @@ expression a user wrote, or render a TOML template, with the same code as
 error. It is the Java side of [Embedding REX](../rust/embedding-rex.md).
 
 The program is
-[rmp/examples/java/Rex.java](../../../rmp/examples/java/Rex.java):
+[dev/examples/java/Rex.java](../../../dev/examples/java/Rex.java):
 
 ```sh
 java --enable-native-access=ALL-UNNAMED -cp rata-dev-0.11.0.jar Rex.java
 java --enable-native-access=ALL-UNNAMED -cp rata-dev-0.11.0.jar Rex.java '[base, upper(region)]'
 ```
 
-<!-- example: rmp/examples/java/Rex.java#imports -->
+<!-- example: dev/examples/java/Rex.java#imports -->
 ```java
 import io.github.markuskimius.rata.RataException;
 import io.github.markuskimius.rata.rex.Env;
@@ -29,7 +29,7 @@ import io.github.markuskimius.rata.rex.Env;
 A `rex.Env` is an environment: the built-in functions, and the names a
 program gives it:
 
-<!-- example: rmp/examples/java/Rex.java#env -->
+<!-- example: dev/examples/java/Rex.java#env -->
 ```java
 Env env = new Env(); // close() lets go of it (as the garbage collector would)
 // A name the program sets, from a Java value, and a definition kept for later.
@@ -56,7 +56,7 @@ collector does, once nothing holds it), and later calls throw `closed`.
 
 `env.eval` evaluates a program and returns its value as a Java value:
 
-<!-- example: rmp/examples/java/Rex.java#eval -->
+<!-- example: dev/examples/java/Rex.java#eval -->
 ```java
 // One expression; its value comes back as a Java value.
 Object value = env.eval("{\"name\": \"web-\" + region, \"port\": base + 1}");
@@ -84,7 +84,7 @@ read. Threads may share an environment; one call at a time runs in it.
 `env.render` renders a [TOML template](../../rex/templates.md), with its
 `{{ }}` substitutions and `{% %}` blocks, and returns the TOML:
 
-<!-- example: rmp/examples/java/Rex.java#render -->
+<!-- example: dev/examples/java/Rex.java#render -->
 ```java
 // A TOML template, as `rata install` renders the config.
 String template = "[[service]]\nname = \"WEB_{{ upper(region) }}\"\nport = {{ base + 1 }}\n";
@@ -102,7 +102,7 @@ codes](../../reference/rex-errors.md)), and where the error is:
 `detail()` is the message, with a hint when there is one, and its
 `getMessage()` the whole line, `source:line:column: detail (code)`:
 
-<!-- example: rmp/examples/java/Rex.java#fail -->
+<!-- example: dev/examples/java/Rex.java#fail -->
 ```java
 // An error: a RataException, with its code and where it is.
 try {
@@ -112,7 +112,7 @@ try {
 }
 ```
 
-<!-- example: rmp/examples/java/Rex.java#error -->
+<!-- example: dev/examples/java/Rex.java#error -->
 ```java
 /** A REX error: where it is, what is wrong, and its code. */
 static void printError(RataException e) {

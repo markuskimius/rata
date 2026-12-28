@@ -1,8 +1,8 @@
 //! The RMP conformance suite: scripted exchanges every server must pass,
 //! and the server that clients are tested against.
 //!
-//! The scripts are in `rmp/conformance/cases/*.json`; their format and the
-//! topics a server under test must offer are in `rmp/conformance/README.md`.
+//! The scripts are in `dev/conformance/cases/*.json`; their format and the
+//! topics a server under test must offer are in `dev/conformance/README.md`.
 //! [`run`] plays them against any server over TCP, so implementations in
 //! other languages are tested by the same code (`rmp conformance`).
 
@@ -26,23 +26,23 @@ pub const MAX_INFLIGHT: usize = 4;
 /// The conformance server's handshake timeout.
 pub const HANDSHAKE_TIMEOUT: Duration = Duration::from_secs(2);
 
-/// The case files (`rmp/conformance/cases/*.json`): name and text.
+/// The case files (`dev/conformance/cases/*.json`): name and text.
 pub const CASE_FILES: [(&str, &str); 4] = [
     (
         "requests.json",
-        include_str!("../../rmp/conformance/cases/requests.json"),
+        include_str!("../../dev/conformance/cases/requests.json"),
     ),
     (
         "errors.json",
-        include_str!("../../rmp/conformance/cases/errors.json"),
+        include_str!("../../dev/conformance/cases/errors.json"),
     ),
     (
         "framing.json",
-        include_str!("../../rmp/conformance/cases/framing.json"),
+        include_str!("../../dev/conformance/cases/framing.json"),
     ),
     (
         "auth.json",
-        include_str!("../../rmp/conformance/cases/auth.json"),
+        include_str!("../../dev/conformance/cases/auth.json"),
     ),
 ];
 
@@ -450,7 +450,7 @@ pub fn run_case(case: &Case, addr: SocketAddr) -> Result<(), String> {
 // ---------------------------------------------------------------- server
 
 /// The topics every server under test must offer (see
-/// `rmp/conformance/README.md`).
+/// `dev/conformance/README.md`).
 pub fn topics() -> Topics {
     let mut t = Topics::new();
     t.add("echo", |req| match req.content_raw() {

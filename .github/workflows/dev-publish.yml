@@ -120,8 +120,8 @@ jobs:
               apk add --no-cache build-base cmake perl pkgconf
               dev/c/package.sh --target ${{ matrix.target }} dist/$name
               export PKG_CONFIG_PATH=/w/dist/$name/lib/pkgconfig
-              cc -pthread rmp/examples/c/quickstart.c \$(pkg-config --cflags --libs rata_static) -o /tmp/qs-static
-              cc -pthread rmp/examples/c/quickstart.c \$(pkg-config --cflags --libs rata) -Wl,-rpath,/w/dist/$name/lib -o /tmp/qs-shared
+              cc -pthread dev/examples/c/quickstart.c \$(pkg-config --cflags --libs rata_static) -o /tmp/qs-static
+              cc -pthread dev/examples/c/quickstart.c \$(pkg-config --cflags --libs rata) -Wl,-rpath,/w/dist/$name/lib -o /tmp/qs-shared
               /tmp/qs-static 47911 && /tmp/qs-shared 47912
               chown -R $(id -u):$(id -g) dist dev/c/target"
           else

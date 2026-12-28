@@ -12,7 +12,7 @@ an error. It is the JavaScript side of [Embedding
 REX](../rust/embedding-rex.md).
 
 The program is
-[rmp/examples/js/rex.mjs](../../../rmp/examples/js/rex.mjs):
+[dev/examples/js/rex.mjs](../../../dev/examples/js/rex.mjs):
 
 ```sh
 node rex.mjs
@@ -24,7 +24,7 @@ node rex.mjs '[base, upper(region)]'
 A `rex.Env` is an environment: the built-in functions, and the names a
 program gives it:
 
-<!-- example: rmp/examples/js/rex.mjs#env -->
+<!-- example: dev/examples/js/rex.mjs#env -->
 ```js
 const env = new rex.Env();
 // A name the program sets, from a JavaScript value, and a definition kept for later.
@@ -47,7 +47,7 @@ env.define('const base = 8080;');
 `env.eval` evaluates a program and returns its value as a JavaScript
 value:
 
-<!-- example: rmp/examples/js/rex.mjs#eval -->
+<!-- example: dev/examples/js/rex.mjs#eval -->
 ```js
 // One expression; its value comes back as a JavaScript value.
 const value = env.eval('{"name": "web-" + region, "port": base + 1}');
@@ -78,7 +78,7 @@ loop goes on meanwhile.
 `env.render` renders a [TOML template](../../rex/templates.md), with its
 `{{ }}` substitutions and `{% %}` blocks, and returns the TOML:
 
-<!-- example: rmp/examples/js/rex.mjs#render -->
+<!-- example: dev/examples/js/rex.mjs#render -->
 ```js
 // A TOML template, as `rata install` renders the config.
 const template = '[[service]]\nname = "WEB_{{ upper(region) }}"\nport = {{ base + 1 }}\n';
@@ -96,7 +96,7 @@ codes](../../reference/rex-errors.md)), and where the error is: `source`
 the message, with a hint when there is one, and its `message` the whole
 line, `source:line:column: detail (code)`:
 
-<!-- example: rmp/examples/js/rex.mjs#fail -->
+<!-- example: dev/examples/js/rex.mjs#fail -->
 ```js
 // An error: a RataError, with its code and where it is.
 try {
@@ -106,7 +106,7 @@ try {
 }
 ```
 
-<!-- example: rmp/examples/js/rex.mjs#error -->
+<!-- example: dev/examples/js/rex.mjs#error -->
 ```js
 /** A REX error: where it is, what is wrong, and its code. */
 function printError(e) {

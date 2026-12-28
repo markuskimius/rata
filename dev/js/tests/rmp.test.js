@@ -45,7 +45,7 @@ function conformanceProcess(port) {
   });
 }
 
-/** The conformance topics (rmp/conformance/README.md) in JavaScript. */
+/** The conformance topics (dev/conformance/README.md) in JavaScript. */
 function conformanceServer(port, secret) {
   const s = new Server({
     service: secret ? 'JS_SECRET' : 'JS',

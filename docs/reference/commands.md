@@ -547,7 +547,7 @@ rmp conformance [OPTIONS] <ADDR>
 ```
 
 Run the conformance suite, the scripted exchanges in
-`rmp/conformance/cases`, against a server under test. The server must
+`dev/conformance/cases`, against a server under test. The server must
 offer the conformance topics (`echo`, `warn`, `slow`, `fail`) with the
 conformance settings; see
 [Conformance](rmp-protocol.md#conformance). Prints `ok`, `FAIL`, or `skip`

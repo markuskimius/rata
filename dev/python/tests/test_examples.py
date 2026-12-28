@@ -1,4 +1,4 @@
-"""The examples in rmp/examples/python, which the Python chapters of the
+"""The examples in dev/examples/python, which the Python chapters of the
 book show (docs/develop/python): their own tests, the PRICES service run by
 rata in a scratch install with the clients run against it as programs, and
 the programs of the chapters on the install and its services, the monitor
@@ -20,7 +20,7 @@ from pathlib import Path
 from scratch import Scratch, env_with_cron, needs, remove_tree, toml_args
 from test_rmp import REPO, binary, free_ports
 
-EXAMPLES = REPO / "rmp" / "examples" / "python"
+EXAMPLES = REPO / "dev" / "examples" / "python"
 SRC = REPO / "dev" / "python" / "python"  # the package, with the native module built in place
 sys.path.insert(0, str(EXAMPLES))
 

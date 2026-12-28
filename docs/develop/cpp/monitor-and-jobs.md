@@ -11,7 +11,7 @@ This chapter builds `jobs`, which does each, with `rata::Install`.
 [The C chapter](../c/monitor-and-jobs.md) has more on what each call
 does.
 
-The program is [rmp/examples/cpp/jobs.cpp](../../../rmp/examples/cpp/jobs.cpp).
+The program is [dev/examples/cpp/jobs.cpp](../../../dev/examples/cpp/jobs.cpp).
 It reads JSON with `json_lite.hpp`, from the same folder, which is enough
 for the example; a real program would use a JSON library. Build it as
 [Getting started](getting-started.md#building) shows:
@@ -25,7 +25,7 @@ c++ -std=c++17 jobs.cpp $(pkg-config --cflags --libs rata_static) -o jobs
 `mon_level()` is the system's level, as `rata mon` shows it, and
 `mon_document()` the whole of what `rata mon --json` prints:
 
-<!-- example: rmp/examples/cpp/jobs.cpp#monitor -->
+<!-- example: dev/examples/cpp/jobs.cpp#monitor -->
 ```cpp
 // The system's level, and the summary from the monitor's document.
 void monitor(const rata::Install& install) {
@@ -65,7 +65,7 @@ format](../../intro/conventions.md#the-rata-datetime-format).
 prints: the jobs' level and summary, and each job with its schedule,
 next run, last run, and checks.
 
-<!-- example: rmp/examples/cpp/jobs.cpp#jobs -->
+<!-- example: dev/examples/cpp/jobs.cpp#jobs -->
 ```cpp
 // The jobs' level and summary, from `rata job --json`'s document.
 void jobs(const rata::Install& install) {
@@ -85,7 +85,7 @@ rata's commands match them, else it throws `unknown_job` or
 start`](../../jobs/rata-job.md#rata-job-start) does; with `wait`, it
 returns the run's exit code when it ends:
 
-<!-- example: rmp/examples/cpp/jobs.cpp#run -->
+<!-- example: dev/examples/cpp/jobs.cpp#run -->
 ```cpp
 // Run a job, as `rata job start --wait` does, and exit with its exit code.
 int run(rata::Install& install, const std::string& name) {
@@ -107,7 +107,7 @@ already going, `job_failed` when the runner couldn't start it, and
 stop`](../../jobs/rata-job.md#rata-job-stop) does, and waits until its
 end is recorded; it returns whether a run was going:
 
-<!-- example: rmp/examples/cpp/jobs.cpp#stop -->
+<!-- example: dev/examples/cpp/jobs.cpp#stop -->
 ```cpp
 // Stop a job's run, if one is going.
 void stop(rata::Install& install, const std::string& name) {

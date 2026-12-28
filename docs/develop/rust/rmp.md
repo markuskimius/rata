@@ -16,7 +16,7 @@ chapters of [RMP in depth](../rmp/prices.md) explain the ideas
 behind each section, and each section here links to its chapter there.
 
 The complete programs are in
-[rmp/examples/rust](../../../rmp/examples/rust): `quickstart.rs`, `prices.rs`
+[dev/examples/rust](../../../dev/examples/rust): `quickstart.rs`, `prices.rs`
 (the service's state, topics, and tests), `prices_server.rs`, and
 `prices_client.rs`. In this repository, they are the examples
 `rmp-quickstart`, `prices-server`, and `prices-client`
@@ -26,7 +26,7 @@ The complete programs are in
 
 A service with one topic, run by hand:
 
-<!-- example: rmp/examples/rust/quickstart.rs#server -->
+<!-- example: dev/examples/rust/quickstart.rs#server -->
 ```rust
 use rata::rmp::server::{self, Reply, ServerOptions, Topics};
 
@@ -45,7 +45,7 @@ let server = server::start(opts, topics)?; // serves on its own thread until ser
 
 And a client for it:
 
-<!-- example: rmp/examples/rust/quickstart.rs#client -->
+<!-- example: dev/examples/rust/quickstart.rs#client -->
 ```rust
 use rata::rmp::client::{Client, ClientOptions};
 
@@ -62,7 +62,7 @@ The rest of this chapter builds something closer to a real service.
 ([The ideas](../rmp/connecting.md).) By name, with the settings `rata
 install` wrote for PRICES:
 
-<!-- example: rmp/examples/rust/prices_client.rs#connect -->
+<!-- example: dev/examples/rust/prices_client.rs#connect -->
 ```rust
 /// Connect to PRICES with its settings from the rata install in $RATA:
 /// host, port, TLS, and the secret to prove.
@@ -89,7 +89,7 @@ Directly, with the options written out. This connects to the same
 service; the TLS and secret settings are what connecting by name would
 have used:
 
-<!-- example: rmp/examples/rust/prices_client.rs#connect-direct -->
+<!-- example: dev/examples/rust/prices_client.rs#connect-direct -->
 ```rust
 /// The same connection, with the options written out.
 fn connect_direct(port: u16) -> Result<Client, Box<dyn Error>> {
@@ -157,7 +157,7 @@ content)` sends a request and waits for its reply. The content is
 `Option<&T>` for any `T: Serialize`: `Some("AAPL")`, `Some(&json!({...}))`,
 or `None::<&()>` for none (or `request::<()>(topic, None)`).
 
-<!-- example: rmp/examples/rust/prices_client.rs#price -->
+<!-- example: dev/examples/rust/prices_client.rs#price -->
 ```rust
 fn show_price(client: &mut Client, symbol: &str) -> Result<(), Box<dyn Error>> {
     let reply = client.request("price", Some(symbol))?;
@@ -191,7 +191,7 @@ the symbol. `send` takes an `Outgoing` whose content is already JSON
 (`serde_json::value::to_raw_value`); requests are queued, and go out at
 the next `recv` (or `send_now`):
 
-<!-- example: rmp/examples/rust/prices_client.rs#pipeline -->
+<!-- example: dev/examples/rust/prices_client.rs#pipeline -->
 ```rust
 /// Send every request first, then read the replies. They may come back in
 /// any order, so each request gets its own id.
@@ -233,7 +233,7 @@ wrong secret, a timeout, the service stopping) returns
 "message (code)". Replies with status `warn` or `error` are `Ok`: they are
 answers. The client's `main`:
 
-<!-- example: rmp/examples/rust/prices_client.rs#main -->
+<!-- example: dev/examples/rust/prices_client.rs#main -->
 ```rust
 fn main() -> ExitCode {
     let args: Vec<String> = std::env::args().skip(1).collect();
@@ -281,7 +281,7 @@ thread.
 handler shares, is behind a lock, because handlers run on several threads
 at once:
 
-<!-- example: rmp/examples/rust/prices.rs#state -->
+<!-- example: dev/examples/rust/prices.rs#state -->
 ```rust
 /// The service's state. Handlers run on several threads at once, so it is
 /// shared behind a lock: `Arc<Mutex<Prices>>`.
@@ -311,7 +311,7 @@ no port (`for_service_in(&rata, name)` takes the install). Its `server`,
 the program name the `info` topic reports, is the library's; set your
 own with struct update syntax:
 
-<!-- example: rmp/examples/rust/prices_server.rs#server -->
+<!-- example: dev/examples/rust/prices_server.rs#server -->
 ```rust
 // The settings from $RATA: where to listen, TLS, secrets, and limits.
 let opts = ServerOptions {
@@ -335,7 +335,7 @@ content, `Reply::error(code, message)` for one error,
 `Reply::issues(vec![...])` for several (`Issue::error(code, message)`,
 `Issue::warn(…)`, each with `.with_detail(value)` if it has detail):
 
-<!-- example: rmp/examples/rust/prices.rs#price -->
+<!-- example: dev/examples/rust/prices.rs#price -->
 ```rust
 let state = Arc::clone(prices);
 topics.add("price", move |req| {
@@ -366,7 +366,7 @@ the detail), and `push(issue)`; `finish()` returns `Ok(())` if the
 request may go ahead, or `Err(reply)` with the reply to return: every
 error, and every warning the client didn't ignore.
 
-<!-- example: rmp/examples/rust/prices.rs#set -->
+<!-- example: dev/examples/rust/prices.rs#set -->
 ```rust
 let state = Arc::clone(prices);
 topics.add("set", move |req| {
@@ -406,7 +406,7 @@ topics.add("set", move |req| {
 The client shows the warnings and, if the user agrees, sends the request
 again with their codes, through `request_ignoring`:
 
-<!-- example: rmp/examples/rust/prices_client.rs#set -->
+<!-- example: dev/examples/rust/prices_client.rs#set -->
 ```rust
 fn set_price(
     client: &mut Client,
@@ -442,7 +442,7 @@ runs, no other client is served: those must be quick. `add_slow` runs a
 handler on a pool of `workers` threads (2 by default) instead, so a slow
 `report` holds up no one:
 
-<!-- example: rmp/examples/rust/prices.rs#report -->
+<!-- example: dev/examples/rust/prices.rs#report -->
 ```rust
 let state = Arc::clone(prices);
 topics.add_slow("report", move |_req| {
@@ -476,7 +476,7 @@ status handler: `f` takes no arguments and returns a `ServiceStatus`.
 `ServiceStatus::ok`, `warn`, and `error` take the summary; `.field(name,
 value)` adds the service's own fields:
 
-<!-- example: rmp/examples/rust/prices.rs#status -->
+<!-- example: dev/examples/rust/prices.rs#status -->
 ```rust
 let state = Arc::clone(prices);
 topics.add_status(move || {
@@ -502,7 +502,7 @@ one that waits.
 `unknown_topic` if the service has no `status` topic, `invalid_status` if
 its answer has no valid level.
 
-<!-- example: rmp/examples/rust/prices_client.rs#status -->
+<!-- example: dev/examples/rust/prices_client.rs#status -->
 ```rust
 fn show_status(client: &mut Client) -> Result<(), Box<dyn Error>> {
     match client.status() {
@@ -544,7 +544,7 @@ install`'s settings, on both ends. Written out:
 start the server in each test on a free port with no TLS or secret, and
 check each topic through a client:
 
-<!-- example: rmp/examples/rust/prices.rs#test -->
+<!-- example: dev/examples/rust/prices.rs#test -->
 ```rust
 #[cfg(test)]
 mod tests {
@@ -637,7 +637,7 @@ it.
 ([The ideas](../rmp/running-under-rata.md).) The program takes its settings
 by name, starts the server, and waits for `rata stop`:
 
-<!-- example: rmp/examples/rust/prices_server.rs#main -->
+<!-- example: dev/examples/rust/prices_server.rs#main -->
 ```rust
 fn main() -> ExitCode {
     match serve() {

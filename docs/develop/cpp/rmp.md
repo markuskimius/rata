@@ -14,14 +14,14 @@ builds the PRICES example service and its client; the chapters of
 [RMP in depth](../rmp/prices.md) explain the ideas behind each
 section, and each section here links to its chapter there.
 
-The complete programs are in [rmp/examples/cpp](../../../rmp/examples/cpp):
+The complete programs are in [dev/examples/cpp](../../../dev/examples/cpp):
 `quickstart.cpp`, `prices.cpp` (the service's topics),
 `prices_server.cpp`, `prices_client.cpp`, and `test_prices.cpp`. To
 build them, as [Getting started](getting-started.md#building) shows, with
 `-pthread`:
 
 ```sh
-cd rmp/examples/cpp
+cd dev/examples/cpp
 export PKG_CONFIG_PATH=/opt/rata-dev/lib/pkgconfig
 c++ -std=c++17 prices.cpp prices_server.cpp -pthread $(pkg-config --cflags --libs rata_static) -o prices_server
 c++ -std=c++17 prices_client.cpp $(pkg-config --cflags --libs rata_static) -o prices_client
@@ -31,7 +31,7 @@ c++ -std=c++17 prices_client.cpp $(pkg-config --cflags --libs rata_static) -o pr
 
 A service with one topic, run by hand:
 
-<!-- example: rmp/examples/cpp/quickstart.cpp#server -->
+<!-- example: dev/examples/cpp/quickstart.cpp#server -->
 ```cpp
 #include "rata.hpp"
 using namespace rata::rmp;
@@ -55,7 +55,7 @@ Server serve(uint16_t port) {
 
 And a client for it:
 
-<!-- example: rmp/examples/cpp/quickstart.cpp#client -->
+<!-- example: dev/examples/cpp/quickstart.cpp#client -->
 ```cpp
 Client client = Client::connect(ClientOptions("127.0.0.1", port));
 Reply reply = client.request("hello", "\"world\"");
@@ -66,7 +66,7 @@ Content is **JSON text**, both ways: the client sends `"\"world\""`, a
 JSON string, and the reply's content is `"hello, world"`, quotes and all.
 The library checks that it is valid JSON, and leaves reading and writing
 it to you, with whatever JSON library you like. The PRICES examples carry
-a small reader, [json_lite.hpp](../../../rmp/examples/cpp/json_lite.hpp), so
+a small reader, [json_lite.hpp](../../../dev/examples/cpp/json_lite.hpp), so
 they need nothing else; it is not part of the library.
 
 Everything is in `namespace rata::rmp`. A call that fails throws
@@ -83,7 +83,7 @@ The rest of this chapter builds something closer to a real service.
 ([The ideas](../rmp/connecting.md).) By name, with the settings `rata
 install` wrote for PRICES:
 
-<!-- example: rmp/examples/cpp/prices_client.cpp#connect -->
+<!-- example: dev/examples/cpp/prices_client.cpp#connect -->
 ```cpp
 // Connect to PRICES with its settings from the rata install in $RATA:
 // host, port, TLS, and the secret to prove.
@@ -94,7 +94,7 @@ Directly, with the options written out. This connects to the same
 service; the TLS and secret settings are what connecting by name would
 have used:
 
-<!-- example: rmp/examples/cpp/prices_client.cpp#connect-direct -->
+<!-- example: dev/examples/cpp/prices_client.cpp#connect-direct -->
 ```cpp
 // A client proves the first secret in a .secret file: its first line that
 // isn't blank or a # comment.
@@ -138,7 +138,7 @@ not copied. Use a client from one thread at a time.
 ignore)` sends a request and waits for its reply. `content` is JSON text
 (leave it out to send none); `ignore` is a list of warning codes.
 
-<!-- example: rmp/examples/cpp/prices_client.cpp#price -->
+<!-- example: dev/examples/cpp/prices_client.cpp#price -->
 ```cpp
 void print_issues(const std::string& what, const std::vector<Issue>& issues) {
     for (const Issue& i : issues)
@@ -166,7 +166,7 @@ To have several requests in flight, `send` them, then `recv` the replies,
 which come back in any order. Each request gets an id of its own; here,
 the symbol:
 
-<!-- example: rmp/examples/cpp/prices_client.cpp#pipeline -->
+<!-- example: dev/examples/cpp/prices_client.cpp#pipeline -->
 ```cpp
 // Send every request first, then read the replies. They may come back in
 // any order, so each request gets its own id: the symbol.
@@ -190,7 +190,7 @@ wrong secret, a timeout, the service stopping) throws `Error`, whose
 Replies with status `warn` or `error` are not exceptions: they are
 answers. The client's `main`:
 
-<!-- example: rmp/examples/cpp/prices_client.cpp#main -->
+<!-- example: dev/examples/cpp/prices_client.cpp#main -->
 ```cpp
 int main(int argc, char** argv) {
     std::vector<std::string> args(argv + 1, argv + argc);
@@ -222,7 +222,7 @@ int main(int argc, char** argv) {
 handler shares, has its own lock, because handlers run on several threads
 at once:
 
-<!-- example: rmp/examples/cpp/prices.hpp#state -->
+<!-- example: dev/examples/cpp/prices.hpp#state -->
 ```cpp
 // The service's state. Handlers run on several threads at once, so every
 // use of it holds the lock.
@@ -239,7 +239,7 @@ install`'s settings, by name (`ServerOptions::for_service("PRICES")`, see
 (`ServerOptions("PRICES")`, then `listen(addr)`). The server takes the
 options over:
 
-<!-- example: rmp/examples/cpp/prices.cpp#server -->
+<!-- example: dev/examples/cpp/prices.cpp#server -->
 ```cpp
 options.program("prices-example 1.0");  // what `info` reports as the program
 Server server(options);                 // takes over the options
@@ -252,7 +252,7 @@ taking a `const Request&` (`content()`, `id()`, `ignored(code)`,
 or `error(code, message, detail_json)`. A lambda capturing the state by
 reference is the usual way; the state must outlive the server.
 
-<!-- example: rmp/examples/cpp/prices.cpp#price -->
+<!-- example: dev/examples/cpp/prices.cpp#price -->
 ```cpp
 server.topic("price", [&prices](const Request& req, Response& res) {
     // The content is JSON text: here, a string such as "AAPL", quotes and all.
@@ -295,7 +295,7 @@ helper: add each problem with `res.warn(code, message)` or
 errors, and the client ignored every warning). The library replies with
 every error, and every warning the client didn't ignore.
 
-<!-- example: rmp/examples/cpp/prices.cpp#set -->
+<!-- example: dev/examples/cpp/prices.cpp#set -->
 ```cpp
 server.topic("set", [&prices](const Request& req, Response& res) {
     std::optional<std::string> symbol = json::string(json::field(req.content(), "symbol"));
@@ -324,7 +324,7 @@ server.topic("set", [&prices](const Request& req, Response& res) {
 The client shows the warnings and, if the user agrees, sends the request
 again with their codes in `ignore`:
 
-<!-- example: rmp/examples/cpp/prices_client.cpp#set -->
+<!-- example: dev/examples/cpp/prices_client.cpp#set -->
 ```cpp
 bool set_price(Client& client, const std::string& symbol, double price, bool confirmed) {
     std::string content = "{\"symbol\":" + json::quote(symbol) + ",\"price\":" + json::number_text(price) + "}";
@@ -356,7 +356,7 @@ worker threads (2 by default; `ServerOptions::workers(n)` to change it).
 A fast handler that waits holds up every client of the service, so
 register anything that waits as slow:
 
-<!-- example: rmp/examples/cpp/prices.cpp#report -->
+<!-- example: dev/examples/cpp/prices.cpp#report -->
 ```cpp
 server.topic(
     "report",
@@ -383,7 +383,7 @@ the status handler. It gets a `StatusResponse&`, which starts at
 `field(name, json)` adds a field of the service's own, as JSON text. Both
 return the response, so they chain.
 
-<!-- example: rmp/examples/cpp/prices.cpp#status -->
+<!-- example: dev/examples/cpp/prices.cpp#status -->
 ```cpp
 server.status([&prices](StatusResponse& st) {
     size_t count;
@@ -418,7 +418,7 @@ valid level. `try_status()` returns a `Result` instead. `name(level)`
 gives a `Status`'s name (`ok`, `warn`, or `error`), and `name(issue.level)`
 a `Level`'s:
 
-<!-- example: rmp/examples/cpp/prices_client.cpp#status -->
+<!-- example: dev/examples/cpp/prices_client.cpp#status -->
 ```cpp
 void show_status(Client& client) {
     Result<ServiceStatus> st = client.try_status();
@@ -454,7 +454,7 @@ install`'s settings, on both ends. Written out:
 each test, on a free port with no TLS or secret, and checks each topic
 through a client:
 
-<!-- example: rmp/examples/cpp/test_prices.cpp#test -->
+<!-- example: dev/examples/cpp/test_prices.cpp#test -->
 ```cpp
 // Port 0: the system picks a free port. No TLS and no secret.
 Server started(Prices& prices) {
@@ -513,7 +513,7 @@ void test_status(Fixture& f) {
 ```
 
 ```sh
-cd rmp/examples/cpp
+cd dev/examples/cpp
 c++ -std=c++17 prices.cpp test_prices.cpp -pthread $(pkg-config --cflags --libs rata_static) -o test_prices
 ./test_prices
 ```
@@ -528,7 +528,7 @@ which is what lets the tests run it with their own options and state. A
 ([The ideas](../rmp/running-under-rata.md).) The program takes its settings
 by name, starts the server, and waits for `rata stop`:
 
-<!-- example: rmp/examples/cpp/prices_server.cpp#main -->
+<!-- example: dev/examples/cpp/prices_server.cpp#main -->
 ```cpp
 namespace {
 volatile std::sig_atomic_t stopping = 0;

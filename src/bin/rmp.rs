@@ -46,9 +46,9 @@ struct Cli {
 }
 
 const CONFORMANCE_HELP: &str = "\
-Plays the scripted exchanges in rmp/conformance/cases against a server
+Plays the scripted exchanges in dev/conformance/cases against a server
 under test, which must offer the conformance topics (echo, warn, slow, fail)
-with the conformance settings; see rmp/conformance/README.md. ADDR is the
+with the conformance settings; see dev/conformance/README.md. ADDR is the
 server that accepts no secret; --secret-addr is one that requires the
 conformance secret (its cases are skipped without it).
 

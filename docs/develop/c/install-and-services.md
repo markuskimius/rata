@@ -10,7 +10,7 @@ restart them. This chapter builds `services`, a small `rata status` and
 `rata start` of its own. [Services](../../services/README.md) explains
 what rata does with services; this chapter shows the calls.
 
-The program is [rmp/examples/c/services.c](../../../rmp/examples/c/services.c).
+The program is [dev/examples/c/services.c](../../../dev/examples/c/services.c).
 Build it as [Getting started](getting-started.md#building) shows:
 
 ```sh
@@ -22,7 +22,7 @@ cc services.c $(pkg-config --cflags --libs rata_static) -o services
 Everything starts from a `rata_install`, which `rata_install_open` makes
 from a root folder, or from `$RATA` when the root is NULL:
 
-<!-- example: rmp/examples/c/services.c#main -->
+<!-- example: dev/examples/c/services.c#main -->
 ```c
 int main(int argc, char **argv) {
     rata_error err;
@@ -72,7 +72,7 @@ threads may use one install at once, except to reload or free it.
 The configuration has two kinds of entries: services rata runs (with a
 `start` command), and remote services, reached over RMP:
 
-<!-- example: rmp/examples/c/services.c#list -->
+<!-- example: dev/examples/c/services.c#list -->
 ```c
 /* The services in service.toml: the ones rata runs, then remote ones. */
 static void list(const rata_install *inst) {
@@ -107,7 +107,7 @@ or `remote_service`. `rata_remote_find` finds a remote one.
 status`](../../services/starting-and-stopping.md#rata-status) does, for the
 services named, or all of them:
 
-<!-- example: rmp/examples/c/services.c#status -->
+<!-- example: dev/examples/c/services.c#status -->
 ```c
 /* Whether each service is running: from the processes, as `rata status`. */
 static int status(const rata_install *inst) {
@@ -149,7 +149,7 @@ when the processes are enough. Release the text with `rata_string_free`.
 `rata stop`, and `rata restart`](../../services/starting-and-stopping.md)
 do, and report what happened to each service:
 
-<!-- example: rmp/examples/c/services.c#act -->
+<!-- example: dev/examples/c/services.c#act -->
 ```c
 /* Start, stop, or restart one service, as `rata start NAME` does. */
 static int act(const rata_install *inst, const char *action, const char *name) {

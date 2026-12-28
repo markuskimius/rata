@@ -79,7 +79,7 @@ cargo build --bin rata --bin rmp --bin rata-cron --bin rata-monitor --example te
 
 The tests run the RMP conformance suite against a Node server, run the
 clients against `rmp conformance-server`, start and stop services and jobs
-in scratch installs, and run the examples in `rmp/examples/js`, which the
+in scratch installs, and run the examples in `dev/examples/js`, which the
 book shows. `npm run typecheck` (with `typescript` and `@types/node`
 installed) checks the declarations. In `dev/js`, `cargo fmt --check` and
 `cargo clippy --all-targets -- -D warnings` check the addon's code.

@@ -89,6 +89,6 @@ python -m unittest discover -s dev/python/tests
 `pip install -e dev/python` builds it in place too (it runs maturin). The
 tests run the RMP conformance suite against a Python server, run the
 clients against `rmp conformance-server`, start and stop services and jobs
-in scratch installs, and run the examples in `rmp/examples/python`, which
+in scratch installs, and run the examples in `dev/examples/python`, which
 the book shows. In `dev/python`, `cargo fmt --check` and `cargo clippy
 --all-targets -- -D warnings` check the native module's code.

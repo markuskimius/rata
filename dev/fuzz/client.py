@@ -1,7 +1,7 @@
 """Fuzz the Python clients (rata.rmp, on the Rust client) against a hostile server.
 
     rmp-fuzz hostile --port P --seconds N &     (examples/rmp-fuzz.rs)
-    python rmp/fuzz/client.py P N
+    python dev/fuzz/client.py P N
 
 Every attempt must end with a reply or an RmpError: any other exception,
 or an attempt that doesn't end within 15 s, is a finding (exit status 1).

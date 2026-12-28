@@ -2,7 +2,7 @@
 //! number and title, its navigation lines, the contents, each part's list
 //! of chapters, and the RMP concept chapters' "In code" lines; every code
 //! block in an RMP language chapter is a region of an example program
-//! under rmp/examples/, which CI runs; the language chapters have the same
+//! under dev/examples/, which CI runs; the language chapters have the same
 //! sections; links and anchors resolve; the glossary and index are sorted.
 //!
 //! `RATA_WRITE_DOCS=1 cargo test --test docs` rewrites the code blocks
@@ -342,7 +342,7 @@ fn existing_guides() -> Vec<(Vec<PathBuf>, &'static str, PathBuf)> {
                 .map(|p| docs().join(p))
                 .filter(|p| p.exists())
                 .collect::<Vec<_>>();
-            (pages, *lang, repo().join("rmp/examples").join(dir))
+            (pages, *lang, repo().join("dev/examples").join(dir))
         })
         .filter(|(p, _, _)| !p.is_empty())
         .collect()
@@ -481,7 +481,7 @@ fn blocks(guide: &Path, lang: &str) -> Vec<Block> {
                 l,
                 lang,
                 "{name}:{}: a ```{lang} block with no `{MARKER}PATH#REGION -->` line before it; \
-                 put the code in an example under rmp/examples so CI runs it",
+                 put the code in an example under dev/examples so CI runs it",
                 open + 1
             ),
         }

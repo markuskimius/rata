@@ -80,11 +80,11 @@ works.
   glossary term must be in the index.
 - **RMP's code.** Every code block in the [language
   chapters](develop/README.md) of Part IV is a region of an example
-  program under [`rmp/examples/`](../rmp/examples), marked with the file
+  program under [`dev/examples/`](../dev/examples), marked with the file
   and region it comes from:
 
   ```text
-  <!-- example: rmp/examples/python/prices_server.py#price -->
+  <!-- example: dev/examples/python/prices_server.py#price -->
   ```
 
   The region is delimited in that file by `[doc: price]` and `[/doc]`

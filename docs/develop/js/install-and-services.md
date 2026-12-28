@@ -11,7 +11,7 @@ status` and `rata start` of its own. [Services](../../services/README.md)
 explains what rata does with services; this chapter shows the calls.
 
 The program is
-[rmp/examples/js/services.mjs](../../../rmp/examples/js/services.mjs).
+[dev/examples/js/services.mjs](../../../dev/examples/js/services.mjs).
 Run it with `RATA` set to the install:
 
 ```sh
@@ -24,7 +24,7 @@ node services.mjs start WORKER
 Everything starts from an `Install`, which `Install.open` makes from a
 root folder, or from `$RATA` when it is given none:
 
-<!-- example: rmp/examples/js/services.mjs#main -->
+<!-- example: dev/examples/js/services.mjs#main -->
 ```js
 async function main(args) {
   let inst;
@@ -81,7 +81,7 @@ know throws `invalid_argument`.
 The configuration has two kinds of entries: services rata runs (with a
 `start` command), and remote services, reached over RMP:
 
-<!-- example: rmp/examples/js/services.mjs#list -->
+<!-- example: dev/examples/js/services.mjs#list -->
 ```js
 /** The services in service.toml: the ones rata runs, then remote ones. */
 function listServices(inst) {
@@ -113,7 +113,7 @@ else it throws `unknown_service`, `ambiguous_service`, or
 status`](../../services/starting-and-stopping.md#rata-status) does, for the
 services named, or all of them:
 
-<!-- example: rmp/examples/js/services.mjs#status -->
+<!-- example: dev/examples/js/services.mjs#status -->
 ```js
 /** Whether each service is running: from the processes, as `rata status`. */
 async function status(inst) {
@@ -144,7 +144,7 @@ Asking takes up to 3 seconds for a service that doesn't answer, so use
 `rata stop`, and `rata restart`](../../services/starting-and-stopping.md)
 do, and report what happened to each service:
 
-<!-- example: rmp/examples/js/services.mjs#act -->
+<!-- example: dev/examples/js/services.mjs#act -->
 ```js
 /** Start, stop, or restart one service, as `rata start NAME` does. */
 async function act(inst, action, name) {

@@ -17,8 +17,8 @@ crate, so C and C++ programs get the same code as rata's own commands:
 The C chapters of [the rata book](https://github.com/markuskimius/rata/blob/main/docs/README.md),
 from [Getting started with C](https://github.com/markuskimius/rata/blob/main/docs/develop/c/getting-started.md),
 and the C++ ones, from [Getting started with C++](https://github.com/markuskimius/rata/blob/main/docs/develop/cpp/getting-started.md),
-cover all of it; the programs are in [rmp/examples/c](https://github.com/markuskimius/rata/tree/main/rmp/examples/c) and
-[rmp/examples/cpp](https://github.com/markuskimius/rata/tree/main/rmp/examples/cpp).
+cover all of it; the programs are in [dev/examples/c](https://github.com/markuskimius/rata/tree/main/dev/examples/c) and
+[dev/examples/cpp](https://github.com/markuskimius/rata/tree/main/dev/examples/cpp).
 
 ## Install
 
@@ -108,7 +108,7 @@ with `cc` and `c++`, or `CC` and `CXX`):
   against scratch installs (services run from the `testsvc` example,
   jobs, REX, datetimes), and RMP's `info` and stopping a server;
 - a C server for the conformance topics, checked with the conformance suite
-  (`rmp/conformance/`), a C client against it, and a C++ server and
+  (`dev/conformance/`), a C client against it, and a C++ server and
   client (`tests/programs.rs`);
 - the install prefix `package.sh` makes, as a release archive holds it
   (`tests/package.rs`): its layout, the shared library's SONAME or install
@@ -116,7 +116,7 @@ with `cc` and `c++`, or `CC` and `CXX`):
   built with pkg-config (shared and static) and CMake (each target) and
   run. A variant whose tool isn't installed is skipped, with a note (or
   fails, with `RMP_REQUIRE_TOOLS=1`, as in CI);
-- the book's examples in `rmp/examples/c` and `rmp/examples/cpp`
+- the book's examples in `dev/examples/c` and `dev/examples/cpp`
   (`tests/examples.rs`): each quick start, each set of in-process tests,
   the PRICES service run by rata in a scratch install with its client
   against it, and the services, jobs, and REX programs, with the test

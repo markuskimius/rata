@@ -9,7 +9,7 @@ mon`](../../monitoring/rata-mon.md) shows it, and its [scheduled
 jobs](../../jobs/README.md) as `rata job` does, and run or stop a job.
 This chapter builds `jobs`, which does each.
 
-The program is [rmp/examples/c/jobs.c](../../../rmp/examples/c/jobs.c).
+The program is [dev/examples/c/jobs.c](../../../dev/examples/c/jobs.c).
 It reads JSON with `json_lite.h`, from the same folder, which is enough
 for the example; a real program would use a JSON library. Build it as
 [Getting started](getting-started.md#building) shows:
@@ -29,7 +29,7 @@ checks](../../monitoring/health-checks.md). `rata_mon_level` gives the
 result, the system's level, and `rata_mon_document` the whole of what
 `rata mon --json` prints:
 
-<!-- example: rmp/examples/c/jobs.c#monitor -->
+<!-- example: dev/examples/c/jobs.c#monitor -->
 ```c
 /* The system's level, and the summary from the monitor's document. */
 static int monitor(const rata_install *inst) {
@@ -96,7 +96,7 @@ timestamps the way rata does.
 each job with its schedule, next run, last run, and checks. RATA_CRON
 serves the same on its `status` topic.
 
-<!-- example: rmp/examples/c/jobs.c#jobs -->
+<!-- example: dev/examples/c/jobs.c#jobs -->
 ```c
 /* The jobs' level and summary, from `rata job --json`'s document. */
 static int jobs(const rata_install *inst) {
@@ -126,7 +126,7 @@ case), else the call fails with `unknown_job` or `ambiguous_job`.
 start`](../../jobs/rata-job.md#rata-job-start) does, and can wait for it
 to end:
 
-<!-- example: rmp/examples/c/jobs.c#run -->
+<!-- example: dev/examples/c/jobs.c#run -->
 ```c
 /* Run a job, as `rata job start --wait` does, and exit with its exit code. */
 static int run(const rata_install *inst, const char *name) {
@@ -163,7 +163,7 @@ installing rata puts it next to `rata`, so `PATH` usually has it.
 stop`](../../jobs/rata-job.md#rata-job-stop) does, and waits until its
 end is recorded. It returns 1 if it stopped a run, 0 if none was going:
 
-<!-- example: rmp/examples/c/jobs.c#stop -->
+<!-- example: dev/examples/c/jobs.c#stop -->
 ```c
 /* Stop a job's run, if one is going. */
 static int stop(const rata_install *inst, const char *name) {

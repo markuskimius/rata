@@ -76,7 +76,7 @@ def free_ports(n: int) -> list[int]:
 
 
 def conformance_server(port: int, secret: bool) -> Server:
-    """The conformance topics (rmp/conformance/README.md) in Python."""
+    """The conformance topics (dev/conformance/README.md) in Python."""
     s = Server(
         ServerOptions(
             service="PY_SECRET" if secret else "PY",

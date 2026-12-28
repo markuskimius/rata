@@ -410,7 +410,7 @@ Services configure these in `service.toml`.
 
 ## Conformance
 
-`rmp/conformance/` holds scripted exchanges every server must pass, and
+`dev/conformance/` holds scripted exchanges every server must pass, and
 `rmp conformance` plays them against any server; see its README.
 
 <!-- nav -->

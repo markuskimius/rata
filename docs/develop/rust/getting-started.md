@@ -110,7 +110,7 @@ status](../rmp/status.md)), and so can yours. It asks `RATA_MONITOR`,
 the monitor, unless it is given another name; with `--services`, it
 lists the install's services instead. Put this in `src/main.rs`:
 
-<!-- example: rmp/examples/rust/monitor_status.rs#main -->
+<!-- example: dev/examples/rust/monitor_status.rs#main -->
 ```rust
 use std::error::Error;
 use std::process::ExitCode;
@@ -139,7 +139,7 @@ fn main() -> ExitCode {
 
 The status, over RMP:
 
-<!-- example: rmp/examples/rust/monitor_status.rs#status -->
+<!-- example: dev/examples/rust/monitor_status.rs#status -->
 ```rust
 /// Print the level and summary the service `name` reports.
 fn print_status(name: &str) -> Result<(), Box<dyn Error>> {
@@ -168,7 +168,7 @@ fn print_status(name: &str) -> Result<(), Box<dyn Error>> {
 
 The services, from the install's config:
 
-<!-- example: rmp/examples/rust/monitor_status.rs#services -->
+<!-- example: dev/examples/rust/monitor_status.rs#services -->
 ```rust
 /// Print each service of the install, and whether it is running.
 fn list_services() -> Result<(), Box<dyn Error>> {
@@ -230,7 +230,7 @@ NOPE: unknown service "NOPE" (RMP services: RATA_MONITOR, RATA_CRON, PRICES) (in
 line ([Trying services with rmp test](../../rmp/rmp-test.md)).
 
 The program is in
-[rmp/examples/rust](../../../rmp/examples/rust/monitor_status.rs). In
+[dev/examples/rust](../../../dev/examples/rust/monitor_status.rs). In
 this repository it is the example `monitor-status` (`cargo run --example
 monitor-status`), and `tests/rmp_examples.rs` runs it against PRICES
 under rata in a scratch install.

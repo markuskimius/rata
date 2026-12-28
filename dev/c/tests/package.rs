@@ -125,7 +125,7 @@ fn assert_links_static(prog: &Path) {
 
 fn quickstart(cpp: bool) -> PathBuf {
     let ext = if cpp { "cpp" } else { "c" };
-    here().join(format!("../../rmp/examples/{ext}/quickstart.{ext}"))
+    here().join(format!("../examples/{ext}/quickstart.{ext}"))
 }
 
 fn compile(cpp: bool, flags: &[String], name: &str) -> PathBuf {

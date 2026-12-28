@@ -1,4 +1,4 @@
-//! The examples in rmp/examples/c and rmp/examples/cpp, which the C and
+//! The examples in dev/examples/c and dev/examples/cpp, which the C and
 //! C++ chapters of docs/develop show: each quick start, each set of
 //! in-process tests, and the PRICES service run by rata in a scratch
 //! install, with its client run against it, and monitor_status (the
@@ -37,12 +37,12 @@ struct Lang {
 
 const C: Lang = Lang {
     cpp: false,
-    dir: "../../rmp/examples/c",
+    dir: "../examples/c",
     ext: "c",
 };
 const CPP: Lang = Lang {
     cpp: true,
-    dir: "../../rmp/examples/cpp",
+    dir: "../examples/cpp",
     ext: "cpp",
 };
 

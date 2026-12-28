@@ -68,7 +68,7 @@ prints it: the monitor, RATA_MONITOR, unless you name another. It needs
 `RATA` set to the install (the folder `rata init` made), with the service
 running. It uses RMP; the next chapters read an install directly.
 
-<!-- example: rmp/examples/cpp/monitor_status.cpp#main -->
+<!-- example: dev/examples/cpp/monitor_status.cpp#main -->
 ```cpp
 #include <iostream>
 #include <string>
@@ -123,7 +123,7 @@ with 1 when it could not ask: `RATA` not set, a name the install doesn't
 have, or a service that isn't running (`connect_failed`).
 
 The program and its build files are in
-[rmp/examples/cpp](../../../rmp/examples/cpp): `monitor_status.cpp`,
+[dev/examples/cpp](../../../dev/examples/cpp): `monitor_status.cpp`,
 `Makefile`, and `CMakeLists.txt`. Copy the three into a folder of their
 own to build them.
 

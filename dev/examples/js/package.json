@@ -3,7 +3,7 @@
   "private": true,
   "description": "The examples in docs/develop/js: the PRICES service, its clients, and its tests, and the programs of the chapters on the install, the monitor and jobs, and REX",
   "dependencies": {
-    "rata-dev": "file:../../../dev/js"
+    "rata-dev": "file:../../js"
   },
   "scripts": {
     "test": "node --test test_prices.mjs"

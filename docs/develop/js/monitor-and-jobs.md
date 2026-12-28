@@ -10,7 +10,7 @@ jobs](../../jobs/README.md) as `rata job` does, and run or stop a job.
 This chapter builds `jobs.mjs`, which does each.
 
 The program is
-[rmp/examples/js/jobs.mjs](../../../rmp/examples/js/jobs.mjs). It opens
+[dev/examples/js/jobs.mjs](../../../dev/examples/js/jobs.mjs). It opens
 the install in `$RATA` as [the previous
 chapter](install-and-services.md#opening-an-install) does:
 
@@ -27,7 +27,7 @@ checks](../../monitoring/health-checks.md). `inst.monLevel()` gives the
 result, the system's level, and `inst.monDocument()` the whole of what
 `rata mon --json` prints:
 
-<!-- example: rmp/examples/js/jobs.mjs#monitor -->
+<!-- example: dev/examples/js/jobs.mjs#monitor -->
 ```js
 /** The system's level, and the summary from the monitor's document. */
 async function monitor(inst) {
@@ -90,7 +90,7 @@ instant in this system's time zone. `datetime.parse` throws
 each job with its schedule, next run, last run, and checks. RATA_CRON
 serves the same on its `status` topic.
 
-<!-- example: rmp/examples/js/jobs.mjs#jobs -->
+<!-- example: dev/examples/js/jobs.mjs#jobs -->
 ```js
 /** The jobs' level and summary, from `rata job --json`'s document. */
 async function jobs(inst) {
@@ -110,7 +110,7 @@ case), else the call rejects with `unknown_job` or `ambiguous_job`.
 start`](../../jobs/rata-job.md#rata-job-start) does, and can wait for it
 to end:
 
-<!-- example: rmp/examples/js/jobs.mjs#run -->
+<!-- example: dev/examples/js/jobs.mjs#run -->
 ```js
 /** Run a job, as `rata job start --wait` does, and exit with its exit code. */
 async function run(inst, name) {
@@ -151,7 +151,7 @@ stop`](../../jobs/rata-job.md#rata-job-stop) does, and waits until its
 end is recorded. It resolves with true if it stopped a run, false if none
 was going:
 
-<!-- example: rmp/examples/js/jobs.mjs#stop -->
+<!-- example: dev/examples/js/jobs.mjs#stop -->
 ```js
 /** Stop a job's run, if one is going. */
 async function stop(inst, name) {

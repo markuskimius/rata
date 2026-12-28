@@ -13,7 +13,7 @@ the PRICES example service and its clients; the chapters of [RMP in
 depth](../rmp/prices.md) explain the ideas behind each section, and each
 section here links to its chapter there.
 
-The complete programs are in [rmp/examples/js](../../../rmp/examples/js):
+The complete programs are in [dev/examples/js](../../../dev/examples/js):
 `prices_server.mjs`, `prices_client.mjs`, `browser_client.mjs`, and
 `test_prices.mjs` (and `quickstart.mjs`, `commonjs.cjs`, and
 `monitor_status.mjs`).
@@ -22,7 +22,7 @@ The complete programs are in [rmp/examples/js](../../../rmp/examples/js):
 
 A service with one topic, run by hand:
 
-<!-- example: rmp/examples/js/quickstart.mjs#server -->
+<!-- example: dev/examples/js/quickstart.mjs#server -->
 ```js
 import { Server } from 'rata-dev';
 
@@ -35,7 +35,7 @@ await server.start(); // serves until server.stop(); handlers run on the event l
 
 And a client for it:
 
-<!-- example: rmp/examples/js/quickstart.mjs#client -->
+<!-- example: dev/examples/js/quickstart.mjs#client -->
 ```js
 import { Client } from 'rata-dev';
 
@@ -52,7 +52,7 @@ The rest of this chapter builds something closer to a real service.
 ([The ideas](../rmp/connecting.md).) By name, with the settings `rata
 install` wrote for PRICES:
 
-<!-- example: rmp/examples/js/prices_client.mjs#connect -->
+<!-- example: dev/examples/js/prices_client.mjs#connect -->
 ```js
 /** Connect to PRICES with its settings from the rata install in $RATA:
  * host, port, TLS, and the secret to prove. */
@@ -65,7 +65,7 @@ Directly, with the options written out. This connects to the same
 service; the TLS and secret settings are what connecting by name would
 have used:
 
-<!-- example: rmp/examples/js/prices_client.mjs#connect-direct -->
+<!-- example: dev/examples/js/prices_client.mjs#connect-direct -->
 ```js
 /** The same connection, with the options written out. */
 function connectDirect(port) {
@@ -110,7 +110,7 @@ when done.
 page can't load the addon), with the same `request`,
 `send`, `recv`, `status`, and `close`:
 
-<!-- example: rmp/examples/js/browser_client.mjs#browser -->
+<!-- example: dev/examples/js/browser_client.mjs#browser -->
 ```js
 import { Client } from 'rata-dev/browser';
 
@@ -153,7 +153,7 @@ ignore })` sends a request and resolves with its reply. Content is any
 value `JSON.stringify` accepts; leave it out (or pass `undefined`) to send
 none.
 
-<!-- example: rmp/examples/js/prices_client.mjs#price -->
+<!-- example: dev/examples/js/prices_client.mjs#price -->
 ```js
 async function showPrice(client, symbol) {
   const reply = await client.request('price', symbol);
@@ -177,7 +177,7 @@ replies come. Sending only queues the message (the client's thread
 writes it, in order), so a service that is slow to read never blocks the event
 loop. So several in flight is `Promise.all`:
 
-<!-- example: rmp/examples/js/prices_client.mjs#pipeline -->
+<!-- example: dev/examples/js/prices_client.mjs#pipeline -->
 ```js
 /** Several requests in flight at once: each resolves with its own reply. */
 async function showPrices(client, symbols) {
@@ -191,7 +191,7 @@ To choose the ids yourself, `send` the requests, then `recv` the replies,
 which come back in any order (`recv` never returns a reply a `request` is
 waiting for):
 
-<!-- example: rmp/examples/js/prices_client.mjs#send-recv -->
+<!-- example: dev/examples/js/prices_client.mjs#send-recv -->
 ```js
 /** The same with ids of your own: send every request, then read the
  * replies, which may come back in any order. */
@@ -215,7 +215,7 @@ reply, if it comes later, is dropped.
 Replies with status `warn` or `error` are not rejections: they are
 answers. The client's `main`:
 
-<!-- example: rmp/examples/js/prices_client.mjs#main -->
+<!-- example: dev/examples/js/prices_client.mjs#main -->
 ```js
 async function main(args) {
   let client;
@@ -245,7 +245,7 @@ async function main(args) {
 ([The ideas](../rmp/serving-topics.md).) The service's state, which every
 handler shares:
 
-<!-- example: rmp/examples/js/prices_server.mjs#state -->
+<!-- example: dev/examples/js/prices_server.mjs#state -->
 ```js
 /** The service's state. Handlers all run on the event loop, one at a
  * time, so they share it without a lock. */
@@ -268,7 +268,7 @@ under rata](#running-under-rata)); in tests, they are written out.
 `server` is the program the `info` topic reports, with its version
 (by default, this library's, such as `rata-dev X.Y.Z (node)`):
 
-<!-- example: rmp/examples/js/prices_server.mjs#server -->
+<!-- example: dev/examples/js/prices_server.mjs#server -->
 ```js
 const server = new Server({ ...options, server: 'prices-example 1.0' }); // `server`: what `info` reports as the program
 ```
@@ -283,7 +283,7 @@ reply with one error; `detail`, optional, is any JSON value, for programs
 to read (here, the symbol), and the client sees it as the issue's
 `detail`:
 
-<!-- example: rmp/examples/js/prices_server.mjs#price -->
+<!-- example: dev/examples/js/prices_server.mjs#price -->
 ```js
 server.topic('price', (req) => {
   const symbol = req.content;
@@ -311,7 +311,7 @@ problems; `finish()` returns `null` if the request may go ahead, or the
 ignore. `checks.warn(code, message, detail)` and `checks.error(…)` take a
 `detail` too, as `ServerReply.error` does.
 
-<!-- example: rmp/examples/js/prices_server.mjs#set -->
+<!-- example: dev/examples/js/prices_server.mjs#set -->
 ```js
 server.topic('set', (req) => {
   const { symbol, price } = req.content ?? {};
@@ -338,7 +338,7 @@ server.topic('set', (req) => {
 The client shows the warnings and, if the user agrees, sends the request
 again with their codes in `ignore`:
 
-<!-- example: rmp/examples/js/prices_client.mjs#set -->
+<!-- example: dev/examples/js/prices_client.mjs#set -->
 ```js
 async function setPrice(client, symbol, price, confirmed) {
   const content = { symbol, price };
@@ -368,7 +368,7 @@ on this connection and others, while it waits. (The network work is on
 rata's own thread either way, so a busy event loop delays answers but
 never stops the server reading.)
 
-<!-- example: rmp/examples/js/prices_server.mjs#report -->
+<!-- example: dev/examples/js/prices_server.mjs#report -->
 ```js
 server.topic('report', async () => {
   await sleep(200); // stands for slow work: a database, a file, another service
@@ -400,7 +400,7 @@ status handler, which takes no arguments and returns a `ServiceStatus`, or
 a promise of one. `ServiceStatus.ok`, `.warn`, and `.error` take the
 summary and an object of the service's own fields:
 
-<!-- example: rmp/examples/js/prices_server.mjs#status -->
+<!-- example: dev/examples/js/prices_server.mjs#status -->
 ```js
 server.status(() => {
   const count = prices.table.size;
@@ -418,7 +418,7 @@ A status handler that throws, or returns something else, gives
 `fields`), or rejects with `RmpError`: `unknown_topic` if the service has
 no `status` topic, `invalid_status` if its answer has no valid level.
 
-<!-- example: rmp/examples/js/prices_client.mjs#status -->
+<!-- example: dev/examples/js/prices_client.mjs#status -->
 ```js
 async function showStatus(client) {
   let st;
@@ -458,7 +458,7 @@ install`'s settings, on both ends. Written out:
 each test, on a free port with no TLS or secret, and checks each topic
 through a client, with `node:test`:
 
-<!-- example: rmp/examples/js/test_prices.mjs#test -->
+<!-- example: dev/examples/js/test_prices.mjs#test -->
 ```js
 describe('PRICES', () => {
   let prices, server, client;
@@ -515,8 +515,8 @@ describe('PRICES', () => {
 ```
 
 ```sh
-cd rmp/examples/js
-npm install        # rata-dev, from ../../../dev/js
+cd dev/examples/js
+npm install        # rata-dev, from ../../js
 npm test           # node --test test_prices.mjs
 ```
 
@@ -528,7 +528,7 @@ which is what lets the tests run it with their own options and state.
 ([The ideas](../rmp/running-under-rata.md).) The program takes its settings
 by name, starts the server, and stops it on `rata stop`:
 
-<!-- example: rmp/examples/js/prices_server.mjs#main -->
+<!-- example: dev/examples/js/prices_server.mjs#main -->
 ```js
 async function main() {
   const server = makeServer(Server.optionsForService('PRICES')); // settings from $RATA

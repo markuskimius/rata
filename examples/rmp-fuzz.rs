@@ -15,7 +15,7 @@
 //! answer, so crashes and hangs show up. `hostile` is a server that answers
 //! every connection wrongly (garbage, mutated upgrades and frames, half
 //! frames, impossible lengths, floods), for testing clients: `--drive` runs
-//! the Rust client against it, and `rmp/fuzz/` has drivers for the
+//! the Rust client against it, and `dev/fuzz/` has drivers for the
 //! Python, JavaScript, and Java clients. Inputs that fail are saved under
 //! `fuzz-failures/`. Exit status 0: nothing found; 1: something found.
 

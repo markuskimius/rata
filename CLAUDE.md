@@ -98,10 +98,10 @@ to `BOOK` in `tests/docs.rs`, with glossary and index entries.
   Windows), `sched.rs` (`cpu`, `realtime`,
   `lock_memory`; Linux only, an error elsewhere; the network thread applies
   them before `start` returns). `src/cli/tls.rs`: `rata cert` and `rata secret`.
-  `conformance.rs` (plays `rmp/conformance/cases/*.json`, embedded with
+  `conformance.rs` (plays `dev/conformance/cases/*.json`, embedded with
   `include_str!`, against any server over TCP; the conformance topics and
   settings; `cargo test` runs every case against the Rust server; the
-  format is in `rmp/conformance/README.md`). `src/bin/rmp.rs`: the `rmp`
+  format is in `dev/conformance/README.md`). `src/bin/rmp.rs`: the `rmp`
   command (`rmp test`, `rmp conformance`, `rmp conformance-server`). `testsvc --rmp NAME`
   serves RMP from the config for the end-to-end tests.
   Protocol reference: `docs/reference/rmp-protocol.md` (its HMAC test vector is tested in
@@ -290,7 +290,7 @@ to `BOOK` in `tests/docs.rs`, with glossary and index entries.
   parser. User-facing changes go into the book, not only the README, which
   keeps just an overview, install, a quick start, and links.
   RMP: every code block in a language chapter is a region (`[doc: NAME]` … `[/doc]` comments) of a program under
-  `rmp/examples/<lang>/`, marked `<!-- example: PATH#NAME -->`; every
+  `dev/examples/<lang>/`, marked `<!-- example: PATH#NAME -->`; every
   region must be shown. `tests/docs.rs` checks blocks, sections, links,
   and anchors; `RATA_WRITE_DOCS=1 cargo test --test docs` rewrites the
   blocks. The
@@ -392,7 +392,7 @@ to `BOOK` in `tests/docs.rs`, with glossary and index entries.
   `server HOST:PORT`: attacks a running RMP server of any language, then
   checks a new client still gets an answer; `hostile`: a server that
   answers wrongly, for clients, with `--drive` for the Rust client and
-  drivers for Python, Node, and Java in `rmp/fuzz/`). CI's `fuzz` job runs
+  drivers for Python, Node, and Java in `dev/fuzz/`). CI's `fuzz` job runs
   each briefly; findings are saved under `fuzz-failures/`.
 - `examples/testsvc.rs`: a fake service for the end-to-end tests (not a
   usage example).

@@ -27,7 +27,7 @@ import java.util.regex.Pattern;
 import java.util.spi.ToolProvider;
 
 /**
- * The examples in rmp/examples/java, which the book's Java chapters show:
+ * The examples in dev/examples/java, which the book's Java chapters show:
  * the quick starts (the guide's and the README's); the PRICES service run
  * by rata in a scratch install from one jar (the library, its native
  * libraries, and the example), with the first program (MonitorStatus) and

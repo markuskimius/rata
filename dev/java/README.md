@@ -77,7 +77,7 @@ To use a native library built from source, name it with
 `-Drata.dev.native=PATH` or `RATA_DEV_NATIVE=PATH`. The tests run the
 conformance suite against a Java server, run the client against `rmp
 conformance-server`, use scratch installs for TLS, services, the monitor,
-and jobs, run the examples in `rmp/examples/java` (which the book shows),
+and jobs, run the examples in `dev/examples/java` (which the book shows),
 and check the library as a module, from a jar holding the native
 library. `mvn package` builds the jar, with sources and javadoc; it
 includes the native libraries found in `natives/` (the publish workflow

@@ -14,8 +14,8 @@ include = [
     "tests/**",
     "examples/**",
     "docs/*.toml",
-    "rmp/conformance/**",
-    "rmp/examples/rust/**",
+    "dev/conformance/**",
+    "dev/examples/rust/**",
     "/README.md",
     "/CHANGELOG.md",
     "/LICENSE-*",
@@ -70,7 +70,7 @@ required-features = ["rmp"]
 # tests/rmp_examples.rs runs it.
 [[example]]
 name = "monitor-status"
-path = "rmp/examples/rust/monitor_status.rs"
+path = "dev/examples/rust/monitor_status.rs"
 test = false
 required-features = ["rmp", "service"]
 
@@ -78,19 +78,19 @@ required-features = ["rmp", "service"]
 # tests/rmp_examples.rs runs them.
 [[example]]
 name = "rmp-quickstart"
-path = "rmp/examples/rust/quickstart.rs"
+path = "dev/examples/rust/quickstart.rs"
 test = false
 required-features = ["rmp"]
 
 [[example]]
 name = "prices-server"
-path = "rmp/examples/rust/prices_server.rs"
+path = "dev/examples/rust/prices_server.rs"
 test = false
 required-features = ["rmp"]
 
 [[example]]
 name = "prices-client"
-path = "rmp/examples/rust/prices_client.rs"
+path = "dev/examples/rust/prices_client.rs"
 test = false
 required-features = ["rmp"]
 

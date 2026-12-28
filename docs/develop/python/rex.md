@@ -12,7 +12,7 @@ an error. It is the Python side of [Embedding
 REX](../rust/embedding-rex.md).
 
 The program is
-[rmp/examples/python/rex.py](../../../rmp/examples/python/rex.py):
+[dev/examples/python/rex.py](../../../dev/examples/python/rex.py):
 
 ```sh
 python rex.py
@@ -24,7 +24,7 @@ python rex.py '[base, upper(region)]'
 A `rata.rex.Env` is an environment: the built-in functions, and the names
 a program gives it:
 
-<!-- example: rmp/examples/python/rex.py#env -->
+<!-- example: dev/examples/python/rex.py#env -->
 ```python
 env = rata.rex.Env()
 # A name the program sets, from a Python value, and a definition kept for later.
@@ -49,7 +49,7 @@ turns); make one per thread for work in parallel.
 
 `env.eval` evaluates a program and returns its value as a Python value:
 
-<!-- example: rmp/examples/python/rex.py#eval -->
+<!-- example: dev/examples/python/rex.py#eval -->
 ```python
 # One expression; its value comes back as a Python value.
 value = env.eval('{"name": "web-" + region, "port": base + 1}')
@@ -71,7 +71,7 @@ The second argument names the text in errors, as a file name would
 `env.render` renders a [TOML template](../../rex/templates.md), with its
 `{{ }}` substitutions and `{% %}` blocks, and returns the TOML:
 
-<!-- example: rmp/examples/python/rex.py#render -->
+<!-- example: dev/examples/python/rex.py#render -->
 ```python
 # A TOML template, as `rata install` renders the config.
 template = '[[service]]\nname = "WEB_{{ upper(region) }}"\nport = {{ base + 1 }}\n'
@@ -88,7 +88,7 @@ codes](../../reference/rex-errors.md)), the message, with a hint when
 there is one, and where the error is: `source` (the name given with the
 text), `line`, and `column`.
 
-<!-- example: rmp/examples/python/rex.py#fail -->
+<!-- example: dev/examples/python/rex.py#fail -->
 ```python
 # An error: rata.Error, with its code and where it is.
 try:
@@ -97,7 +97,7 @@ except rata.Error as e:
     print_error(e)
 ```
 
-<!-- example: rmp/examples/python/rex.py#error -->
+<!-- example: dev/examples/python/rex.py#error -->
 ```python
 def print_error(e: rata.Error) -> None:
     """A REX error: where it is, what is wrong, and its code."""

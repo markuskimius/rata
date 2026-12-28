@@ -2,7 +2,7 @@
 //
 //   rmp-fuzz hostile --port P --seconds N &     (examples/rmp-fuzz.rs)
 //   (cd dev/java/native && cargo build)          (rata-dev's JNI library)
-//   javac -d /tmp/fz $(find dev/java/src/main -name '*.java' ! -name module-info.java) rmp/fuzz/FuzzClient.java
+//   javac -d /tmp/fz $(find dev/java/src/main -name '*.java' ! -name module-info.java) dev/fuzz/FuzzClient.java
 //   java -Drata.dev.native=dev/java/native/target/debug/librata_dev_java.so -cp /tmp/fz FuzzClient P N
 //
 // Every attempt must end with a reply or an RmpException: any other

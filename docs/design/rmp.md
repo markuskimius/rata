@@ -139,7 +139,7 @@ implemented in rata and the RMP libraries; the protocol is a draft.
   and `rata-dev` on Maven Central (under the owner's `io.github` group;
   it grew from `rata-rmp`).
 - **Consistency**: `docs/reference/rmp-protocol.md` is the authority; a conformance suite
-  (`rmp/conformance/`, scripted frames and expected answers) runs against
+  (`dev/conformance/`, scripted frames and expected answers) runs against
   every server, every client runs against the Rust server, and a CI job
   pairs each language's client with each server.
 - **C and C++** are in `dev/c/` (see its README; it was `rmp/c/`):

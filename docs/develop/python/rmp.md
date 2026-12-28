@@ -14,7 +14,7 @@ explain the ideas behind each section, and each section here links to
 its chapter there.
 
 The complete programs are in
-[rmp/examples/python](../../../rmp/examples/python):
+[dev/examples/python](../../../dev/examples/python):
 `prices_server.py`, `prices_client.py`, `prices_async.py`, and
 `test_prices.py`.
 
@@ -22,7 +22,7 @@ The complete programs are in
 
 A service with one topic, run by hand:
 
-<!-- example: rmp/examples/python/quickstart.py#server -->
+<!-- example: dev/examples/python/quickstart.py#server -->
 ```python
 from rata.rmp import Request, Server, ServerOptions
 
@@ -39,7 +39,7 @@ server.start()  # serves on its own threads until server.stop()
 
 And a client for it:
 
-<!-- example: rmp/examples/python/quickstart.py#client -->
+<!-- example: dev/examples/python/quickstart.py#client -->
 ```python
 from rata.rmp import Client, ClientOptions
 
@@ -55,7 +55,7 @@ The rest of this chapter builds something closer to a real service.
 ([The ideas](../rmp/connecting.md).) By name, with the settings `rata
 install` wrote for PRICES:
 
-<!-- example: rmp/examples/python/prices_client.py#connect -->
+<!-- example: dev/examples/python/prices_client.py#connect -->
 ```python
 def connect() -> Client:
     """Connect to PRICES with its settings from the rata install in $RATA:
@@ -67,7 +67,7 @@ Directly, with the options written out. This connects to the same
 service; the TLS and secret settings are what connecting by name would
 have used:
 
-<!-- example: rmp/examples/python/prices_client.py#connect-direct -->
+<!-- example: dev/examples/python/prices_client.py#connect-direct -->
 ```python
 def connect_direct(port: int) -> Client:
     """The same connection, with the options written out."""
@@ -105,7 +105,7 @@ threads at once, use `AsyncClient` (or a client per thread).
 ignore=...)` sends a request and waits for its reply. Content is any value
 `json.dumps` accepts; leave it out to send none.
 
-<!-- example: rmp/examples/python/prices_client.py#price -->
+<!-- example: dev/examples/python/prices_client.py#price -->
 ```python
 def show_price(client: Client, symbol: str) -> None:
     reply = client.request("price", symbol)
@@ -129,7 +129,7 @@ To have several requests in flight, `send` them, then `recv` the replies,
 which come back in any order. Each request gets an id of its own; here,
 the symbol:
 
-<!-- example: rmp/examples/python/prices_client.py#pipeline -->
+<!-- example: dev/examples/python/prices_client.py#pipeline -->
 ```python
 def show_prices(client: Client, symbols: list[str]) -> None:
     """Send every request first, then read the replies. They may come back
@@ -152,7 +152,7 @@ exceptions: they are answers. A call waits with Python's GIL released, so
 other threads run meanwhile; `^C` takes effect when it returns (its
 timeouts bound the wait). The client's `main`:
 
-<!-- example: rmp/examples/python/prices_client.py#main -->
+<!-- example: dev/examples/python/prices_client.py#main -->
 ```python
 def main(argv: list[str]) -> int:
     try:
@@ -180,7 +180,7 @@ once, as with `asyncio.gather`, from any task on the event loop that
 connected. `request` and `send` only queue the message for that thread,
 so a service that is slow to read never blocks the event loop:
 
-<!-- example: rmp/examples/python/prices_async.py#async -->
+<!-- example: dev/examples/python/prices_async.py#async -->
 ```python
 async def main() -> int:
     try:
@@ -226,7 +226,7 @@ async def main() -> int:
 handler shares, has its own lock, because handlers run on several threads
 at once:
 
-<!-- example: rmp/examples/python/prices_server.py#state -->
+<!-- example: dev/examples/python/prices_server.py#state -->
 ```python
 class Prices:
     """The service's state. Handlers run on several threads at once, so
@@ -244,7 +244,7 @@ install`'s settings, by name (`ServerOptions.for_service("PRICES")`, see
 `server` is the program name the `info` topic reports (by default
 `rata-dev X.Y.Z (python)`, with the library's version):
 
-<!-- example: rmp/examples/python/prices_server.py#server -->
+<!-- example: dev/examples/python/prices_server.py#server -->
 ```python
 options.server = "prices-example 1.0"  # what `info` reports as the program
 server = Server(options)
@@ -258,7 +258,7 @@ content) and returns any JSON value, or `None`, for an `ok` reply; or a
 `Reply`. `Reply.failure(code, message, detail)` is a reply with one
 error:
 
-<!-- example: rmp/examples/python/prices_server.py#price -->
+<!-- example: dev/examples/python/prices_server.py#price -->
 ```python
 @server.topic("price")
 def price(req: Request) -> Reply | dict[str, Any]:
@@ -287,7 +287,7 @@ problems; `finish()` returns `None` if the request may go ahead, or the
 `Reply` to return: every error, and every warning the client didn't
 ignore.
 
-<!-- example: rmp/examples/python/prices_server.py#set -->
+<!-- example: dev/examples/python/prices_server.py#set -->
 ```python
 @server.topic("set")
 def set_price(req: Request) -> Reply | dict[str, Any] | None:
@@ -313,7 +313,7 @@ def set_price(req: Request) -> Reply | dict[str, Any] | None:
 The client shows the warnings and, if the user agrees, sends the request
 again with their codes in `ignore`:
 
-<!-- example: rmp/examples/python/prices_client.py#set -->
+<!-- example: dev/examples/python/prices_client.py#set -->
 ```python
 def set_price(client: Client, symbol: str, price: float, confirmed: bool) -> bool:
     content = {"symbol": symbol, "price": price}
@@ -341,7 +341,7 @@ so a slow `report` holds up neither the next request on the same
 connection nor other clients. Each handler takes Python's GIL while it
 runs.
 
-<!-- example: rmp/examples/python/prices_server.py#report -->
+<!-- example: dev/examples/python/prices_server.py#report -->
 ```python
 @server.topic("report", slow=True)
 def report(req: Request) -> dict[str, Any]:
@@ -358,7 +358,7 @@ handler, which takes no arguments and returns a `ServiceStatus`.
 `ServiceStatus.ok`, `.warn`, and `.error` take the summary and the
 service's own fields as keywords:
 
-<!-- example: rmp/examples/python/prices_server.py#status -->
+<!-- example: dev/examples/python/prices_server.py#status -->
 ```python
 @server.status
 def status() -> ServiceStatus:
@@ -376,7 +376,7 @@ A status handler that raises, or returns something else, gives
 `fields`), or raises `RmpError`: `unknown_topic` if the service has no
 `status` topic, `invalid_status` if its answer has no valid level.
 
-<!-- example: rmp/examples/python/prices_client.py#status -->
+<!-- example: dev/examples/python/prices_client.py#status -->
 ```python
 def show_status(client: Client) -> None:
     try:
@@ -414,7 +414,7 @@ install`'s settings, on both ends. Written out:
 each test, on a free port with no TLS or secret, and checks each topic
 through a client:
 
-<!-- example: rmp/examples/python/test_prices.py#test -->
+<!-- example: dev/examples/python/test_prices.py#test -->
 ```python
 class PricesTest(unittest.TestCase):
     def setUp(self) -> None:
@@ -457,7 +457,7 @@ class PricesTest(unittest.TestCase):
 ```
 
 ```sh
-cd rmp/examples/python
+cd dev/examples/python
 python -m unittest test_prices
 ```
 
@@ -469,7 +469,7 @@ which is what lets the tests run it with their own options and state.
 ([The ideas](../rmp/running-under-rata.md).) The program takes its settings
 by name, starts the server, and waits for `rata stop`:
 
-<!-- example: rmp/examples/python/prices_server.py#main -->
+<!-- example: dev/examples/python/prices_server.py#main -->
 ```python
 def main() -> None:
     server = make_server(ServerOptions.for_service("PRICES"))  # settings from $RATA

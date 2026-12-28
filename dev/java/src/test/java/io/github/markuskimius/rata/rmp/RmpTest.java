@@ -42,7 +42,7 @@ public final class RmpTest {
 
     private RmpTest() {}
 
-    /** The conformance topics (rmp/conformance/README.md) in Java. */
+    /** The conformance topics (dev/conformance/README.md) in Java. */
     static Server conformanceServer(int port, boolean secret) throws IOException {
         ServerOptions o = new ServerOptions().service(secret ? "JAVA_SECRET" : "JAVA").listen("127.0.0.1:" + port)
                 .maxMessage(65536).maxInflight(4).handshakeTimeout(Duration.ofSeconds(2));
@@ -459,7 +459,7 @@ public final class RmpTest {
                 }
             });
             test("client: an async timeout is an RmpException", () -> {
-                // Found by rmp/fuzz/FuzzClient.java: requestAsync used to fail
+                // Found by dev/fuzz/FuzzClient.java: requestAsync used to fail
                 // with java.util.concurrent.TimeoutException.
                 try (Client c = Client.connect(new ClientOptions("127.0.0.1", ports[0]).requestTimeout(Duration.ofMillis(100)))) {
                     try {

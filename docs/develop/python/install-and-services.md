@@ -11,7 +11,7 @@ and `rata start` of its own. [Services](../../services/README.md)
 explains what rata does with services; this chapter shows the calls.
 
 The program is
-[rmp/examples/python/services.py](../../../rmp/examples/python/services.py).
+[dev/examples/python/services.py](../../../dev/examples/python/services.py).
 Run it with `RATA` set to the install:
 
 ```sh
@@ -24,7 +24,7 @@ python services.py start WORKER
 Everything starts from a `rata.Install`, which `Install.open` makes from
 a root folder, or from `$RATA` when it is given none:
 
-<!-- example: rmp/examples/python/services.py#main -->
+<!-- example: dev/examples/python/services.py#main -->
 ```python
 def main(argv: list[str]) -> int:
     try:
@@ -71,7 +71,7 @@ Several threads may use one install at once.
 The configuration has two kinds of entries: services rata runs (with a
 `start` command), and remote services, reached over RMP:
 
-<!-- example: rmp/examples/python/services.py#list -->
+<!-- example: dev/examples/python/services.py#list -->
 ```python
 def list_services(inst: rata.Install) -> None:
     """The services in service.toml: the ones rata runs, then remote ones."""
@@ -101,7 +101,7 @@ else it raises `unknown_service`, `ambiguous_service`, or
 status`](../../services/starting-and-stopping.md#rata-status) does, for the
 services named, or all of them:
 
-<!-- example: rmp/examples/python/services.py#status -->
+<!-- example: dev/examples/python/services.py#status -->
 ```python
 def status(inst: rata.Install) -> int:
     """Whether each service is running: from the processes, as `rata status`."""
@@ -132,7 +132,7 @@ Asking takes up to 3 seconds for a service that doesn't answer, so use
 `rata stop`, and `rata restart`](../../services/starting-and-stopping.md)
 do, and report what happened to each service:
 
-<!-- example: rmp/examples/python/services.py#act -->
+<!-- example: dev/examples/python/services.py#act -->
 ```python
 def act(inst: rata.Install, action: str, name: str) -> int:
     """Start, stop, or restart one service, as `rata start NAME` does."""

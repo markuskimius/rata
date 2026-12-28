@@ -10,7 +10,7 @@ jobs](../../jobs/README.md) as `rata job` does, and run or stop a job.
 This chapter builds `Jobs`, which does each.
 
 The program is
-[rmp/examples/java/Jobs.java](../../../rmp/examples/java/Jobs.java). It
+[dev/examples/java/Jobs.java](../../../dev/examples/java/Jobs.java). It
 opens the install in `$RATA` as [the previous
 chapter](install-and-services.md#opening-an-install) does:
 
@@ -19,7 +19,7 @@ java --enable-native-access=ALL-UNNAMED -cp rata-dev-0.11.0.jar Jobs.java
 java --enable-native-access=ALL-UNNAMED -cp rata-dev-0.11.0.jar Jobs.java run BACKUP
 ```
 
-<!-- example: rmp/examples/java/Jobs.java#imports -->
+<!-- example: dev/examples/java/Jobs.java#imports -->
 ```java
 import io.github.markuskimius.rata.Install;
 import io.github.markuskimius.rata.RataException;
@@ -37,7 +37,7 @@ checks](../../monitoring/health-checks.md). `inst.monLevel()` gives the
 result, the system's level, and `inst.monDocument()` the whole of what
 `rata mon --json` prints:
 
-<!-- example: rmp/examples/java/Jobs.java#monitor -->
+<!-- example: dev/examples/java/Jobs.java#monitor -->
 ```java
 /** The system's level, and the summary from the monitor's document. */
 static void monitor(Install inst) {
@@ -100,7 +100,7 @@ instant in this system's time zone. `RataTime.parse` throws
 each job with its schedule, next run, last run, and checks. RATA_CRON
 serves the same on its `status` topic.
 
-<!-- example: rmp/examples/java/Jobs.java#jobs -->
+<!-- example: dev/examples/java/Jobs.java#jobs -->
 ```java
 /** The jobs' level and summary, from `rata job --json`'s document. */
 static void jobs(Install inst) {
@@ -120,7 +120,7 @@ case), else the call throws `unknown_job` or `ambiguous_job`.
 start`](../../jobs/rata-job.md#rata-job-start) does, and can wait for it
 to end:
 
-<!-- example: rmp/examples/java/Jobs.java#run -->
+<!-- example: dev/examples/java/Jobs.java#run -->
 ```java
 /** Run a job, as `rata job start --wait` does, and exit with its exit code. */
 static int run(Install inst, String name) {
@@ -160,7 +160,7 @@ stop`](../../jobs/rata-job.md#rata-job-stop) does, and waits until its
 end is recorded. It returns true if it stopped a run, false if none was
 going:
 
-<!-- example: rmp/examples/java/Jobs.java#stop -->
+<!-- example: dev/examples/java/Jobs.java#stop -->
 ```java
 /** Stop a job's run, if one is going. */
 static int stop(Install inst, String name) {

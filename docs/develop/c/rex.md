@@ -10,7 +10,7 @@ expression a user wrote, or render a TOML template, with the same code as
 `rata install`. This chapter builds `rex`, which does both and shows an
 error. It is the C side of [Embedding REX](../rust/embedding-rex.md).
 
-The program is [rmp/examples/c/rex.c](../../../rmp/examples/c/rex.c).
+The program is [dev/examples/c/rex.c](../../../dev/examples/c/rex.c).
 Build it as [Getting started](getting-started.md#building) shows:
 
 ```sh
@@ -22,7 +22,7 @@ cc rex.c $(pkg-config --cflags --libs rata_static) -o rex
 A `rata_rex` is an environment: the built-in functions, and the names a
 program gives it:
 
-<!-- example: rmp/examples/c/rex.c#env -->
+<!-- example: dev/examples/c/rex.c#env -->
 ```c
 rata_rex *rex = rata_rex_new();
 /* A name the program sets, from JSON, and a definition kept for later. */
@@ -46,7 +46,7 @@ guard it. Release it with `rata_rex_free`.
 `rata_rex_eval` evaluates a program and returns its value as compact JSON
 text, which the caller releases with `rata_string_free`:
 
-<!-- example: rmp/examples/c/rex.c#eval -->
+<!-- example: dev/examples/c/rex.c#eval -->
 ```c
 /* One expression; its value comes back as JSON text. */
 char *json = rata_rex_eval(rex, "{\"name\": \"web-\" + region, \"port\": base + 1}", "expr", &err);
@@ -67,7 +67,7 @@ The third argument names the text in errors, as a file name would
 `rata_rex_render` renders a [TOML template](../../rex/templates.md), with
 its `{{ }}` substitutions and `{% %}` blocks, and returns the TOML:
 
-<!-- example: rmp/examples/c/rex.c#render -->
+<!-- example: dev/examples/c/rex.c#render -->
 ```c
 /* A TOML template, as `rata install` renders the config. */
 const char *template_text = "[[service]]\n"
@@ -88,13 +88,13 @@ codes](../../reference/rex-errors.md)), the message, with a hint when
 there is one, and where the error is: the source's name, line, and
 column.
 
-<!-- example: rmp/examples/c/rex.c#fail -->
+<!-- example: dev/examples/c/rex.c#fail -->
 ```c
 /* An error: NULL, with the error filled in. */
 if (!rata_rex_eval(rex, "base + \"x\"", "bad", &err)) print_error(&err);
 ```
 
-<!-- example: rmp/examples/c/rex.c#error -->
+<!-- example: dev/examples/c/rex.c#error -->
 ```c
 /* A REX error: where it is, what is wrong, and its code. */
 static void print_error(const rata_error *err) {

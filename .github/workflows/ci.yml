@@ -382,15 +382,15 @@ jobs:
         working-directory: dev/js
       - run: cargo build --locked
         working-directory: dev/java/native
-      # The clients against a server that answers wrongly (rmp/fuzz/).
+      # The clients against a server that answers wrongly (dev/fuzz/).
       - name: Clients
         run: |
           target/release/examples/rmp-fuzz hostile --drive --seconds 30
           target/release/examples/rmp-fuzz hostile --port 47951 --seconds 150 &
           sleep 2
-          python rmp/fuzz/client.py 47951 30
-          node rmp/fuzz/client.mjs 47951 30
-          javac -d /tmp/fz $(find dev/java/src/main -name '*.java' ! -name module-info.java) rmp/fuzz/FuzzClient.java
+          python dev/fuzz/client.py 47951 30
+          node dev/fuzz/client.mjs 47951 30
+          javac -d /tmp/fz $(find dev/java/src/main -name '*.java' ! -name module-info.java) dev/fuzz/FuzzClient.java
           java -Drata.dev.native=dev/java/native/target/debug/librata_dev_java.so -cp /tmp/fz FuzzClient 47951 30
       - uses: actions/upload-artifact@v7
         if: failure()

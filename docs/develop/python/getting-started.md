@@ -143,7 +143,7 @@ rata ships answers the `status` topic ([The status topic](../../rmp/status.md)),
 and so can yours. The program asks `RATA_MONITOR`, the monitor, unless it
 is given another name:
 
-<!-- example: rmp/examples/python/monitor_status.py#program -->
+<!-- example: dev/examples/python/monitor_status.py#program -->
 ```python
 import sys
 
@@ -204,7 +204,7 @@ NOPE: unknown service "NOPE" (RMP services: RATA_MONITOR, RATA_CRON, PRICES) (in
 line ([Trying services with rmp test](../../rmp/rmp-test.md)).
 
 The program is in
-[rmp/examples/python](../../../rmp/examples/python/monitor_status.py), and
+[dev/examples/python](../../../dev/examples/python/monitor_status.py), and
 the library's tests run it against a service under rata.
 
 ## A project

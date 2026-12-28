@@ -126,7 +126,7 @@ prints it: the monitor, RATA_MONITOR, unless you name another. It needs
 `RATA` set to the install (the folder `rata init` made), with the service
 running. It uses RMP; the next chapters read an install directly.
 
-<!-- example: rmp/examples/c/monitor_status.c#main -->
+<!-- example: dev/examples/c/monitor_status.c#main -->
 ```c
 #include <stdio.h>
 #include <string.h>
@@ -185,7 +185,7 @@ with 1 when it could not ask: `RATA` not set, a name the install doesn't
 have, or a service that isn't running (`connect_failed`).
 
 The program and its build files are in
-[rmp/examples/c](../../../rmp/examples/c): `monitor_status.c`,
+[dev/examples/c](../../../dev/examples/c): `monitor_status.c`,
 `Makefile`, and `CMakeLists.txt`. Copy the three into a folder of their
 own to build them.
 
