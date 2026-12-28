@@ -4,3 +4,6 @@
 .DS_Store
 /fuzz-failures
 __pycache__/
+
+# Packages downloaded or packed by hand (npm pack, release artifacts)
+/*.tgz
