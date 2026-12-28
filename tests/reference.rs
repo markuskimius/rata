@@ -109,7 +109,14 @@ fn help_of(program: &str, args: &[&str]) -> Help {
         "{program} {args:?}: {}",
         String::from_utf8_lossy(&out.stderr)
     );
-    parse_help(&String::from_utf8(out.stdout).unwrap().replace("\r\n", "\n"))
+    let h = parse_help(&String::from_utf8(out.stdout).unwrap().replace("\r\n", "\n"));
+    // Named as the book names it on every platform (no `.exe` on Windows).
+    assert!(
+        h.usage.is_empty() || h.usage == program || h.usage.starts_with(&format!("{program} ")),
+        "{program} {args:?}: usage names the program otherwise: {}",
+        h.usage
+    );
+    h
 }
 
 fn parse_help(text: &str) -> Help {
@@ -118,12 +125,9 @@ fn parse_help(text: &str) -> Help {
     for l in text.lines() {
         if let Some(u) = l.strip_prefix("Usage: ") {
             if h.usage.is_empty() {
-                // On Windows, clap names the program with its `.exe`.
-                let u = u.trim();
-                h.usage = match u.split_once(' ') {
-                    Some((prog, rest)) => format!("{} {rest}", prog.trim_end_matches(".exe")),
-                    None => u.trim_end_matches(".exe").to_string(),
-                };
+                // Taken as printed: the programs name themselves `rata` and
+                // `rmp` on every platform, never `rata.exe`.
+                h.usage = u.trim().to_string();
             }
             block = "";
             continue;
@@ -285,9 +289,6 @@ fn help_parsing() {
     );
     assert_eq!(h.usage, "x run [OPTIONS] <A>");
     assert_eq!(h.commands, ["one"]);
-    // Windows: the program's `.exe` is dropped.
-    let w = parse_help("Usage: rata.exe job start [OPTIONS] <NAME>...\n");
-    assert_eq!(w.usage, "rata job start [OPTIONS] <NAME>...");
     assert_eq!(
         h.options,
         [

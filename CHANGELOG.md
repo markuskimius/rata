@@ -6,6 +6,11 @@ follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Fixed
+
+- On Windows, usage lines in `rmp`'s help say `rmp`, not `rmp.exe`, as
+  `rata`'s do since 0.12.0.
+
 ## [0.12.0] - 2026-12-27
 
 ### Added

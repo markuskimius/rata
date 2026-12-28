@@ -8,6 +8,3 @@ LICENSE-APACHE
 /target
 *.so
 *.pyd
-/target
-*.so
-*.pyd

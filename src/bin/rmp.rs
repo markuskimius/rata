@@ -37,6 +37,9 @@ that use it in docs/develop/README.md.";
 #[derive(Parser)]
 #[command(
     name = "rmp",
+    // Always `rmp` in usage lines, never `rmp.exe`: clap would name the
+    // program after the file run.
+    bin_name = "rmp",
     version,
     about = "Tools for RMP, the rata messaging protocol"
 )]
@@ -368,6 +371,24 @@ fn conformance_server(port: u16) -> u8 {
                 port.wrapping_add(1)
             );
             3
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use clap::CommandFactory;
+
+    #[test]
+    fn usage_names_the_program_rmp_whatever_the_file_is_called() {
+        for argv0 in ["rmp", "/usr/local/bin/rmp", r"C:\tools\rmp.exe", "rmp.exe"] {
+            let e = Cli::command()
+                .try_get_matches_from([argv0, "test", "--help"])
+                .unwrap_err();
+            let text = e.render().to_string();
+            assert!(text.contains("Usage: rmp test "), "{argv0}: {text}");
+            assert!(!text.contains("rmp.exe"), "{argv0}: {text}");
         }
     }
 }
