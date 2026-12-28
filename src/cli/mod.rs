@@ -302,6 +302,9 @@ different arguments. Exit status is 0 if the config is valid, 3 if not.";
 #[derive(Parser, Debug)]
 #[command(
     name = "rata",
+    // Always `rata` in usage lines, never `rata.exe`: clap would name the
+    // program after the file run, and `rata help` builds the same text.
+    bin_name = "rata",
     version,
     about = "Start, stop, and monitor long-running services",
     override_usage = "rata <COMMAND> [OPTIONS]",
@@ -1019,5 +1022,22 @@ mod tests {
     #[test]
     fn clap_definition_is_valid() {
         Cli::command().debug_assert();
+    }
+
+    #[test]
+    fn usage_names_the_program_rata_whatever_the_file_is_called() {
+        for argv0 in [
+            "rata",
+            "/usr/local/bin/rata",
+            r"C:\tools\rata.exe",
+            "rata.exe",
+        ] {
+            let e = Cli::command()
+                .try_get_matches_from([argv0, "job", "start", "--help"])
+                .unwrap_err();
+            let text = e.render().to_string();
+            assert!(text.contains("Usage: rata job start "), "{argv0}: {text}");
+            assert!(!text.contains("rata.exe"), "{argv0}: {text}");
+        }
     }
 }

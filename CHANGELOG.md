@@ -29,6 +29,8 @@ follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - `rata help` takes a subcommand: `rata help job start` and `rata help
   cert new` show the same help as `--help` on that subcommand (it was a
   usage error). An unknown word is still a usage error (exit status 3).
+- On Windows, usage lines in rata's help say `rata`, as the book does,
+  not `rata.exe`.
 - Repository: the RMP conformance suite moved from `rmp/conformance/` to
   `dev/conformance/`, beside the rata-dev libraries, as did the book's
   example programs (`dev/examples/`, was `rmp/examples/`) and the clients'
