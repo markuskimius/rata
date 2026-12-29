@@ -1,7 +1,7 @@
-# Appendix H. Index
+# Appendix I. Index
 
 <!-- nav -->
-[← Appendix G. Glossary](glossary.md) · [Contents](README.md)
+[← Appendix H. Glossary](glossary.md) · [Contents](README.md)
 <!-- /nav -->
 
 Where each term is explained. Terms in the [glossary](glossary.md) are
@@ -276,5 +276,5 @@ defined there too.
 - **Worker pool**: [Slow work](develop/rmp/slow-work.md), [glossary](glossary.md#worker-pool)
 
 <!-- nav -->
-[← Appendix G. Glossary](glossary.md) · [Contents](README.md)
+[← Appendix H. Glossary](glossary.md) · [Contents](README.md)
 <!-- /nav -->

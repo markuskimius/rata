@@ -1,7 +1,7 @@
-# Appendix G. Glossary
+# Appendix H. Glossary
 
 <!-- nav -->
-[← Appendix F. Contributing](contributing.md) · [Contents](README.md) · [Appendix H. Index →](term-index.md)
+[← Appendix G. Contributing](contributing.md) · [Contents](README.md) · [Appendix I. Index →](term-index.md)
 <!-- /nav -->
 
 Terms used in this book, in alphabetical order. Each says where it is
@@ -446,5 +446,5 @@ The threads that run slow handlers (`workers`, 2 by default). See
 [Slow work](develop/rmp/slow-work.md).
 
 <!-- nav -->
-[← Appendix F. Contributing](contributing.md) · [Contents](README.md) · [Appendix H. Index →](term-index.md)
+[← Appendix G. Contributing](contributing.md) · [Contents](README.md) · [Appendix I. Index →](term-index.md)
 <!-- /nav -->

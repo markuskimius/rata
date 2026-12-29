@@ -1,7 +1,7 @@
 # Appendix E. Design: RMP, the rata messaging protocol
 
 <!-- nav -->
-[← Appendix D. Design: rex and `rata install`](rex.md) · [Contents](../README.md) · [Appendix F. Contributing →](../contributing.md)
+[← Appendix D. Design: rex and `rata install`](rex.md) · [Contents](../README.md) · [Appendix F. Design: clusters, roles, and failover →](cluster.md)
 <!-- /nav -->
 
 Why RMP is shaped the way it is. The protocol itself is in
@@ -157,5 +157,5 @@ implemented in rata and the RMP libraries; the protocol is a draft.
 - Linux measurements on tuned machines.
 
 <!-- nav -->
-[← Appendix D. Design: rex and `rata install`](rex.md) · [Contents](../README.md) · [Appendix F. Contributing →](../contributing.md)
+[← Appendix D. Design: rex and `rata install`](rex.md) · [Contents](../README.md) · [Appendix F. Design: clusters, roles, and failover →](cluster.md)
 <!-- /nav -->

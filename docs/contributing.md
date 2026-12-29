@@ -1,7 +1,7 @@
-# Appendix F. Contributing
+# Appendix G. Contributing
 
 <!-- nav -->
-[← Appendix E. Design: RMP, the rata messaging protocol](design/rmp.md) · [Contents](README.md) · [Appendix G. Glossary →](glossary.md)
+[← Appendix F. Design: clusters, roles, and failover](design/cluster.md) · [Contents](README.md) · [Appendix H. Glossary →](glossary.md)
 <!-- /nav -->
 
 rata is developed at
@@ -102,5 +102,5 @@ Other parts of the book are tied to tests too: every example in
 configuration parsers.
 
 <!-- nav -->
-[← Appendix E. Design: RMP, the rata messaging protocol](design/rmp.md) · [Contents](README.md) · [Appendix G. Glossary →](glossary.md)
+[← Appendix F. Design: clusters, roles, and failover](design/cluster.md) · [Contents](README.md) · [Appendix H. Glossary →](glossary.md)
 <!-- /nav -->

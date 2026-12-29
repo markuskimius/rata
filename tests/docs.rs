@@ -248,6 +248,7 @@ const BOOK: &[(Kind, &str, Option<&str>, &[Group])] = &[
                 "design/cron.md",
                 "design/rex.md",
                 "design/rmp.md",
+                "design/cluster.md",
                 "contributing.md",
                 "glossary.md",
                 "term-index.md",

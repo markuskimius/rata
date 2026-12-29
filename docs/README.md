@@ -159,7 +159,8 @@ place to start.
 - [Appendix C. Design: scheduled jobs (RATA_CRON)](design/cron.md)
 - [Appendix D. Design: rex and `rata install`](design/rex.md)
 - [Appendix E. Design: RMP, the rata messaging protocol](design/rmp.md)
-- [Appendix F. Contributing](contributing.md)
-- [Appendix G. Glossary](glossary.md)
-- [Appendix H. Index](term-index.md)
+- [Appendix F. Design: clusters, roles, and failover](design/cluster.md)
+- [Appendix G. Contributing](contributing.md)
+- [Appendix H. Glossary](glossary.md)
+- [Appendix I. Index](term-index.md)
 <!-- /toc -->
