@@ -1,4 +1,4 @@
-//! The monitor's cluster topics on the wire: between [`machine`]'s types
+//! The monitor's cluster topics on the wire: between [`machine`](super::machine)'s types
 //! and RMP requests and replies.
 //!
 //! Every topic, its content, and its replies are in the rata book's
