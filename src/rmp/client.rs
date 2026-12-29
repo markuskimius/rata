@@ -78,6 +78,25 @@ pub struct ClientOptions {
     /// The partition letter for generated ids (default: `RMP_PARTITION`,
     /// or `A`).
     pub partition: Option<char>,
+    /// In a cluster: which node's copy of the service to connect to,
+    /// sent as `Rmp-Node-Want` (`None` sends nothing). With `primary`, a
+    /// server that says it isn't on the PRIMARY node is refused, and so
+    /// is one with an epoch below `min_epoch`.
+    pub want: Option<super::node::Want>,
+    /// Other places the service may be (host and port), tried in order
+    /// after `host` and `port` until one serves what `want` asks for. In
+    /// a cluster, the service's other nodes.
+    pub alternates: Vec<(String, u16)>,
+    /// The lowest epoch a primary may have: a server that reports a
+    /// lower one is a stale primary, and is refused.
+    pub min_epoch: u64,
+    /// Follow the primary: when the connection ends (or a request gets
+    /// `not_primary`), a [`super::shared::SharedClient`] connects again
+    /// to whichever place serves as the primary, and new requests wait up
+    /// to this long meanwhile (then fail with `no_primary`). Requests in
+    /// flight when it ended fail, and are never sent again. `None`: no
+    /// reconnecting.
+    pub reconnect_timeout: Option<Duration>,
 }
 
 impl std::fmt::Debug for ClientOptions {
@@ -93,6 +112,10 @@ impl std::fmt::Debug for ClientOptions {
             .field("max_message", &self.max_message)
             .field("tuning", &self.tuning)
             .field("partition", &self.partition)
+            .field("want", &self.want)
+            .field("alternates", &self.alternates)
+            .field("min_epoch", &self.min_epoch)
+            .field("reconnect_timeout", &self.reconnect_timeout)
             .finish()
     }
 }
@@ -110,7 +133,29 @@ impl ClientOptions {
             max_message: 1 << 20,
             tuning: super::sock::Tuning::default(),
             partition: None,
+            want: None,
+            alternates: Vec::new(),
+            min_epoch: 0,
+            reconnect_timeout: None,
         }
+    }
+
+    /// Only this place's copy of the service, whatever its node's state:
+    /// `want = local`, no alternates, no reconnecting. For asking each
+    /// node's own services, as the monitor does.
+    pub fn local_only(mut self) -> ClientOptions {
+        self.want = Some(super::node::Want::Local);
+        self.alternates.clear();
+        self.reconnect_timeout = None;
+        self
+    }
+
+    /// Every place to try, in order: `host` and `port`, then
+    /// `alternates`.
+    pub fn places(&self) -> Vec<(String, u16)> {
+        let mut v = vec![(self.host.clone(), self.port)];
+        v.extend(self.alternates.iter().cloned());
+        v
     }
 
     /// Options for connecting to the service `name` (matched as `rata`
@@ -224,6 +269,13 @@ pub struct Client {
     rng: u64,
     opts: ClientOptions,
     challenged: bool,
+    /// The server's node, from its `Rmp-Node` header.
+    node: Option<super::node::NodeInfo>,
+    /// Where it connected (one of the options' places).
+    place: (String, u16),
+    /// Following the primary: the connection ended, or the server said
+    /// it isn't the primary; the next request connects again.
+    broken: bool,
 }
 
 /// Turn an I/O error into a library error, recognizing TLS failures.
@@ -275,8 +327,44 @@ pub(crate) fn io_error(e: io::Error, during: &str, tls: bool) -> Error {
 
 impl Client {
     /// Connect, upgrade to WebSocket, and answer the challenge if the
-    /// service sends one.
+    /// service sends one. With `alternates`, tries each place in turn
+    /// until one serves what `want` asks for; with `want = primary`, fails
+    /// with `no_primary` if none does.
     pub fn connect(opts: ClientOptions) -> Result<Client, Error> {
+        use super::node::Want;
+        if opts.alternates.is_empty() {
+            let place = (opts.host.clone(), opts.port);
+            return Client::connect_to(opts.clone(), place, opts);
+        }
+        let mut why = Vec::new();
+        let mut last = None;
+        for place in opts.places() {
+            match Client::connect_to(opts.clone(), place.clone(), opts.clone()) {
+                Ok(c) => return Ok(c),
+                Err(e) => {
+                    why.push(format!("{}:{}: {}", place.0, place.1, e.message));
+                    last = Some(e);
+                }
+            }
+        }
+        match (opts.want, last) {
+            (Some(Want::Primary), _) | (_, None) => Err(Error::new(
+                code::NO_PRIMARY,
+                format!("no place serves the primary ({})", why.join("; ")),
+            )),
+            (_, Some(e)) => Err(e),
+        }
+    }
+
+    /// Connect to one place; the client keeps `full`, the options with
+    /// every place, for reconnecting.
+    fn connect_to(
+        mut opts: ClientOptions,
+        place: (String, u16),
+        full: ClientOptions,
+    ) -> Result<Client, Error> {
+        opts.host = place.0.clone();
+        opts.port = place.1;
         let deadline = Instant::now() + opts.connect_timeout;
         let addrs: Vec<_> = (opts.host.as_str(), opts.port)
             .to_socket_addrs()
@@ -334,10 +422,25 @@ impl Client {
             rng: u64::from_ne_bytes(seed) | 1,
             opts,
             challenged: false,
+            node: None,
+            place,
+            broken: false,
         };
         c.upgrade(deadline)?;
         c.set_timeout(c.opts.request_timeout)?;
+        c.opts = full;
         Ok(c)
+    }
+
+    /// The server's node, if it is in a cluster and said
+    /// (`Rmp-Node`): its name, state, and epoch.
+    pub fn node(&self) -> Option<&super::node::NodeInfo> {
+        self.node.as_ref()
+    }
+
+    /// Where the client connected: one of the options' places.
+    pub fn place(&self) -> (&str, u16) {
+        (&self.place.0, self.place.1)
     }
 
     /// Connect to the service `name`, with its settings from the rata
@@ -365,7 +468,11 @@ impl Client {
 
     fn upgrade(&mut self, deadline: Instant) -> Result<(), Error> {
         let key = auth::b64(&self.next_rand().to_ne_bytes(), false);
-        let req = ws::request(&format!("{}:{}", self.opts.host, self.opts.port), &key);
+        let req = ws::request_wanting(
+            &format!("{}:{}", self.opts.host, self.opts.port),
+            &key,
+            self.opts.want,
+        );
         let tls = self.tls();
         self.stream
             .write_all(&req)
@@ -383,11 +490,48 @@ impl Client {
             }
             self.fill("connecting")?;
         };
-        if let Err(why) = ws::check_response(&self.inbuf[..end], &self.inbuf[end..], &key) {
+        let head = &self.inbuf[..end];
+        self.node = ws::header_of(head, super::node::NODE_HEADER)
+            .and_then(|v| super::node::NodeInfo::parse(&v));
+        if head.starts_with(b"HTTP/1.1 421") {
+            let body = String::from_utf8_lossy(&self.inbuf[end..])
+                .trim()
+                .to_string();
+            return Err(Error::new(
+                code::NOT_PRIMARY,
+                if body.is_empty() {
+                    "the server isn't on the node wanted".to_string()
+                } else {
+                    body
+                },
+            ));
+        }
+        if let Err(why) = ws::check_response(head, &self.inbuf[end..], &key) {
             return Err(Error::new(
                 code::CONNECT_FAILED,
                 format!("the server refused the upgrade: {why}"),
             ));
+        }
+        // A server that doesn't check what the client wants is checked
+        // here: one that says it isn't the primary, or is a stale one.
+        if self.opts.want == Some(super::node::Want::Primary)
+            && let Some(n) = &self.node
+        {
+            if !n.is_primary() {
+                return Err(Error::new(
+                    code::NOT_PRIMARY,
+                    format!("{} is {}, not PRIMARY", n.node, n.state),
+                ));
+            }
+            if n.epoch < self.opts.min_epoch {
+                return Err(Error::new(
+                    code::NOT_PRIMARY,
+                    format!(
+                        "{} is a stale primary (epoch {}, but {} was seen)",
+                        n.node, n.epoch, self.opts.min_epoch
+                    ),
+                ));
+            }
         }
         self.inbuf.drain(..end);
         // A service that accepts secrets sends its challenge with the
@@ -578,7 +722,69 @@ impl Client {
     }
 
     /// [`Client::request`] with warning codes to ignore.
+    ///
+    /// A client that follows the primary (the options'
+    /// `reconnect_timeout`) whose connection ended, or whose last request
+    /// got `not_primary`, first connects again to whichever place serves
+    /// as the primary, waiting up to `reconnect_timeout` (then
+    /// `no_primary`). The request that was in flight isn't sent again.
     pub fn request_ignoring<T: Serialize + ?Sized>(
+        &mut self,
+        topic: &str,
+        ignore: &[&str],
+        content: Option<&T>,
+    ) -> Result<Reply, Error> {
+        if self.broken {
+            self.reconnect()?;
+        }
+        let r = self.request_once(topic, ignore, content);
+        if self.opts.reconnect_timeout.is_some() {
+            match &r {
+                Ok(reply) if reply.error.iter().any(|i| i.code == code::NOT_PRIMARY) => {
+                    self.broken = true
+                }
+                Err(e)
+                    if e.code != code::TIMEOUT
+                        && e.code != code::INVALID_CONTENT
+                        && e.code != code::TOO_LARGE =>
+                {
+                    self.broken = true
+                }
+                _ => {}
+            }
+        }
+        r
+    }
+
+    /// Connect again, to whichever place serves as the primary now, with
+    /// an epoch at least the last one seen.
+    fn reconnect(&mut self) -> Result<(), Error> {
+        let limit = self.opts.reconnect_timeout.unwrap_or_default();
+        let deadline = Instant::now() + limit;
+        let mut opts = self.opts.clone();
+        opts.min_epoch = opts
+            .min_epoch
+            .max(self.node.as_ref().map_or(0, |n| n.epoch));
+        loop {
+            match Client::connect(opts.clone()) {
+                Ok(mut c) => {
+                    c.ids = std::mem::take(&mut self.ids);
+                    let old = std::mem::replace(self, c);
+                    old.close();
+                    return Ok(());
+                }
+                Err(e) if Instant::now() >= deadline => {
+                    return Err(Error::new(
+                        code::NO_PRIMARY,
+                        format!("reconnecting for {limit:?}: {}", e.message),
+                    ));
+                }
+                Err(_) => std::thread::sleep(Duration::from_millis(200)),
+            }
+        }
+    }
+
+    fn request_once<T: Serialize + ?Sized>(
         &mut self,
         topic: &str,
         ignore: &[&str],
@@ -651,6 +857,7 @@ impl Client {
             rng: self.rng,
             opts: self.opts,
             challenged: self.challenged,
+            node: self.node,
         }
     }
 
@@ -730,4 +937,5 @@ pub(crate) struct Parts {
     pub(crate) rng: u64,
     pub(crate) opts: ClientOptions,
     pub(crate) challenged: bool,
+    pub(crate) node: Option<super::node::NodeInfo>,
 }

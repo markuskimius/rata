@@ -835,6 +835,7 @@ pub fn install(rata: &Rata, check: bool) -> Result<Report> {
         return Ok(report);
     }
     let rendered: Vec<(&SourceFile, String)> = all.texts;
+    #[cfg(feature = "rmp")]
     let bases = all.context.bases.clone();
     #[cfg(feature = "rmp")]
     let keys = {

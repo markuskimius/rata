@@ -288,7 +288,22 @@ pub fn server_options(
             eff.cert.clone(),
             eff.secret.clone(),
         )),
+        node: None,
+        close_on_role_change: svc.close_on_role_change,
     })
+}
+
+/// In a cluster install, have the server follow this node's state
+/// ([`ServerOptions::node`]): a thread waits on the local monitor for
+/// every change. Waits up to 2 seconds for the first state. Outside a
+/// cluster (or without the `cluster` feature), changes nothing.
+pub fn follow_node(rata: &Rata, opts: &mut ServerOptions) {
+    #[cfg(feature = "cluster")]
+    if opts.node.is_none() {
+        opts.node = crate::cluster::follow::follow(rata);
+    }
+    #[cfg(not(feature = "cluster"))]
+    let _ = (rata, opts);
 }
 
 fn public_of(rata: &Rata) -> std::path::PathBuf {
@@ -344,7 +359,10 @@ pub fn client_options_for(rata: &Rata, name: &str) -> Result<ClientOptions, supe
 pub fn server_options_for(rata: &Rata, name: &str) -> Result<ServerOptions, super::Error> {
     let cfg = Config::load(rata).map_err(invalid)?;
     let svc = cfg.lookup(name).map_err(invalid)?;
-    server_options(rata, &cfg, svc, &ServerOptions::default().server).map_err(invalid)
+    let mut o =
+        server_options(rata, &cfg, svc, &ServerOptions::default().server).map_err(invalid)?;
+    follow_node(rata, &mut o);
+    Ok(o)
 }
 
 /// Options for connecting to a service by name: a remote service, or a
@@ -414,8 +432,57 @@ pub fn client_settings(
         o.max_message = n as usize;
     }
     o.tuning = tuning(&eff);
+    if let Some(w) = eff.want {
+        o.want = Some(w);
+    }
+    if cfg.remote(name).is_none() {
+        in_cluster(rata, cfg, name, &eff, &mut o);
+    }
     Ok((o, eff.cert))
 }
+
+/// A local service by name in a cluster: where its copies are (this
+/// node's first), which one the client wants, and whether it follows the
+/// primary.
+fn in_cluster(rata: &Rata, cfg: &Config, name: &str, eff: &RmpSettings, o: &mut ClientOptions) {
+    let Some(map) = crate::cluster::map::ClusterMap::load(&rata.cfg_dir()) else {
+        return;
+    };
+    if !map.is_cluster() {
+        return;
+    }
+    let Ok(svc) = cfg.lookup(name) else {
+        return;
+    };
+    // A service that moves with the role is wanted on the primary; one
+    // that runs on every node, here.
+    let want = eff.want.unwrap_or(if svc.run_in.is_some() {
+        crate::config::Want::Primary
+    } else {
+        crate::config::Want::Local
+    });
+    o.want = Some(want);
+    if want == crate::config::Want::Local {
+        return;
+    }
+    let mut others: Vec<(&String, &crate::cluster::map::NodeEntry)> = map
+        .nodes
+        .iter()
+        .filter(|(n, e)| **n != map.this_node && e.services.contains_key(&svc.name))
+        .collect();
+    others.sort_by_key(|(n, e)| (e.default_role, (*n).clone()));
+    o.alternates = others
+        .into_iter()
+        .map(|(_, e)| (e.host.clone(), e.services[&svc.name]))
+        .collect();
+    if want == crate::config::Want::Primary {
+        o.reconnect_timeout = Some(eff.reconnect_timeout.unwrap_or(DEFAULT_RECONNECT));
+    }
+}
+
+/// How long new requests wait while a client reconnects to the primary,
+/// unless `reconnect_timeout` says.
+pub const DEFAULT_RECONNECT: std::time::Duration = std::time::Duration::from_secs(30);
 
 /// The first secret of the first file matching `patterns`.
 fn first_secret(private: &Path, patterns: &[String]) -> Result<Option<String>, String> {

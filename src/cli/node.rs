@@ -10,7 +10,7 @@ use serde_json::{Value, json};
 
 use super::{EXIT_FAILED, EXIT_OK, EXIT_WARN};
 use crate::cluster::{ClusterConfig, Role};
-use crate::config::{CertSetting, Config};
+use crate::config::Config;
 use crate::env::Rata;
 use crate::error::Error;
 use crate::lock::Lock;
@@ -57,25 +57,7 @@ fn long_wait(cc: &ClusterConfig) -> Duration {
 
 /// Options for this node's cluster port, on loopback.
 fn options(rata: &Rata, cc: &ClusterConfig, wait: Duration) -> Result<ClientOptions, Error> {
-    let map = crate::cluster::map::ClusterMap::load(&rata.cfg_dir())
-        .ok_or_else(|| Error::Rmp("work/cfg/cluster.json is missing; run rata install".into()))?;
-    let me = cc
-        .node(&map.this_node)
-        .ok_or_else(|| Error::Rmp(format!("cluster.toml has no node {}", map.this_node)))?;
-    let (private, public) = crate::rmp::keys::paths(rata);
-    let mut o = ClientOptions::new("localhost", cc.cluster_port_of(me));
-    o.tls = match &me.cert {
-        Some(CertSetting::Off) => None,
-        _ => Some(
-            crate::rmp::setup::client_tls(crate::rmp::setup::Trust::Default(&public))
-                .map_err(Error::Rmp)?,
-        ),
-    };
-    o.secret =
-        crate::rmp::setup::client_secret(cc.secret.as_ref(), &private).map_err(Error::Rmp)?;
-    o.connect_timeout = Duration::from_secs(3);
-    o.request_timeout = wait;
-    Ok(o)
+    crate::cluster::local_client_options(rata, cc, wait).map_err(Error::Rmp)
 }
 
 /// Ask this node's monitor, waiting up to `connect_for` for it to come

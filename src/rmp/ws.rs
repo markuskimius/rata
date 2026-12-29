@@ -50,6 +50,8 @@ pub mod close {
     pub const AUTH_FAILED: u16 = 4001;
     /// RMP: a required `response` didn't arrive in time.
     pub const HANDSHAKE_TIMEOUT: u16 = 4002;
+    /// RMP: the node left PRIMARY, and the client wanted the primary.
+    pub const NOT_PRIMARY: u16 = 4003;
 }
 
 /// The `Sec-WebSocket-Accept` value for a key.
@@ -80,6 +82,18 @@ fn has_token(value: Option<&str>, token: &str) -> bool {
 /// Returns the response to send: `101 Switching Protocols`, or an HTTP
 /// error with the reason.
 pub fn accept(head: &[u8]) -> Result<Vec<u8>, Vec<u8>> {
+    accept_on(head, None)
+}
+
+/// [`accept`] by a server that follows its node's state (`Some`, even if
+/// the state isn't known yet): the response carries `Rmp-Node`, and a
+/// client whose `Rmp-Node-Want` the node doesn't match gets `421
+/// Misdirected Request`.
+pub fn accept_on(
+    head: &[u8],
+    node: Option<Option<&super::node::NodeInfo>>,
+) -> Result<Vec<u8>, Vec<u8>> {
+    use super::node::{NODE_HEADER, PRIMARY_HEADER, WANT_HEADER, Want, serves};
     let bad = |status: &str, why: &str| {
         format!("HTTP/1.1 {status}\r\nContent-Type: text/plain\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{why}", why.len())
             .into_bytes()
@@ -111,19 +125,68 @@ pub fn accept(head: &[u8]) -> Result<Vec<u8>, Vec<u8>> {
             "the client must offer subprotocol rmp.1+json",
         ));
     }
+    let mut extra = String::new();
+    if let Some(info) = node {
+        let want = match header(head, WANT_HEADER) {
+            None => None,
+            Some(w) => Some(Want::parse(w).ok_or_else(|| {
+                bad(
+                    "400 Bad Request",
+                    "Rmp-Node-Want must be primary, local, or any",
+                )
+            })?),
+        };
+        if let Some(i) = info {
+            extra = format!("{NODE_HEADER}: {}\r\n", i.header());
+        }
+        if let Err(why) = serves(info, want) {
+            let hint = info
+                .and_then(|i| i.primary.as_ref())
+                .map(|p| format!("{PRIMARY_HEADER}: {p}\r\n"))
+                .unwrap_or_default();
+            return Err(format!(
+                "HTTP/1.1 421 Misdirected Request\r\n{extra}{hint}Content-Type: text/plain\r\n\
+                 Content-Length: {}\r\nConnection: close\r\n\r\n{why}",
+                why.len()
+            )
+            .into_bytes());
+        }
+    }
     Ok(format!(
         "HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\n\
-         Sec-WebSocket-Accept: {}\r\nSec-WebSocket-Protocol: {SUBPROTOCOL}\r\n\r\n",
+         Sec-WebSocket-Accept: {}\r\nSec-WebSocket-Protocol: {SUBPROTOCOL}\r\n{extra}\r\n",
         accept_key(key)
     )
     .into_bytes())
 }
 
+/// Which copy of a service the upgrade request `head` wants, if it says
+/// (an invalid value is refused by [`accept_on`]).
+pub fn wanted(head: &[u8]) -> Option<super::node::Want> {
+    let head = std::str::from_utf8(head).ok()?;
+    header(head, super::node::WANT_HEADER).and_then(super::node::Want::parse)
+}
+
+/// A header of an HTTP head (request or response), by name.
+pub fn header_of(head: &[u8], name: &str) -> Option<String> {
+    let head = String::from_utf8_lossy(head);
+    header(&head, name).map(str::to_string)
+}
+
 /// A client's upgrade request.
 pub fn request(host: &str, key: &str) -> Vec<u8> {
+    request_wanting(host, key, None)
+}
+
+/// A client's upgrade request, saying which copy of the service it wants
+/// (`Rmp-Node-Want`).
+pub fn request_wanting(host: &str, key: &str, want: Option<super::node::Want>) -> Vec<u8> {
+    let want = want
+        .map(|w| format!("{}: {}\r\n", super::node::WANT_HEADER, w.as_str()))
+        .unwrap_or_default();
     format!(
         "GET / HTTP/1.1\r\nHost: {host}\r\nUpgrade: websocket\r\nConnection: Upgrade\r\n\
-         Sec-WebSocket-Key: {key}\r\nSec-WebSocket-Version: 13\r\nSec-WebSocket-Protocol: {SUBPROTOCOL}\r\n\r\n"
+         Sec-WebSocket-Key: {key}\r\nSec-WebSocket-Version: 13\r\nSec-WebSocket-Protocol: {SUBPROTOCOL}\r\n{want}\r\n"
     )
     .into_bytes()
 }
@@ -376,6 +439,45 @@ mod tests {
         assert_eq!(
             check_response(&resp[..rend], &[], "dGhlIHNhbXBsZSBub25jZQ=="),
             Ok(())
+        );
+    }
+
+    #[test]
+    fn a_node_refuses_clients_that_want_another() {
+        use crate::rmp::node::{NodeInfo, Want};
+        let req = |want: Option<Want>| request_wanting("x", "dGhlIHNhbXBsZSBub25jZQ==", want);
+        let mut info = NodeInfo::parse("cluster=C; node=NY2; state=SECONDARY; epoch=4").unwrap();
+        info.primary = Some("NY1".into());
+        let refused =
+            String::from_utf8(accept_on(&req(Some(Want::Primary)), Some(Some(&info))).unwrap_err())
+                .unwrap();
+        assert!(
+            refused.starts_with("HTTP/1.1 421 Misdirected Request\r\n"),
+            "{refused}"
+        );
+        assert!(
+            refused.contains("\r\nRmp-Node: cluster=C; node=NY2; state=SECONDARY; epoch=4\r\n")
+        );
+        assert!(refused.contains("\r\nRmp-Primary: NY1\r\n"));
+        assert!(refused.ends_with("NY2 is SECONDARY, not PRIMARY; the primary is NY1"));
+        for w in [None, Some(Want::Local), Some(Want::Any)] {
+            let ok = accept_on(&req(w), Some(Some(&info))).unwrap();
+            let end = head_end(&ok).unwrap();
+            assert_eq!(
+                header_of(&ok[..end], "Rmp-Node").as_deref(),
+                Some("cluster=C; node=NY2; state=SECONDARY; epoch=4")
+            );
+        }
+        // A server that follows no node ignores what the client wants.
+        assert!(accept_on(&req(Some(Want::Primary)), None).is_ok());
+        assert!(accept_on(&req(Some(Want::Primary)), Some(None)).is_err());
+        let bad = b"GET / HTTP/1.1\r\nHost: x\r\nUpgrade: websocket\r\nConnection: Upgrade\r\n\
+                    Sec-WebSocket-Key: a\r\nSec-WebSocket-Version: 13\r\nSec-WebSocket-Protocol: rmp.1+json\r\n\
+                    Rmp-Node-Want: nearest\r\n\r\n";
+        assert!(
+            String::from_utf8(accept_on(bad, Some(None)).unwrap_err())
+                .unwrap()
+                .starts_with("HTTP/1.1 400")
         );
     }
 

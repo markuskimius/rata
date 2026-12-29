@@ -318,6 +318,45 @@ pub struct RmpSettings {
     pub realtime: Option<u8>,
     /// Lock the service's memory (local only; Linux).
     pub lock_memory: Option<bool>,
+    /// In a cluster: which node's copy of the service a client wants.
+    pub want: Option<Want>,
+    /// In a cluster: how long a client's new requests wait while it
+    /// reconnects to the primary.
+    pub reconnect_timeout: Option<Duration>,
+}
+
+/// Which node's copy of a service a client wants, in a cluster
+/// (`Rmp-Node-Want`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum Want {
+    /// The copy on the PRIMARY node, followed across failovers (the
+    /// default in a cluster).
+    Primary,
+    /// The copy on the node the client connects to, whatever its state.
+    Local,
+    /// Any copy that is running.
+    Any,
+}
+
+impl Want {
+    /// `primary`, `local`, or `any`.
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Want::Primary => "primary",
+            Want::Local => "local",
+            Want::Any => "any",
+        }
+    }
+
+    /// Parse `primary`, `local`, or `any` (any case).
+    pub fn parse(s: &str) -> Option<Want> {
+        match s.trim().to_ascii_lowercase().as_str() {
+            "primary" => Some(Want::Primary),
+            "local" => Some(Want::Local),
+            "any" => Some(Want::Any),
+            _ => None,
+        }
+    }
 }
 
 macro_rules! each_setting {
@@ -342,7 +381,9 @@ macro_rules! each_setting {
             workers,
             cpu,
             realtime,
-            lock_memory
+            lock_memory,
+            want,
+            reconnect_timeout
         )
     };
 }
@@ -478,6 +519,8 @@ macro_rules! with_settings {
             cpu: Option<Spanned<toml::Value>>,
             realtime: Option<Spanned<toml::Value>>,
             lock_memory: Option<Spanned<toml::Value>>,
+            want: Option<Spanned<toml::Value>>,
+            reconnect_timeout: Option<Spanned<toml::Value>>,
         }
 
         impl $name {
@@ -503,6 +546,8 @@ macro_rules! with_settings {
                     ("cpu", &self.cpu),
                     ("realtime", &self.realtime),
                     ("lock_memory", &self.lock_memory),
+                    ("want", &self.want),
+                    ("reconnect_timeout", &self.reconnect_timeout),
                 ]
                 .into_iter()
                 .filter_map(|(n, v)| v.as_ref().map(|v| (n, v)))
@@ -685,6 +730,14 @@ fn setting_value(
         "quickack" => settings.quickack = Some(flag(v)?),
         "busy_poll" => settings.busy_poll = Some(flag(v)?),
         "lock_memory" => settings.lock_memory = Some(flag(v)?),
+        "reconnect_timeout" => settings.reconnect_timeout = Some(dur(v)?),
+        "want" => {
+            settings.want = Some(
+                v.as_str()
+                    .and_then(Want::parse)
+                    .ok_or_else(|| "expected \"primary\", \"local\", or \"any\"".to_string())?,
+            )
+        }
         "realtime" => {
             settings.realtime = Some(match v {
                 V::Boolean(false) => 0,

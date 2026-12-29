@@ -47,6 +47,8 @@ impl Status {
             &format!("rata-cron {}", env!("CARGO_PKG_VERSION")),
         )
         .map_err(Error::Rmp)?;
+        let mut opts = opts;
+        crate::rmp::setup::follow_node(rata, &mut opts);
         let addrs = opts.listen.clone();
         let doc: Arc<Mutex<Arc<[u8]>>> = Arc::new(Mutex::new(Arc::from(&b"null"[..])));
         let mut topics = Topics::new();

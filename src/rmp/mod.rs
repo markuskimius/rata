@@ -25,6 +25,7 @@ pub mod conformance;
 pub mod id;
 pub mod keys;
 pub mod msg;
+pub mod node;
 pub mod owner;
 pub mod pki;
 pub mod sched;

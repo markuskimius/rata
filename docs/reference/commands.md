@@ -624,8 +624,9 @@ with `--json`). The reply's warnings and errors go to standard error as
 | `--secret FILE` | Prove this secret file instead of the service's. A bare name is in `work/private`; a path is used as it is |
 | `--cert FILE` | Trust only this authority certificate instead of the service's setting. A bare name is in `work/public`. Can't be used with `--plain` |
 | `--plain` | Connect without TLS |
+| `--want WHICH` | In a cluster: which node's copy of the service, `primary`, `local` (this node's only), or `any`, instead of the service's `want` |
 | `--json` | Print the reply's content on one line, as received |
-| `-v`, `--verbose` | Also print the connection (address, TLS, time to connect), whether a secret was asked for and proved, and the reply's status, time, and id, to standard error |
+| `-v`, `--verbose` | Also print the connection (where, address, TLS, time to connect), the server's node and state in a cluster, whether a secret was asked for and proved, and the reply's status, time, and id, to standard error |
 
 Exit code: 0 if the reply's status is `ok`; 1 if it is `warn` (the
 request was not carried out: send it again with `--ignore CODE` for each

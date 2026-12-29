@@ -137,6 +137,8 @@ in a `[[service]]`. "Local" settings apply only to services rata runs;
 | `cpu` | integer or array of integers | none | `[2, 3]` | Local; Linux. Pin the network threads to these CPUs (0 to 1023), one per thread in order |
 | `realtime` | integer or `false` | `false` | `50` | Local; Linux. Run the network thread under `SCHED_FIFO` at this priority, 1 to 99. Needs `CAP_SYS_NICE` or an `rtprio` limit |
 | `lock_memory` | boolean | `false` | `true` | Local; Linux. Lock the service's memory so it is never paged out. Needs `CAP_IPC_LOCK` or a `memlock` limit |
+| `want` | string | in a cluster: `"primary"` for a service with a `run_in`, `"local"` for one without | `"local"` | Clients. In a [cluster](../design/cluster.md), which node's copy of the service a client by name connects to: `"primary"` (the PRIMARY node's, followed across failovers), `"local"` (this node's, whatever its state), or `"any"` (this node's if it is running, else another's). Sent to the server as `Rmp-Node-Want` |
+| `reconnect_timeout` | duration | `"30s"` | `"10s"` | Clients. In a cluster, for a client that wants the primary: how long its new requests wait while it reconnects to the new primary, before they fail with `no_primary`. More than 0 |
 
 `cpu`, `realtime`, and `lock_memory` are an error when the service starts
 serving on other systems. `rata install` writes every RMP service's

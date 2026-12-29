@@ -55,5 +55,11 @@
     "description": "A request that isn't a WebSocket upgrade is refused with HTTP 426.",
     "server": "open",
     "upgrade": {"plain_http": true, "expect_status": 426}
+  },
+  {
+    "name": "a_server_outside_a_cluster_ignores_rmp_node_want",
+    "description": "A server that follows no cluster node accepts an upgrade whatever its Rmp-Node-Want says.",
+    "server": "open",
+    "upgrade": {"headers": ["Rmp-Node-Want: primary"], "expect_status": 101}
   }
 ]

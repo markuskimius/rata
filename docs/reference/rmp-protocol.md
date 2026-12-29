@@ -68,9 +68,34 @@ The standard WebSocket codes are used where they fit:
 | 1011 | Internal server error |
 | **4001** | Authentication failed |
 | **4002** | Handshake timeout: a required `response` didn't arrive in time |
+| **4003** | In a cluster: the node left PRIMARY, and the client wanted the primary |
 
 When the server closes a connection because of a problem, it first sends
 an [`abort`](#abort) message saying why.
+
+### Nodes
+
+In a [cluster](../design/cluster.md), a server that follows its node's
+state says so in its upgrade response, and a client says which node's
+copy of the service it wants in its upgrade request:
+
+| Header | In | Value |
+|---|---|---|
+| `Rmp-Node` | the server's response (101 or 421) | `cluster=PRICES; node=NY1; state=PRIMARY; epoch=7`: the node's state and epoch |
+| `Rmp-Node-Want` | the client's request | `primary`, `local`, or `any`. Without it, the server serves the client whatever its node's state |
+| `Rmp-Primary` | a 421 response | The node that is PRIMARY, when the server knows it |
+
+A server whose node isn't PRIMARY (or doesn't know its state yet)
+answers a client that wants `primary` with `421 Misdirected Request`, the
+reason in the body; any other value of `Rmp-Node-Want` than these three
+gets `400 Bad Request`. A client that wants the primary also refuses a
+server whose `Rmp-Node` says another state, or an epoch lower than one it
+has seen (a stale primary), and tries the next place it knows. A server
+that follows no node sends no `Rmp-Node` and ignores `Rmp-Node-Want`.
+
+When its node leaves PRIMARY, such a server ends the connections of the
+clients that wanted the primary: an `abort` with `not_primary`, then close
+code 4003. Their libraries reconnect to the new primary.
 
 ## Messages
 
@@ -287,6 +312,7 @@ Sent in a `reply`:
 | `invalid_content` | `content` doesn't fit the topic |
 | `busy` | More than `max_inflight` requests are waiting on this connection |
 | `handler_failed` | The service failed unexpectedly while handling the request |
+| `not_primary` | In a cluster: the topic is served only on the PRIMARY node, and this node isn't it |
 
 Sent in an `abort`:
 
@@ -298,6 +324,7 @@ Sent in an `abort`:
 | `unknown_type` | A message has an unknown `type` |
 | `too_large` | A message is larger than `max_message` |
 | `shutdown` | The service is stopping |
+| `not_primary` | In a cluster: the node left PRIMARY, and the client wanted the primary |
 
 Reported by client libraries; never sent over the network:
 
@@ -310,6 +337,8 @@ Reported by client libraries; never sent over the network:
 | `tls_mismatch` | One end uses TLS and the other doesn't |
 | `closed` | The server closed the connection without an `abort` |
 | `invalid_status` | A `status` reply's content has no valid `level` (see [the `status` topic](#the-status-topic)) |
+| `not_primary` | In a cluster: the server refused the upgrade (421), or said it isn't the primary or is a stale one |
+| `no_primary` | In a cluster: no place serves the service as the primary, or no new primary was found within `reconnect_timeout` |
 
 ## Built-in topics
 

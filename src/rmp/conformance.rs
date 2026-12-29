@@ -75,6 +75,10 @@ pub struct Upgrade {
     /// Send a plain HTTP request instead of an upgrade.
     #[serde(default)]
     pub plain_http: bool,
+    /// Header lines to add to the upgrade request, such as
+    /// `"Rmp-Node-Want: primary"`.
+    #[serde(default)]
+    pub headers: Vec<String>,
     /// The HTTP status expected.
     pub expect_status: u16,
 }
@@ -426,6 +430,9 @@ pub fn run_case(case: &Case, addr: SocketAddr) -> Result<(), String> {
                     "\r\n\r\n",
                     &format!("\r\nSec-WebSocket-Protocol: {p}\r\n\r\n"),
                 );
+            }
+            for h in &u.headers {
+                r = r.replace("\r\n\r\n", &format!("\r\n{h}\r\n\r\n"));
             }
             r.into_bytes()
         };

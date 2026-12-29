@@ -143,6 +143,9 @@ struct Shared {
     /// The monitor's `status` document, which the cluster port serves
     /// too (the monitor's RMP server keeps it up to date).
     status: Arc<Mutex<Arc<[u8]>>>,
+    /// The node's state for this monitor's own RMP server
+    /// ([`crate::rmp::node`]).
+    view: Arc<crate::rmp::node::NodeView>,
     /// When the node entered its current state.
     entered: Mutex<(State, Instant)>,
 }
@@ -183,6 +186,7 @@ impl Node {
             entered: Mutex::new((doc.state, Instant::now())),
             doc: Mutex::new(doc),
             status: Arc::new(Mutex::new(Arc::from(&b"null"[..]))),
+            view: crate::rmp::node::NodeView::new(),
         });
         let (r, sh) = (rata.clone(), shared.clone());
         let thread = thread::Builder::new()
@@ -261,6 +265,7 @@ impl Node {
             doc: Mutex::new(machine.state().clone()),
             entered: Mutex::new((machine.state().state, Instant::now())),
             status: Arc::new(Mutex::new(Arc::from(&b"null"[..]))),
+            view: crate::rmp::node::NodeView::new(),
         });
 
         // The cluster port.
@@ -373,6 +378,11 @@ impl Node {
             server: Some(server),
             cluster: true,
         })
+    }
+
+    /// The node's state, for the monitor's RMP server to follow.
+    pub fn view(&self) -> Arc<crate::rmp::node::NodeView> {
+        self.shared.view.clone()
     }
 
     /// Where the monitor keeps its `status` document, which the cluster
@@ -1092,6 +1102,7 @@ impl Rt {
         {
             *e = (doc.state, Instant::now());
         }
+        self.shared.view.set(Some(super::follow::info_of(&doc)));
         if let Ok(mut d) = self.shared.doc.lock() {
             *d = doc;
         }

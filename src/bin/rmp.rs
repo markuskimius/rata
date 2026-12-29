@@ -113,6 +113,9 @@ enum Cmd {
         /// Connect without TLS
         #[arg(long)]
         plain: bool,
+        /// In a cluster: which node's copy (primary, local, or any)
+        #[arg(long, value_name = "WHICH")]
+        want: Option<String>,
         /// Print the reply on one line
         #[arg(long)]
         json: bool,
@@ -147,12 +150,13 @@ fn main() -> ExitCode {
             secret,
             cert,
             plain,
+            want,
             json,
             verbose,
         } => {
             match test(
-                &service, &topic, content, &ignore, timeout, partition, secret, cert, plain, json,
-                verbose,
+                &service, &topic, content, &ignore, timeout, partition, secret, cert, plain, want,
+                json, verbose,
             ) {
                 Ok(code) => ExitCode::from(code),
                 Err(e) => {
@@ -184,6 +188,7 @@ fn test(
     secret: Option<String>,
     cert: Option<String>,
     plain: bool,
+    want: Option<String>,
     json: bool,
     verbose: bool,
 ) -> Result<u8, String> {
@@ -228,6 +233,14 @@ fn test(
         opts.request_timeout = Duration::from_secs(t.max(1));
     }
     opts.partition = partition;
+    if let Some(w) = &want {
+        let w = rata::rmp::node::Want::parse(w)
+            .ok_or_else(|| format!("--want {w}: expected primary, local, or any"))?;
+        if w == rata::rmp::node::Want::Local {
+            opts = opts.local_only();
+        }
+        opts.want = Some(w);
+    }
     let body: Option<serde_json::Value> = match content.as_deref() {
         None => None,
         Some("-") => {
@@ -242,11 +255,12 @@ fn test(
         }
     };
 
-    let (host, port, has_secret) = (opts.host.clone(), opts.port, opts.secret.is_some());
+    let has_secret = opts.secret.is_some();
     let t0 = Instant::now();
     let mut c = Client::connect(opts).map_err(|e| e.to_string())?;
     let connected = t0.elapsed();
     if verbose {
+        let (host, port) = c.place();
         let addr = c
             .peer_addr()
             .map_or_else(String::new, |a| format!(" ({a})"));
@@ -255,6 +269,9 @@ fn test(
             "connected  {host}:{port}{addr}  {tls}  {:.1} ms",
             connected.as_secs_f64() * 1e3
         );
+        if let Some(n) = c.node() {
+            eprintln!("node       {} {} (epoch {})", n.node, n.state, n.epoch);
+        }
         eprintln!(
             "secret     {}",
             match (c.challenged(), has_secret) {

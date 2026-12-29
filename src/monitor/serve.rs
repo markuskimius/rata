@@ -58,6 +58,17 @@ impl Status {
             &format!("rata-monitor {}", env!("CARGO_PKG_VERSION")),
         )
         .map_err(Error::Rmp)?;
+        // In a cluster, the monitor's own server reports the node's state.
+        #[cfg(feature = "cluster")]
+        let opts = {
+            let mut opts = opts;
+            if let Some(n) = node
+                && crate::cluster::in_cluster(rata)
+            {
+                opts.node = Some(n.view());
+            }
+            opts
+        };
         let addrs = opts.listen.clone();
         #[cfg(feature = "cluster")]
         let doc: Arc<Mutex<Arc<[u8]>>> = node.map_or_else(

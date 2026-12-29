@@ -25,6 +25,8 @@ them, not the messages.
 | `busy` | Too many requests waiting on this connection | Wait for replies before sending more |
 | `handler_failed` | The service failed while handling the request | See the service's log |
 | `invalid_status` | A `status` answer without a valid `level` | |
+| `not_primary` | In a cluster: this server's node isn't the PRIMARY, for a client that wants the primary or a topic only the primary serves | A client that follows the primary reconnects by itself; send the request again |
+| `no_primary` | In a cluster: no node serves the service as the primary, or none was found within `reconnect_timeout` | Check `rata node`; a failover may be under way |
 | `invalid_argument` | A bad argument or setting, found before anything is sent: an unknown service name, `RATA` not set, an unreadable `.secret` file | Fix the call or the install's settings |
 
 `unknown_topic`, `busy`, and `handler_failed` come back as replies with

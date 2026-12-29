@@ -270,6 +270,8 @@ enum Kind {
 #[derive(Default, Clone)]
 pub struct Topics {
     map: HashMap<String, Kind>,
+    /// Topics answered only while the node is PRIMARY.
+    primary_only: std::collections::HashSet<String>,
 }
 
 impl Topics {
@@ -352,6 +354,19 @@ impl Topics {
             return Err(format!("topic '{topic}' is already defined"));
         }
         self.map.insert(topic.to_string(), h);
+        Ok(())
+    }
+
+    /// In a cluster, answer `topic` (added already) only while the
+    /// server's node is PRIMARY: on any other node it gets `not_primary`,
+    /// and its handler isn't called. A client that follows the primary
+    /// reconnects when it gets that. Outside a cluster (a server that
+    /// follows no node), this changes nothing.
+    pub fn primary_only(&mut self, topic: &str) -> Result<(), String> {
+        if !self.map.contains_key(topic) {
+            return Err(format!("no topic '{topic}' to make primary-only"));
+        }
+        self.primary_only.insert(topic.to_string());
         Ok(())
     }
 
@@ -488,6 +503,14 @@ pub struct ServerOptions {
     pub tuning: super::sock::Tuning,
     /// Picks up new TLS settings and secrets as clients connect.
     pub reload: Option<Reloader>,
+    /// In a cluster: the node's state, which the server reports in its
+    /// upgrade response (`Rmp-Node`) and checks each client's
+    /// `Rmp-Node-Want` against. `None`: the server follows no node.
+    pub node: Option<Arc<super::node::NodeView>>,
+    /// When the node leaves PRIMARY, end the connections of clients that
+    /// want the primary (with an `abort`, `not_primary`), so they
+    /// reconnect to the new one.
+    pub close_on_role_change: bool,
 }
 
 impl Default for ServerOptions {
@@ -509,6 +532,8 @@ impl Default for ServerOptions {
             lock_memory: false,
             tuning: super::sock::Tuning::default(),
             reload: None,
+            node: None,
+            close_on_role_change: true,
         }
     }
 }
@@ -593,6 +618,17 @@ pub fn start(opts: ServerOptions, topics: Topics) -> io::Result<ServerHandle> {
     }
     let stop = Arc::new(AtomicBool::new(false));
     let info = info_content(&opts, &topics);
+    if let Some(v) = &opts.node {
+        // A change wakes the network thread, which then closes the
+        // connections that wanted the primary, if the node left it.
+        let w = Arc::downgrade(&waker);
+        v.on_change(move || {
+            if let Some(w) = w.upgrade() {
+                let _ = w.wake();
+            }
+        });
+    }
+    let node_gen = opts.node.as_ref().map_or(0, |v| v.generation());
     let (results_tx, results) = mpsc::channel();
     let pool = topics
         .has_slow()
@@ -612,6 +648,7 @@ pub fn start(opts: ServerOptions, topics: Topics) -> io::Result<ServerHandle> {
         results_tx,
         waker: waker.clone(),
         chunk: vec![0u8; READ_CHUNK],
+        node_gen,
     };
     if lp.opts.lock_memory {
         super::sched::lock_memory()?;
@@ -820,6 +857,8 @@ struct Conn {
     deadline: Option<Instant>,
     last_rx: Instant,
     pinged: bool,
+    /// The client's `Rmp-Node-Want` is `primary`.
+    want_primary: bool,
 }
 
 impl Conn {
@@ -961,6 +1000,8 @@ struct Loop {
     results_tx: mpsc::Sender<Done>,
     waker: Arc<Waker>,
     chunk: Vec<u8>,
+    /// The node state's generation last acted on.
+    node_gen: u64,
 }
 
 impl Loop {
@@ -1004,10 +1045,44 @@ impl Loop {
                 }
             }
             self.collect_results();
+            self.node_changes();
             let now = Instant::now();
             if now >= next_tick {
                 self.timers(now);
                 next_tick = now + TIMER_TICK;
+            }
+        }
+    }
+
+    /// After the node's state changed: if it isn't PRIMARY any more, end
+    /// the connections that wanted the primary.
+    fn node_changes(&mut self) {
+        let Some(v) = &self.opts.node else {
+            return;
+        };
+        let g = v.generation();
+        if g == self.node_gen {
+            return;
+        }
+        self.node_gen = g;
+        if !self.opts.close_on_role_change {
+            return;
+        }
+        let info = v.get();
+        if info.as_ref().is_some_and(|i| i.is_primary()) {
+            return;
+        }
+        let why = match &info {
+            Some(i) => format!("{} is now {}", i.node, i.state),
+            None => "this node's state isn't known".to_string(),
+        };
+        for slot in 0..self.conns.len() {
+            let Some(c) = self.conns[slot].as_mut() else {
+                continue;
+            };
+            if c.want_primary && matches!(c.phase, Phase::Open) && !c.closing {
+                c.abort(code::NOT_PRIMARY, &why, close::NOT_PRIMARY);
+                self.flush(slot);
             }
         }
     }
@@ -1070,6 +1145,7 @@ impl Loop {
             deadline: Some(now + self.opts.handshake_timeout),
             last_rx: now,
             pinged: false,
+            want_primary: false,
         });
         // Data may already be waiting.
         self.on_readable(slot);
@@ -1235,8 +1311,18 @@ impl Loop {
                     c.closing = true;
                 }
                 None => {}
-                Some(end) => match ws::accept(&c.inbuf[..end]) {
+                Some(end) => match ws::accept_on(
+                    &c.inbuf[..end],
+                    self.opts
+                        .node
+                        .as_ref()
+                        .map(|v| v.get())
+                        .as_ref()
+                        .map(|i| i.as_ref()),
+                ) {
                     Ok(resp) => {
+                        c.want_primary =
+                            ws::wanted(&c.inbuf[..end]) == Some(super::node::Want::Primary);
                         c.inbuf.drain(..end);
                         c.out.extend_from_slice(&resp);
                         c.phase = Phase::Open;
@@ -1385,6 +1471,29 @@ impl Loop {
             )];
             return c.send_message(|o| msg::write_reply_issues(o, Some(topic), id, &issues));
         };
+        if let Some(v) = &self.opts.node
+            && self.topics.primary_only.contains(topic)
+        {
+            let info = v.get();
+            if !info.as_ref().is_some_and(|i| i.is_primary()) {
+                let why = match &info {
+                    Some(i) => format!(
+                        "'{topic}' is served only on the primary, and {} is {}{}",
+                        i.node,
+                        i.state,
+                        i.primary
+                            .as_ref()
+                            .map(|p| format!("; the primary is {p}"))
+                            .unwrap_or_default()
+                    ),
+                    None => format!(
+                        "'{topic}' is served only on the primary, and this node's state isn't known"
+                    ),
+                };
+                let issues = [Issue::error(code::NOT_PRIMARY, why)];
+                return c.send_message(|o| msg::write_reply_issues(o, Some(topic), id, &issues));
+            }
+        }
         let ignore: Vec<String> = env.ignore.iter().flatten().map(|s| s.to_string()).collect();
         let secret = match &c.auth {
             Auth::Done(s) => s.clone(),

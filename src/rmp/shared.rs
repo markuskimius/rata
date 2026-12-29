@@ -68,7 +68,49 @@ pub type OnUnclaimed = Arc<dyn Fn(Result<Reply, Error>) + Send + Sync>;
 /// A connection to an RMP service that many threads can use at once.
 /// Closing it (or dropping it) ends the connection.
 pub struct SharedClient {
-    inner: Arc<Inner>,
+    link: Arc<Link>,
+}
+
+/// The client's connection now, and, for a client that follows the
+/// primary, what it needs to connect again.
+struct Link {
+    cur: Mutex<Arc<Inner>>,
+    follow: Option<Follow>,
+}
+
+struct Follow {
+    /// Every place, `want`, and the rest, for connecting again.
+    opts: ClientOptions,
+    /// How long a held request waits.
+    limit: Duration,
+    /// One id generator for every connection, so ids never repeat.
+    ids: IdGen,
+    st: Mutex<FollowState>,
+    /// A reply for `recv`, or the close.
+    arrived: Condvar,
+}
+
+struct FollowState {
+    reconnecting: bool,
+    closed: bool,
+    /// Requests made while reconnecting.
+    held: Vec<Held>,
+    /// The caller's [`SharedClient::on_unclaimed`].
+    unclaimed: Option<OnUnclaimed>,
+    /// Replies for `recv`.
+    queue: VecDeque<Reply>,
+    /// The highest epoch seen: a primary must have at least this one.
+    min_epoch: u64,
+}
+
+/// A request waiting for the client to connect again.
+struct Held {
+    id: Option<String>,
+    topic: String,
+    ignore: Vec<String>,
+    content: Option<Box<RawValue>>,
+    f: Option<OnReply>,
+    since: Instant,
 }
 
 /// How long [`SharedClient::close`] waits for queued messages to go out
@@ -149,6 +191,8 @@ struct Inner {
     challenged: AtomicBool,
     io: Mutex<Option<JoinHandle<()>>>,
     io_id: OnceLock<ThreadId>,
+    /// The server's node, from its upgrade response.
+    node: Mutex<Option<super::node::NodeInfo>>,
 }
 
 fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
@@ -162,6 +206,8 @@ fn closed_by_us() -> Error {
 impl SharedClient {
     /// Connect, upgrade to WebSocket, and answer the challenge if the
     /// service sends one, as [`Client::connect`] does; then start reading.
+    /// With the options' `reconnect_timeout`, the client follows the
+    /// primary ([`ClientOptions::reconnect_timeout`]).
     pub fn connect(opts: ClientOptions) -> Result<SharedClient, Error> {
         SharedClient::from_client(Client::connect(opts)?)
     }
@@ -176,63 +222,55 @@ impl SharedClient {
     /// [`SharedClient::recv`].
     pub fn from_client(c: Client) -> Result<SharedClient, Error> {
         let p = c.into_parts();
-        let fail = |e: io::Error| Error::new(code::CONNECT_FAILED, e.to_string());
-        // From here on nothing waits in a socket call: the I/O thread
-        // waits only in `poll`, which the waker interrupts.
-        p.sock.set_nonblocking(true).map_err(fail)?;
-        let mut sock = TcpStream::from_std(p.sock);
-        let poll = Poll::new().map_err(fail)?;
-        poll.registry()
-            .register(&mut sock, SOCK, Interest::READABLE | Interest::WRITABLE)
-            .map_err(fail)?;
-        let waker = Waker::new(poll.registry(), WAKE).map_err(fail)?;
-        let inner = Arc::new(Inner {
-            state: Mutex::new(State {
-                pending: HashMap::new(),
-                abandoned: HashSet::new(),
-                queue: p.waiting,
-                unclaimed: None,
-                error: None,
-            }),
-            arrived: Condvar::new(),
-            outbox: Mutex::new(Outbox {
-                frames: Vec::new(),
-                msg: Vec::new(),
-                rng: p.rng,
-                writing: Writing::Open,
-                done: false,
-            }),
-            finished: Condvar::new(),
-            waker,
-            ids: p.ids,
-            secret: p.opts.secret.clone(),
-            request_timeout: p.opts.request_timeout,
-            max_message: p.opts.max_message,
-            challenged: AtomicBool::new(p.challenged),
-            io: Mutex::new(None),
-            io_id: OnceLock::new(),
-        });
-        let io = Io {
-            inner: inner.clone(),
-            poll,
-            sock,
-            tls: p.tls,
-            notified: false,
-            inbuf: p.inbuf,
-            chunk: vec![0u8; 64 << 10],
-            out: Vec::new(),
-            out_pos: 0,
-            stalled: None,
-            shut: false,
-            tuning: p.opts.tuning,
+        let Some(limit) = p.opts.reconnect_timeout else {
+            let inner = start_io(p, None)?;
+            return Ok(SharedClient {
+                link: Arc::new(Link {
+                    cur: Mutex::new(inner),
+                    follow: None,
+                }),
+            });
         };
-        let handle = std::thread::Builder::new()
-            .name("rmp-client".into())
-            .spawn(move || io.run())
-            .map_err(fail)?;
-        let _ = inner.io_id.set(handle.thread().id());
-        *lock(&inner.io) = Some(handle);
-        Ok(SharedClient { inner })
+        let opts = p.opts.clone();
+        let min_epoch = p.node.as_ref().map_or(0, |n| n.epoch);
+        let ids = IdGen::new();
+        let link = Arc::new_cyclic(|weak: &std::sync::Weak<Link>| {
+            let hook = follow_hook(weak.clone());
+            let inner = match start_io(p, Some(hook)) {
+                Ok(i) => i,
+                Err(e) => {
+                    return Link {
+                        cur: Mutex::new(dead_inner(e)),
+                        follow: None,
+                    };
+                }
+            };
+            Link {
+                cur: Mutex::new(inner),
+                follow: Some(Follow {
+                    opts,
+                    limit,
+                    ids,
+                    st: Mutex::new(FollowState {
+                        reconnecting: false,
+                        closed: false,
+                        held: Vec::new(),
+                        unclaimed: None,
+                        queue: VecDeque::new(),
+                        min_epoch,
+                    }),
+                    arrived: Condvar::new(),
+                }),
+            }
+        });
+        if link.follow.is_none() {
+            return Err(lock(&link.cur).ended());
+        }
+        Ok(SharedClient { link })
+    }
+
+    fn cur(&self) -> Arc<Inner> {
+        lock(&self.link.cur).clone()
     }
 
     /// Send a request with a generated id and wait for its reply, up to
@@ -246,7 +284,8 @@ impl SharedClient {
         ignore: &[&str],
         content: Option<&RawValue>,
     ) -> Result<Reply, Error> {
-        self.request_timeout(topic, ignore, content, self.inner.request_timeout)
+        let t = self.cur().request_timeout;
+        self.request_timeout(topic, ignore, content, t)
     }
 
     /// [`SharedClient::request`] with its own time limit.
@@ -282,6 +321,10 @@ impl SharedClient {
     /// writes nothing meanwhile), and must not wait for a reply on this
     /// client. There is no time limit: [`SharedClient::cancel`] stops
     /// waiting. Fails only if the connection has already ended.
+    ///
+    /// A client that follows the primary holds a request made while it
+    /// reconnects, and sends it once connected; one held longer than
+    /// `reconnect_timeout` fails with `no_primary`.
     pub fn request_then(
         &self,
         topic: &str,
@@ -289,42 +332,72 @@ impl SharedClient {
         content: Option<&RawValue>,
         f: impl FnOnce(Result<Reply, Error>) + Send + 'static,
     ) -> Result<String, Error> {
-        let id = self.inner.ids.next(topic);
-        {
-            let mut st = lock(&self.inner.state);
-            if let Some(e) = &st.error {
-                return Err(e.clone());
-            }
-            // Before sending, so the reply finds it.
-            st.pending.insert(id.clone(), Box::new(f));
-        }
-        let req = Outgoing {
-            topic,
-            id: Some(&id),
-            ignore,
-            content,
+        let Some(fw) = &self.link.follow else {
+            let inner = self.cur();
+            let id = inner.ids.next(topic);
+            return match inner.request_with_id(&id, topic, ignore, content, Box::new(f)) {
+                Ok(()) => Ok(id),
+                Err((e, Some(_))) => Err(e),
+                // The end took `f` and calls it with the error.
+                Err((_, None)) => Ok(id),
+            };
         };
-        if !self.inner.queue_request(&req) {
-            // Closing or ended meanwhile. If the end hasn't taken `f` (to
-            // call it with the error), the caller hears it here instead.
-            if lock(&self.inner.state).pending.remove(&id).is_some() {
-                return Err(self.ended());
+        let id = fw.ids.next(topic);
+        let weak = Arc::downgrade(&self.link);
+        let f: OnReply = Box::new(move |r: Result<Reply, Error>| {
+            if let Ok(reply) = &r
+                && reply.error.iter().any(|i| i.code == code::NOT_PRIMARY)
+                && let Some(link) = weak.upgrade()
+            {
+                // Not the primary any more: connect to the one that is.
+                close_inner(&lock(&link.cur).clone());
             }
+            f(r)
+        });
+        let held = |f: OnReply| Held {
+            id: Some(id.clone()),
+            topic: topic.to_string(),
+            ignore: ignore.iter().map(|s| s.to_string()).collect(),
+            content: content.map(|c| c.to_owned()),
+            f: Some(f),
+            since: Instant::now(),
+        };
+        let f = {
+            let st = lock(&fw.st);
+            if st.closed {
+                return Err(closed_by_us());
+            }
+            if st.reconnecting {
+                drop(st);
+                self.link.hold(held(f));
+                return Ok(id);
+            }
+            f
+        };
+        match self.cur().request_with_id(&id, topic, ignore, content, f) {
+            Ok(()) => Ok(id),
+            // The connection just ended: hold the request for the next.
+            Err((_, Some(f))) => {
+                self.link.lost();
+                self.link.hold(held(f));
+                Ok(id)
+            }
+            Err((_, None)) => Ok(id),
         }
-        Ok(id)
     }
 
     /// Stop waiting for the reply to the request with `id`: its function
     /// isn't called, and its reply is dropped when it comes. Returns
     /// whether the request was waiting.
     pub fn cancel(&self, id: &str) -> bool {
-        let mut st = lock(&self.inner.state);
-        if st.pending.remove(id).is_some() {
-            st.abandoned.insert(id.to_string());
-            true
-        } else {
-            false
+        if let Some(fw) = &self.link.follow {
+            let mut st = lock(&fw.st);
+            if let Some(i) = st.held.iter().position(|h| h.id.as_deref() == Some(id)) {
+                st.held.remove(i);
+                return true;
+            }
         }
+        self.cur().cancel(id)
     }
 
     /// Queue a request without waiting for its reply, which goes to
@@ -332,39 +405,87 @@ impl SharedClient {
     /// only if the connection has already ended; an error writing it ends
     /// the connection, which `recv` and every later call report.
     pub fn send(&self, req: &Outgoing<'_>) -> Result<(), Error> {
-        if let Some(e) = &lock(&self.inner.state).error {
-            return Err(e.clone());
+        let Some(fw) = &self.link.follow else {
+            let inner = self.cur();
+            if let Some(e) = &lock(&inner.state).error {
+                return Err(e.clone());
+            }
+            return if inner.queue_request(req) {
+                Ok(())
+            } else {
+                Err(inner.ended())
+            };
+        };
+        let held = || Held {
+            id: req.id.map(str::to_string),
+            topic: req.topic.to_string(),
+            ignore: req.ignore.iter().map(|s| s.to_string()).collect(),
+            content: req.content.map(|c| c.to_owned()),
+            f: None,
+            since: Instant::now(),
+        };
+        {
+            let st = lock(&fw.st);
+            if st.closed {
+                return Err(closed_by_us());
+            }
+            if st.reconnecting {
+                drop(st);
+                self.link.hold(held());
+                return Ok(());
+            }
         }
-        if self.inner.queue_request(req) {
-            Ok(())
-        } else {
-            Err(self.ended())
+        if !self.cur().queue_request(req) {
+            self.link.lost();
+            self.link.hold(held());
         }
+        Ok(())
     }
 
     /// The next reply no request waits for, in the order they arrive,
     /// waiting up to the options' `request_timeout`.
     pub fn recv(&self) -> Result<Reply, Error> {
-        self.recv_timeout(self.inner.request_timeout)
+        let t = self.cur().request_timeout;
+        self.recv_timeout(t)
     }
 
     /// [`SharedClient::recv`] with its own time limit.
     pub fn recv_timeout(&self, timeout: Duration) -> Result<Reply, Error> {
         let deadline = Instant::now() + timeout;
-        let mut st = lock(&self.inner.state);
+        let Some(fw) = &self.link.follow else {
+            let inner = self.cur();
+            let mut st = lock(&inner.state);
+            loop {
+                if let Some(r) = st.queue.pop_front() {
+                    return Ok(r);
+                }
+                if let Some(e) = &st.error {
+                    return Err(e.clone());
+                }
+                let left = deadline.saturating_duration_since(Instant::now());
+                if left.is_zero() {
+                    return Err(Error::new(code::TIMEOUT, "timed out waiting for a reply"));
+                }
+                st = inner
+                    .arrived
+                    .wait_timeout(st, left)
+                    .unwrap_or_else(|e| e.into_inner())
+                    .0;
+            }
+        };
+        let mut st = lock(&fw.st);
         loop {
             if let Some(r) = st.queue.pop_front() {
                 return Ok(r);
             }
-            if let Some(e) = &st.error {
-                return Err(e.clone());
+            if st.closed {
+                return Err(closed_by_us());
             }
             let left = deadline.saturating_duration_since(Instant::now());
             if left.is_zero() {
                 return Err(Error::new(code::TIMEOUT, "timed out waiting for a reply"));
             }
-            st = self
-                .inner
+            st = fw
                 .arrived
                 .wait_timeout(st, left)
                 .unwrap_or_else(|e| e.into_inner())
@@ -375,24 +496,43 @@ impl SharedClient {
     /// Hand every reply no request waits for to `f` instead of keeping it
     /// for [`SharedClient::recv`] (replies kept so far go to `f` now),
     /// then the error that ends the connection. `f` runs on the client's
-    /// I/O thread, as [`SharedClient::request_then`]'s does.
+    /// I/O thread, as [`SharedClient::request_then`]'s does. A client
+    /// that follows the primary calls it with an error only when it is
+    /// closed, not when it reconnects.
     pub fn on_unclaimed(&self, f: impl Fn(Result<Reply, Error>) + Send + Sync + 'static) {
         let f: OnUnclaimed = Arc::new(f);
-        let (queued, ended) = {
-            let mut st = lock(&self.inner.state);
-            let ended = st.error.clone();
-            // Kept only while replies can come: the function may hold
-            // what holds this client.
-            if ended.is_none() {
+        let Some(fw) = &self.link.follow else {
+            let inner = self.cur();
+            let (queued, ended) = {
+                let mut st = lock(&inner.state);
+                let ended = st.error.clone();
+                // Kept only while replies can come: the function may hold
+                // what holds this client.
+                if ended.is_none() {
+                    st.unclaimed = Some(f.clone());
+                }
+                (std::mem::take(&mut st.queue), ended)
+            };
+            for r in queued {
+                f(Ok(r));
+            }
+            if let Some(e) = ended {
+                f(Err(e));
+            }
+            return;
+        };
+        let (queued, closed) = {
+            let mut st = lock(&fw.st);
+            if !st.closed {
                 st.unclaimed = Some(f.clone());
             }
-            (std::mem::take(&mut st.queue), ended)
+            (std::mem::take(&mut st.queue), st.closed)
         };
         for r in queued {
             f(Ok(r));
         }
-        if let Some(e) = ended {
-            f(Err(e));
+        if closed {
+            f(Err(closed_by_us()));
         }
     }
 
@@ -404,12 +544,27 @@ impl SharedClient {
 
     /// Whether the service asked for a secret.
     pub fn challenged(&self) -> bool {
-        self.inner.challenged.load(Ordering::SeqCst)
+        self.cur().challenged.load(Ordering::SeqCst)
     }
 
-    /// Whether the connection has ended (closed, or failed).
+    /// The node of the server connected to, if it is in a cluster and
+    /// said (`Rmp-Node`), as of the connection's upgrade.
+    pub fn node(&self) -> Option<super::node::NodeInfo> {
+        lock(&self.cur().node).clone()
+    }
+
+    /// Whether the client follows the primary, reconnecting as needed.
+    pub fn follows(&self) -> bool {
+        self.link.follow.is_some()
+    }
+
+    /// Whether the connection has ended (closed, or failed). A client that
+    /// follows the primary ends only when it is closed.
     pub fn is_closed(&self) -> bool {
-        lock(&self.inner.state).error.is_some()
+        match &self.link.follow {
+            Some(fw) => lock(&fw.st).closed,
+            None => lock(&self.cur().state).error.is_some(),
+        }
     }
 
     /// Close the connection: every waiting request fails with `closed`,
@@ -420,41 +575,339 @@ impl SharedClient {
     /// thread, unless it is called on it (from a reply's function): the
     /// thread then finishes the close itself.
     pub fn close(&self) {
-        let closing = {
-            let mut ob = lock(&self.inner.outbox);
-            if ob.writing == Writing::Open {
-                let mask = ob.mask();
-                let payload = ws::close_payload(close::NORMAL, "");
-                ws::encode(&mut ob.frames, op::CLOSE, &payload, Some(mask));
-                ob.writing = Writing::Flush(Instant::now() + CLOSE_FLUSH);
-                true
-            } else {
-                false
+        let mut tell = None;
+        if let Some(fw) = &self.link.follow {
+            let held = {
+                let mut st = lock(&fw.st);
+                if !st.closed {
+                    st.closed = true;
+                    tell = st.unclaimed.take();
+                }
+                std::mem::take(&mut st.held)
+            };
+            fw.arrived.notify_all();
+            for h in held {
+                if let Some(f) = h.f {
+                    f(Err(closed_by_us()));
+                }
             }
-        };
-        if closing {
-            self.inner.wake();
-            self.inner.end(closed_by_us());
         }
-        if self.inner.io_id.get() == Some(&std::thread::current().id()) {
-            return;
+        let inner = self.cur();
+        close_inner(&inner);
+        if inner.io_id.get() != Some(&std::thread::current().id()) {
+            // The thread stops by itself at the close's deadline; this is
+            // in case it is late (busy in a reply's function).
+            inner.wait_done(CLOSE_FLUSH + Duration::from_millis(200));
+            inner.stop();
+            let io = lock(&inner.io).take();
+            if let Some(h) = io {
+                let _ = h.join();
+            }
         }
-        // The thread stops by itself at the close's deadline; this is in
-        // case it is late (busy in a reply's function).
-        self.inner
-            .wait_done(CLOSE_FLUSH + Duration::from_millis(200));
-        self.inner.stop();
-        let io = lock(&self.inner.io).take();
-        if let Some(h) = io {
-            let _ = h.join();
+        if let Some(u) = tell {
+            u(Err(closed_by_us()));
         }
     }
 
     fn ended(&self) -> Error {
-        lock(&self.inner.state)
-            .error
-            .clone()
-            .unwrap_or_else(closed_by_us)
+        if let Some(fw) = &self.link.follow
+            && lock(&fw.st).closed
+        {
+            return closed_by_us();
+        }
+        self.cur().ended()
+    }
+}
+
+/// Queue the close frame and fail what waits (the first close only); the
+/// I/O thread then flushes and closes the socket.
+fn close_inner(inner: &Arc<Inner>) {
+    let closing = {
+        let mut ob = lock(&inner.outbox);
+        if ob.writing == Writing::Open {
+            let mask = ob.mask();
+            let payload = ws::close_payload(close::NORMAL, "");
+            ws::encode(&mut ob.frames, op::CLOSE, &payload, Some(mask));
+            ob.writing = Writing::Flush(Instant::now() + CLOSE_FLUSH);
+            true
+        } else {
+            false
+        }
+    };
+    if closing {
+        inner.wake();
+        inner.end(closed_by_us());
+    }
+}
+
+/// What a following client hears from each connection: replies no
+/// request waits for, and the error that ends it (then it reconnects).
+fn follow_hook(weak: std::sync::Weak<Link>) -> OnUnclaimed {
+    Arc::new(move |r: Result<Reply, Error>| {
+        let Some(link) = weak.upgrade() else {
+            return;
+        };
+        let Some(fw) = &link.follow else {
+            return;
+        };
+        match r {
+            Ok(reply) => {
+                let mut st = lock(&fw.st);
+                match st.unclaimed.clone() {
+                    Some(u) => {
+                        drop(st);
+                        u(Ok(reply));
+                    }
+                    None => {
+                        st.queue.push_back(reply);
+                        drop(st);
+                        fw.arrived.notify_all();
+                    }
+                }
+            }
+            Err(_) => link.lost(),
+        }
+    })
+}
+
+/// A connection that never was, for an error while starting.
+fn dead_inner(e: Error) -> Arc<Inner> {
+    // Only `ended` is ever asked of it.
+    let poll = Poll::new().expect("a poll");
+    let waker = Waker::new(poll.registry(), WAKE).expect("a waker");
+    Arc::new(Inner {
+        state: Mutex::new(State {
+            pending: HashMap::new(),
+            abandoned: HashSet::new(),
+            queue: VecDeque::new(),
+            unclaimed: None,
+            error: Some(e),
+        }),
+        arrived: Condvar::new(),
+        outbox: Mutex::new(Outbox {
+            frames: Vec::new(),
+            msg: Vec::new(),
+            rng: 1,
+            writing: Writing::Stop,
+            done: true,
+        }),
+        finished: Condvar::new(),
+        waker,
+        ids: IdGen::new(),
+        secret: None,
+        request_timeout: Duration::from_secs(1),
+        max_message: 0,
+        challenged: AtomicBool::new(false),
+        io: Mutex::new(None),
+        io_id: OnceLock::new(),
+        node: Mutex::new(None),
+    })
+}
+
+/// Start the I/O thread for a connected client's parts. `unclaimed` is
+/// set before anything is read.
+fn start_io(p: client::Parts, unclaimed: Option<OnUnclaimed>) -> Result<Arc<Inner>, Error> {
+    let fail = |e: io::Error| Error::new(code::CONNECT_FAILED, e.to_string());
+    // From here on nothing waits in a socket call: the I/O thread
+    // waits only in `poll`, which the waker interrupts.
+    p.sock.set_nonblocking(true).map_err(fail)?;
+    let mut sock = TcpStream::from_std(p.sock);
+    let poll = Poll::new().map_err(fail)?;
+    poll.registry()
+        .register(&mut sock, SOCK, Interest::READABLE | Interest::WRITABLE)
+        .map_err(fail)?;
+    let waker = Waker::new(poll.registry(), WAKE).map_err(fail)?;
+    let mut queue = p.waiting;
+    if let Some(u) = &unclaimed {
+        for r in queue.drain(..) {
+            u(Ok(r));
+        }
+    }
+    let inner = Arc::new(Inner {
+        state: Mutex::new(State {
+            pending: HashMap::new(),
+            abandoned: HashSet::new(),
+            queue,
+            unclaimed,
+            error: None,
+        }),
+        arrived: Condvar::new(),
+        outbox: Mutex::new(Outbox {
+            frames: Vec::new(),
+            msg: Vec::new(),
+            rng: p.rng,
+            writing: Writing::Open,
+            done: false,
+        }),
+        finished: Condvar::new(),
+        waker,
+        ids: p.ids,
+        secret: p.opts.secret.clone(),
+        request_timeout: p.opts.request_timeout,
+        max_message: p.opts.max_message,
+        challenged: AtomicBool::new(p.challenged),
+        io: Mutex::new(None),
+        io_id: OnceLock::new(),
+        node: Mutex::new(p.node),
+    });
+    let io = Io {
+        inner: inner.clone(),
+        poll,
+        sock,
+        tls: p.tls,
+        notified: false,
+        inbuf: p.inbuf,
+        chunk: vec![0u8; 64 << 10],
+        out: Vec::new(),
+        out_pos: 0,
+        stalled: None,
+        shut: false,
+        tuning: p.opts.tuning,
+    };
+    let handle = std::thread::Builder::new()
+        .name("rmp-client".into())
+        .spawn(move || io.run())
+        .map_err(fail)?;
+    let _ = inner.io_id.set(handle.thread().id());
+    *lock(&inner.io) = Some(handle);
+    Ok(inner)
+}
+
+impl Link {
+    /// Hold a request until the client is connected again.
+    fn hold(&self, h: Held) {
+        let Some(fw) = &self.follow else {
+            return;
+        };
+        let mut st = lock(&fw.st);
+        if st.closed {
+            drop(st);
+            if let Some(f) = h.f {
+                f(Err(closed_by_us()));
+            }
+            return;
+        }
+        st.held.push(h);
+    }
+
+    /// The connection ended: connect again, on a thread of its own,
+    /// unless the client is closed or already reconnecting.
+    fn lost(self: &Arc<Self>) {
+        let Some(fw) = &self.follow else {
+            return;
+        };
+        {
+            let mut st = lock(&fw.st);
+            if st.closed || st.reconnecting {
+                return;
+            }
+            st.reconnecting = true;
+        }
+        let weak = Arc::downgrade(self);
+        let started = std::thread::Builder::new()
+            .name("rmp-reconnect".into())
+            .spawn(move || reconnect(weak));
+        if started.is_err() {
+            lock(&fw.st).reconnecting = false;
+        }
+    }
+}
+
+/// Connect again until a place serves as the primary (with an epoch at
+/// least the last one seen), or the client is closed; meanwhile, fail
+/// held requests older than `reconnect_timeout` with `no_primary`.
+fn reconnect(weak: std::sync::Weak<Link>) {
+    loop {
+        let (opts, limit) = {
+            let Some(link) = weak.upgrade() else {
+                return;
+            };
+            let Some(fw) = &link.follow else {
+                return;
+            };
+            let expired = {
+                let mut st = lock(&fw.st);
+                if st.closed {
+                    return;
+                }
+                let now = Instant::now();
+                let (old, keep): (Vec<Held>, Vec<Held>) = std::mem::take(&mut st.held)
+                    .into_iter()
+                    .partition(|h| now.duration_since(h.since) >= fw.limit);
+                st.held = keep;
+                old
+            };
+            for h in expired {
+                if let Some(f) = h.f {
+                    f(Err(Error::new(
+                        code::NO_PRIMARY,
+                        format!("no primary to send '{}' to within {:?}", h.topic, fw.limit),
+                    )));
+                }
+            }
+            let mut opts = fw.opts.clone();
+            opts.min_epoch = lock(&fw.st).min_epoch;
+            (opts, fw.limit)
+        };
+        let _ = limit;
+        let connected = Client::connect(opts);
+        let Some(link) = weak.upgrade() else {
+            return;
+        };
+        let Some(fw) = &link.follow else {
+            return;
+        };
+        let c = match connected {
+            Ok(c) => c,
+            Err(_) => {
+                drop(link);
+                std::thread::sleep(Duration::from_millis(250));
+                continue;
+            }
+        };
+        let p = c.into_parts();
+        let epoch = p.node.as_ref().map_or(0, |n| n.epoch);
+        let inner = match start_io(p, Some(follow_hook(weak.clone()))) {
+            Ok(i) => i,
+            Err(_) => continue,
+        };
+        let held = {
+            let mut st = lock(&fw.st);
+            if st.closed {
+                drop(st);
+                close_inner(&inner);
+                return;
+            }
+            st.min_epoch = st.min_epoch.max(epoch);
+            *lock(&link.cur) = inner.clone();
+            st.reconnecting = false;
+            std::mem::take(&mut st.held)
+        };
+        for h in held {
+            let ignore: Vec<&str> = h.ignore.iter().map(String::as_str).collect();
+            match (h.f, &h.id) {
+                (Some(f), Some(id)) => {
+                    if let Err((e, Some(f))) =
+                        inner.request_with_id(id, &h.topic, &ignore, h.content.as_deref(), f)
+                    {
+                        f(Err(e));
+                    }
+                }
+                _ => {
+                    inner.queue_request(&Outgoing {
+                        topic: &h.topic,
+                        id: h.id.as_deref(),
+                        ignore: &ignore,
+                        content: h.content.as_deref(),
+                    });
+                }
+            }
+        }
+        // It may have ended already, before the hook could reconnect.
+        if lock(&inner.state).error.is_some() {
+            link.lost();
+        }
+        return;
     }
 }
 
@@ -477,6 +930,54 @@ pub(crate) fn status_of(reply: &Reply) -> Result<ServiceStatus, Error> {
 }
 
 impl Inner {
+    /// Queue a request with the id given. On failure (the connection has
+    /// ended), the error, and `f` back unless the end already called it.
+    #[allow(clippy::type_complexity)]
+    fn request_with_id(
+        &self,
+        id: &str,
+        topic: &str,
+        ignore: &[&str],
+        content: Option<&RawValue>,
+        f: OnReply,
+    ) -> Result<(), (Error, Option<OnReply>)> {
+        {
+            let mut st = lock(&self.state);
+            if let Some(e) = &st.error {
+                return Err((e.clone(), Some(f)));
+            }
+            // Before sending, so the reply finds it.
+            st.pending.insert(id.to_string(), f);
+        }
+        let req = Outgoing {
+            topic,
+            id: Some(id),
+            ignore,
+            content,
+        };
+        if !self.queue_request(&req) {
+            // Closing or ended meanwhile. If the end hasn't taken `f` (to
+            // call it with the error), the caller gets it back.
+            let back = lock(&self.state).pending.remove(id);
+            return Err((self.ended(), back));
+        }
+        Ok(())
+    }
+
+    fn cancel(&self, id: &str) -> bool {
+        let mut st = lock(&self.state);
+        if st.pending.remove(id).is_some() {
+            st.abandoned.insert(id.to_string());
+            true
+        } else {
+            false
+        }
+    }
+
+    fn ended(&self) -> Error {
+        lock(&self.state).error.clone().unwrap_or_else(closed_by_us)
+    }
+
     fn wake(&self) {
         // Fails only if the I/O thread's poll is gone: it has finished.
         let _ = self.waker.wake();

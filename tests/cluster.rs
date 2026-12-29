@@ -34,7 +34,7 @@ fn testsvc() -> &'static Path {
     })
 }
 
-/// A base port whose +67 to +70 are free, and that no other node of this
+/// A base port whose +65 to +70 are free, and that no other node of this
 /// run has.
 fn free_base() -> u16 {
     static TAKEN: std::sync::Mutex<Vec<u16>> = std::sync::Mutex::new(Vec::new());
@@ -51,7 +51,7 @@ fn free_base() -> u16 {
         x ^= x << 17;
         let base = 20_000 + (x % 400) as u16 * 100;
         if !taken.contains(&base)
-            && (67..=70).all(|o| TcpListener::bind(("127.0.0.1", base + o)).is_ok())
+            && (65..=70).all(|o| TcpListener::bind(("127.0.0.1", base + o)).is_ok())
         {
             taken.push(base);
             return base;
@@ -205,15 +205,25 @@ fn cluster(nodes: &[(&str, &str)]) -> Vec<Node> {
                     testsvc().display()
                 )
             };
+            let rmp = |s: &str| {
+                format!(
+                    "['{}', '--tag', '{tag}-{s}', '--rmp', '{s}']",
+                    testsvc().display()
+                )
+            };
             std::fs::write(
                 cfg.join("service.toml"),
                 format!(
                     "[[service]]\nname = \"RATA_MONITOR\"\nstart = ['{}']\nexplicit_stop = true\nport = \"+67\"\n\n\
                      [[service]]\nname = \"WEB\"\nstart = {}\nrun_in = [\"primary\"]\n\n\
-                     [[service]]\nname = \"ALWAYS\"\nstart = {}\n",
+                     [[service]]\nname = \"ALWAYS\"\nstart = {}\n\n\
+                     [[service]]\nname = \"PRICES\"\nstart = {}\nrun_in = [\"primary\"]\nport = \"+66\"\ncert = false\n\n\
+                     [[service]]\nname = \"QUOTES\"\nstart = {}\nexplicit_stop = true\nport = \"+65\"\ncert = false\n",
                     mon.display(),
                     svc("web"),
-                    svc("always")
+                    svc("always"),
+                    rmp("PRICES"),
+                    rmp("QUOTES"),
                 ),
             )
             .unwrap();
@@ -403,4 +413,110 @@ fn a_service_reporting_failure_fails_the_primary_over() {
         .unwrap()
         .to_string();
     assert!(reason.contains("journal corrupt"), "{reason}");
+}
+
+/// The node a testsvc server says it is on.
+fn node_of(c: &rata::rmp::shared::SharedClient) -> Result<String, String> {
+    let r = c.request("node", &[], None).map_err(|e| e.to_string())?;
+    r.content::<Option<String>>()
+        .map_err(|e| e.to_string())?
+        .ok_or_else(|| "no node".to_string())
+}
+
+#[test]
+fn clients_follow_the_primary() {
+    use rata::rmp::client::{Client, ClientOptions};
+    use rata::rmp::node::Want;
+    use rata::rmp::shared::SharedClient;
+
+    let nodes = cluster(&[("NY1", "primary"), ("NY2", "secondary")]);
+    let (a, b) = (&nodes[0], &nodes[1]);
+    assert_eq!(b.run(&["start"]).0, 0);
+    assert_eq!(a.run(&["start"]).0, 0);
+    a.wait_state("PRIMARY");
+    b.wait_state("SECONDARY");
+    let rata_a = rata::env::Rata::from_path(a.root()).unwrap();
+    let rata_b = rata::env::Rata::from_path(b.root()).unwrap();
+
+    // PRICES moves with the role: by name, a client on NY2 finds it on
+    // the primary, and follows it.
+    let o = ClientOptions::for_service_in(&rata_b, "PRICES").unwrap();
+    assert_eq!(o.want, Some(Want::Primary));
+    assert_eq!(o.alternates.len(), 1, "{o:?}");
+    let prices = SharedClient::connect(o).unwrap();
+    assert!(prices.follows());
+    assert_eq!(node_of(&prices).unwrap(), "NY1");
+    assert_eq!(prices.node().unwrap().state, "PRIMARY");
+
+    // QUOTES runs on every node: by name, the client wants this node's.
+    let o = ClientOptions::for_service_in(&rata_b, "QUOTES").unwrap();
+    assert_eq!(o.want, Some(Want::Local));
+    let mut local = Client::connect(o.clone()).unwrap();
+    assert_eq!(local.node().unwrap().state, "SECONDARY");
+    let r = local.request::<()>("write", None).unwrap();
+    assert_eq!(r.error[0].code, "not_primary", "{r:?}");
+    local.close();
+    // Wanting the primary there is refused (421).
+    let mut o2 = o.clone();
+    o2.want = Some(Want::Primary);
+    let e = Client::connect(o2).err().unwrap();
+    assert_eq!(e.code, "not_primary", "{e}");
+    assert!(e.message.contains("NY2 is SECONDARY"), "{e}");
+
+    // A client on NY1 that wants QUOTES on the primary, and knows where
+    // the other copy is.
+    let map: Value = serde_json::from_str(
+        &std::fs::read_to_string(a.root().join("work/cfg/cluster.json")).unwrap(),
+    )
+    .unwrap();
+    let q2 = map["nodes"]["NY2"]["services"]["QUOTES"].as_u64().unwrap() as u16;
+    let mut o = ClientOptions::for_service_in(&rata_a, "QUOTES").unwrap();
+    o.want = Some(Want::Primary);
+    o.alternates = vec![("localhost".into(), q2)];
+    o.reconnect_timeout = Some(Duration::from_secs(30));
+    let quotes = SharedClient::connect(o).unwrap();
+    assert_eq!(node_of(&quotes).unwrap(), "NY1");
+    assert_eq!(
+        quotes
+            .request("write", &[], None)
+            .unwrap()
+            .content::<String>()
+            .unwrap(),
+        "written"
+    );
+
+    // Fail over: PRICES moves to NY2, NY1's QUOTES keeps running but
+    // closes the clients that wanted the primary. Both clients end up on
+    // NY2, with nothing but their requests in flight lost.
+    let (code, out, err) = b.run(&["failover"]);
+    assert_eq!(code, 0, "{out}{err}");
+    b.wait_state("PRIMARY");
+    a.wait_state("FAILED");
+    assert_eq!(a.service_state("QUOTES"), "running");
+    for (what, c) in [("PRICES", &prices), ("QUOTES", &quotes)] {
+        let deadline = Instant::now() + Duration::from_secs(30);
+        loop {
+            match node_of(c) {
+                Ok(n) if n == "NY2" => break,
+                other => assert!(
+                    Instant::now() < deadline,
+                    "{what} still answers {other:?}\n{}",
+                    b.monitor_log()
+                ),
+            }
+            std::thread::sleep(Duration::from_millis(200));
+        }
+        assert!(!c.is_closed());
+        assert!(c.node().unwrap().epoch >= 2, "{:?}", c.node());
+    }
+    assert_eq!(
+        quotes
+            .request("write", &[], None)
+            .unwrap()
+            .content::<String>()
+            .unwrap(),
+        "written"
+    );
+    prices.close();
+    quotes.close();
 }

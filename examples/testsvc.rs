@@ -101,8 +101,9 @@ fn rmp(service: &str) -> ! {
     let rata = rata::env::Rata::from_env().expect("RATA");
     let cfg = rata::config::Config::load(&rata).expect("service.toml");
     let svc = cfg.lookup(service).expect("service").clone();
-    let opts =
+    let mut opts =
         rata::rmp::setup::server_options(&rata, &cfg, &svc, "testsvc").expect("server options");
+    rata::rmp::setup::follow_node(&rata, &mut opts);
     let mut topics = Topics::new();
     topics
         .add("echo", |req| match req.content_raw() {
@@ -120,6 +121,15 @@ fn rmp(service: &str) -> ! {
             Reply::json(&"done")
         })
         .unwrap();
+    // Which node answered, and a topic only the primary serves.
+    let view = opts.node.clone();
+    topics
+        .add("node", move |_| {
+            Reply::json(&view.as_ref().and_then(|v| v.get()).map(|i| i.node))
+        })
+        .unwrap();
+    topics.add("write", |_| Reply::json(&"written")).unwrap();
+    topics.primary_only("write").unwrap();
     let file = rata.root().join("work").join(format!("{service}.status"));
     topics
         .add_status(move || {

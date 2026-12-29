@@ -64,7 +64,10 @@ impl Poller {
                 let opts = self
                     .options
                     .entry(s.name.clone())
-                    .or_insert_with(|| crate::rmp::setup::client_options(rata, config, &s.name))
+                    .or_insert_with(|| {
+                        crate::rmp::setup::client_options(rata, config, &s.name)
+                            .map(ClientOptions::local_only)
+                    })
                     .clone();
                 ask_on_thread(s.name.clone(), !runs_program(rata, s, CRON), opts, wait)
             })

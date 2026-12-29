@@ -78,7 +78,8 @@ The secret port doesn't offer it, so asking there gives `unknown_topic`.
 `server` is `open` or `secret`. A case with `upgrade` instead of `steps`
 checks the HTTP answer to a special upgrade request: `{"subprotocol": null,
 "expect_status": 400}` offers no subprotocol, and `{"plain_http": true,
-"expect_status": 426}` sends a plain GET. Otherwise the runner upgrades first
+"expect_status": 426}` sends a plain GET, and `"headers": ["Rmp-Node-Want:
+primary"]` adds header lines. Otherwise the runner upgrades first
 and then runs the steps in order:
 
 | Step | Does |

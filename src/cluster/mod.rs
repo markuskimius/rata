@@ -11,6 +11,8 @@
 
 pub mod config;
 #[cfg(feature = "cluster")]
+pub mod follow;
+#[cfg(feature = "cluster")]
 pub mod machine;
 pub mod map;
 #[cfg(feature = "cluster")]
@@ -138,4 +140,33 @@ pub fn save_standalone(rata: &Rata, state: State, reason: &str) {
 pub fn in_cluster(rata: &Rata) -> bool {
     map::ClusterMap::load(&rata.cfg_dir())
         .is_some_and(|m| m.is_cluster() && !m.this_node.is_empty())
+}
+
+/// Options for connecting to this node's monitor on its cluster port
+/// (loopback), with the cluster's TLS and secret; `wait` is the request
+/// timeout.
+#[cfg(feature = "cluster")]
+pub fn local_client_options(
+    rata: &Rata,
+    cc: &ClusterConfig,
+    wait: std::time::Duration,
+) -> Result<crate::rmp::client::ClientOptions, String> {
+    use crate::config::CertSetting;
+    let map = map::ClusterMap::load(&rata.cfg_dir())
+        .ok_or_else(|| "work/cfg/cluster.json is missing; run rata install".to_string())?;
+    let me = cc
+        .node(&map.this_node)
+        .ok_or_else(|| format!("cluster.toml has no node {}", map.this_node))?;
+    let (private, public) = crate::rmp::keys::paths(rata);
+    let mut o = crate::rmp::client::ClientOptions::new("localhost", cc.cluster_port_of(me));
+    o.tls = match &me.cert {
+        Some(CertSetting::Off) => None,
+        _ => Some(crate::rmp::setup::client_tls(
+            crate::rmp::setup::Trust::Default(&public),
+        )?),
+    };
+    o.secret = crate::rmp::setup::client_secret(cc.secret.as_ref(), &private)?;
+    o.connect_timeout = std::time::Duration::from_secs(3);
+    o.request_timeout = wait;
+    Ok(o)
 }

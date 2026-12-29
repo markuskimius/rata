@@ -202,7 +202,9 @@ pub fn ask_all(
     let asks: Vec<_> = names
         .iter()
         .map(|&name| {
-            let opts = super::setup::client_options(rata, config, name);
+            let local = config.remote(name).is_none();
+            let opts = super::setup::client_options(rata, config, name)
+                .map(|o| if local { o.local_only() } else { o });
             let handle = std::thread::spawn(move || match opts {
                 Ok(mut o) => {
                     o.connect_timeout = o.connect_timeout.min(wait);

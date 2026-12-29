@@ -45,6 +45,27 @@ follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   `node.state` (the node is FAILED, or slow to start). A `[[check]]`
   with `failover = true` makes the node fail when it reaches error: the
   primary fails over to the secondary.
+- RMP in a cluster: a server started by name follows its node's state
+  and reports it in the upgrade response (`Rmp-Node: cluster=…; node=…;
+  state=…; epoch=…`). A client says which copy it wants with
+  `Rmp-Node-Want` (`primary`, `local`, or `any`), set by the new
+  `want` setting; by name in a cluster, the default is `primary` for a
+  service with a `run_in` and `local` for one without. A server whose
+  node isn't PRIMARY refuses a client that wants the primary (HTTP 421,
+  with an `Rmp-Primary` hint), and when its node leaves PRIMARY, it ends
+  those clients' connections (`abort` `not_primary`, close code 4003;
+  `close_on_role_change`). Clients that want the primary try each node,
+  refuse a stale primary (a lower epoch), and reconnect: Rust's
+  `SharedClient` holds new requests up to `reconnect_timeout` (default
+  30 s) while it does, and `Client` reconnects on its next request.
+  Requests in flight fail and are never sent again. New error codes
+  `not_primary` and `no_primary`. `Topics::primary_only` makes a topic
+  answer `not_primary` on any node but the primary. `rmp test --want`.
+- Rust: `ClientOptions` has `want`, `alternates`, `min_epoch`, and
+  `reconnect_timeout`, and `local_only()`; `ServerOptions` has `node`
+  and `close_on_role_change`; `setup::follow_node`, `rmp::node`
+  (`NodeInfo`, `NodeView`, `Want`), `Client::node`/`place`, and
+  `SharedClient::node`/`follows`.
 - `rata status` tells a crash from a stop: a service rata started that
   ended without a clean stop is `crashed`, from its run record
   (`work/run/service/<NAME>.json`). A service whose `run_in` leaves out
@@ -58,6 +79,9 @@ follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   and have new fields (`port_offset`, `run_in`, `on_state`, `state`,
   `close_on_role_change`; `Remote::node`). Code that built them with a
   struct literal no longer compiles; parse a config instead.
+- Rust: `ClientOptions` and `ServerOptions` have new fields: code that
+  builds them with a struct literal without `..Default::default()` (or
+  `..ClientOptions::new(..)`) no longer compiles.
 - serde_json is always a dependency of the rata crate.
 - `rata status --json`'s `state` can be `held` or `crashed` too, and Rust's
   `service::State` has `Held` and `Crashed`. C's `rata_state` has

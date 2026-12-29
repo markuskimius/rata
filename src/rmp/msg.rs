@@ -55,6 +55,12 @@ pub mod code {
     pub const TOO_LARGE: &str = "too_large";
     /// The service is stopping.
     pub const SHUTDOWN: &str = "shutdown";
+    /// In a cluster: the topic is served only on the PRIMARY node, and
+    /// this node isn't it; or the node left PRIMARY (an `abort`).
+    pub const NOT_PRIMARY: &str = "not_primary";
+    /// Client library, in a cluster: no node serves the service as the
+    /// primary.
+    pub const NO_PRIMARY: &str = "no_primary";
     /// Client library: the connection couldn't be made.
     pub const CONNECT_FAILED: &str = "connect_failed";
     /// Client library: the server's certificate isn't trusted.
