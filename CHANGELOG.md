@@ -20,6 +20,10 @@ follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   as in `port = {{ rata.node.base_port + 70 }}`.
 - `service.toml`: `run_in`, `on_state`, `state`, and
   `close_on_role_change`, for services in a cluster.
+- `rata status` tells a crash from a stop: a service rata started that
+  ended without a clean stop is `crashed`, from its run record
+  (`work/run/service/<NAME>.json`). A service whose `run_in` leaves out
+  the node's role is `held`, which isn't an error (exit 0).
 
 ### Changed
 
@@ -28,6 +32,9 @@ follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   `close_on_role_change`; `Remote::node`). Code that built them with a
   struct literal no longer compiles; parse a config instead.
 - serde_json is always a dependency of the rata crate.
+- `rata status --json`'s `state` can be `held` or `crashed` too, and Rust's
+  `service::State` has `Held` and `Crashed`. C's `rata_state` has
+  `RATA_STATE_HELD` and `RATA_STATE_CRASHED`.
 
 ### Fixed
 

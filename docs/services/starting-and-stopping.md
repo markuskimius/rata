@@ -160,9 +160,24 @@ WORKER        running  3010  Background Job Worker
 CACHE         stopped  -     Cache Server
 ```
 
-A service is `running` when at least one process matches it. `rata
-status` exits with 0 when every service shown is running, and 2 when one
-isn't, so a script can test it.
+A service's state is one of:
+
+| State | Means |
+|---|---|
+| `running` | At least one process matches it |
+| `stopped` | No process matches it |
+| `crashed` | No process matches it, and rata started it and didn't stop it: it ended without a clean stop (it crashed, was killed from outside rata, or the machine went down) |
+| `held` | No process matches it, because in a cluster the node's role keeps it stopped: its `run_in` leaves the role out |
+
+`rata status` exits with 0 when every service shown is running or held,
+and 2 when one is stopped or crashed, so a script can test it.
+
+rata tells a crash from a stop by a **run record**,
+`work/run/service/<NAME>.json`: `rata start` writes one once the service
+is up, with its processes and their start times, and a clean `rata stop`
+deletes it. A record whose processes are gone (no process with that PID
+that started at that time) means the service crashed. Its next `rata
+start` or `rata stop` clears it.
 
 `-v` (`--verbose`) adds, for each service, the command line it matches,
 each matching process, its latest log, where it serves RMP, and the

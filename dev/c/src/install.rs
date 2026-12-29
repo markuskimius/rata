@@ -377,6 +377,12 @@ pub enum rata_state {
     Stopped = 0,
     /// At least one process matches it.
     Running = 1,
+    /// Not running because the node's role keeps it stopped (its `run_in`
+    /// leaves the role out). Not an error.
+    Held = 2,
+    /// Not running, and rata started it and didn't stop it: it ended
+    /// without a clean stop.
+    Crashed = 3,
 }
 
 struct StatusEntry {
@@ -427,6 +433,8 @@ pub unsafe extern "C" fn rata_status_get(
                     state: match r.state {
                         State::Running => rata_state::Running,
                         State::Stopped => rata_state::Stopped,
+                        State::Held => rata_state::Held,
+                        State::Crashed => rata_state::Crashed,
                     },
                     pids: r.processes.iter().map(|p| p.pid).collect(),
                     uptime: r

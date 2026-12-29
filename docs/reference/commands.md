@@ -135,7 +135,8 @@ summary it reports are shown: `ERROR` and why if it can't be reached or
 its answer has no `level`, `none` if it has no `status` topic.
 
 `--json` prints `{"version": 1, "services": [...]}`. Each service has
-`name`, `description`, `state` (`running` or `stopped`), `processes` and
+`name`, `description`, `state` (`running`, `stopped`, `crashed`, or
+`held`; see [Starting and stopping](../services/starting-and-stopping.md#rata-status)), `processes` and
 `near_misses` (each with `pid` and `cmdline`, an array of arguments), and
 `log` (the newest log file, or `null`). A running local service with a
 port also has `rmp_status`: `{"result": "answered", "level", "summary",

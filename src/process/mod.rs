@@ -52,6 +52,9 @@ pub struct ProcessInfo {
     pub name: String,
     /// Full argument list, program first. Empty if it could not be read.
     pub cmdline: Vec<String>,
+    /// When it started, in seconds since the Unix epoch (0 if unknown).
+    #[serde(skip)]
+    pub start_time: u64,
 }
 
 impl ProcessInfo {
@@ -104,6 +107,7 @@ pub fn table_from_system(sys: &System, include_self: bool) -> ProcessTable {
                 .iter()
                 .map(|a| a.to_string_lossy().into_owned())
                 .collect(),
+            start_time: p.start_time(),
         })
         .collect();
     procs.sort_by_key(|p| p.pid);
@@ -288,6 +292,7 @@ mod tests {
                 .map_or("x", |c| c.rsplit('/').next().unwrap())
                 .to_string(),
             cmdline: cmd.iter().map(|s| s.to_string()).collect(),
+            start_time: 0,
         }
     }
 

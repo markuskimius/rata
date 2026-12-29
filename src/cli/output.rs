@@ -9,7 +9,7 @@ use crate::config::{Action, Config, Selection, Service, Skipped};
 use crate::env::Rata;
 use crate::process::ProcessInfo;
 use crate::service::{
-    CheckReport, ForceReason, StartOutcome, StartReport, State, StatusReport, StopFailure,
+    CheckReport, ForceReason, StartOutcome, StartReport, StatusReport, StopFailure,
     StopFailureKind, StopOutcome, StopReport,
 };
 
@@ -244,10 +244,7 @@ impl<'a> Printer<'a> {
             .trim_end()
         );
         for r in reports {
-            let state = match r.state {
-                State::Running => "running",
-                State::Stopped => "stopped",
-            };
+            let state = r.state.as_str();
             let line = format!(
                 "{:<w$}  {:<7}  {:<pid_w$}  {}",
                 r.name,

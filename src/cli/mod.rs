@@ -184,8 +184,12 @@ has no status topic.
 port: result answered (with level, summary, and fields), none, or failed
 (with message).
 
-Exit status is 0 if all listed services are running, 2 if any are stopped,
-whatever the services report.";
+A service is running, stopped, crashed (rata started it and it ended
+without a clean stop), or held (in a cluster, its run_in leaves out the
+node's role).
+
+Exit status is 0 if all listed services are running or held, 2 if any are
+stopped or crashed, whatever the services report.";
 
 const MON_AFTER_HELP: &str = "\
 Shows the system status, then the newest sample that rata-monitor (the
@@ -774,13 +778,11 @@ fn dispatch(cli: Cli) -> Result<u8, Error> {
                     p.remotes(&config, &statuses);
                 }
             }
-            Ok(
-                if reports.iter().all(|r| r.state == service::State::Running) {
-                    EXIT_OK
-                } else {
-                    EXIT_ERROR
-                },
-            )
+            Ok(if reports.iter().all(|r| r.state.ok()) {
+                EXIT_OK
+            } else {
+                EXIT_ERROR
+            })
         }
         Command::Mon {
             names,

@@ -35,6 +35,12 @@ typedef enum {
   RATA_STATE_STOPPED = 0,
   // At least one process matches it.
   RATA_STATE_RUNNING = 1,
+  // Not running because the node's role keeps it stopped (its `run_in`
+  // leaves the role out). Not an error.
+  RATA_STATE_HELD = 2,
+  // Not running, and rata started it and didn't stop it: it ended
+  // without a clean stop.
+  RATA_STATE_CRASHED = 3,
 } rata_state;
 
 // What happened to one service in a start, stop, or restart.

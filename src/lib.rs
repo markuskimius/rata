@@ -61,6 +61,8 @@ pub mod rex;
 #[cfg(feature = "rmp")]
 pub mod rmp;
 #[cfg(feature = "service")]
+pub mod runrec;
+#[cfg(feature = "service")]
 pub mod service;
 
 #[cfg(feature = "cli")]

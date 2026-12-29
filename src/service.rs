@@ -98,6 +98,9 @@ pub fn start(rata: &Rata, services: &[&Service]) -> Result<Vec<StartReport>> {
         let matcher = svc.match_command(rata);
         let running = table.find(&matcher);
         if !running.is_empty() {
+            if crate::runrec::read(rata, &svc.name).is_none_or(|r| !r.live(&table)) {
+                crate::runrec::write(rata, &svc.name, &running);
+            }
             outcomes[i] = Some(StartOutcome::AlreadyRunning {
                 pids: running.iter().map(|p| p.pid).collect(),
             });
@@ -150,6 +153,14 @@ pub fn start(rata: &Rata, services: &[&Service]) -> Result<Vec<StartReport>> {
             thread::sleep(POLL);
         }
         let table = process::scan();
+        let record = |svc: &Service, pids: &[u32]| {
+            let procs: Vec<&ProcessInfo> = table
+                .processes()
+                .iter()
+                .filter(|p| pids.contains(&p.pid))
+                .collect();
+            crate::runrec::write(rata, &svc.name, &procs);
+        };
         for ((i, child, log), status) in launched.into_iter().zip(exited) {
             let svc = services[i];
             outcomes[i] = Some(match status {
@@ -181,6 +192,7 @@ pub fn start(rata: &Rata, services: &[&Service]) -> Result<Vec<StartReport>> {
                         if let Some(pos) = pids.iter().position(|p| *p == child.id()) {
                             pids.swap(0, pos);
                         }
+                        record(svc, &pids);
                         StartOutcome::Started { pids, log }
                     }
                 }
@@ -311,6 +323,9 @@ pub fn stop(
             name: svc.name.clone(),
             outcome: stop_one(rata, svc, timeout.unwrap_or_else(|| svc.stop_timeout())),
         };
+        if report.ok() {
+            crate::runrec::remove(rata, &svc.name);
+        }
         on_report(&report);
         reports.push(report);
     }
@@ -449,15 +464,29 @@ pub enum State {
     Running,
     /// No matching process is running.
     Stopped,
+    /// Not running because the node's role keeps it stopped (its `run_in`
+    /// leaves the role out). Not an error.
+    Held,
+    /// Not running, and rata started it and didn't stop it: it ended
+    /// without a clean stop (its run record is stale).
+    Crashed,
 }
 
 impl State {
-    /// `running` or `stopped`.
+    /// `running`, `stopped`, `held`, or `crashed`.
     pub fn as_str(self) -> &'static str {
         match self {
             State::Running => "running",
             State::Stopped => "stopped",
+            State::Held => "held",
+            State::Crashed => "crashed",
         }
+    }
+
+    /// Whether this is as it should be: running, or held by the node's
+    /// role.
+    pub fn ok(self) -> bool {
+        matches!(self, State::Running | State::Held)
     }
 }
 
@@ -484,19 +513,25 @@ pub struct StatusReport {
 /// The status of each service, in the given order.
 pub fn status(rata: &Rata, services: &[&Service]) -> Vec<StatusReport> {
     let table = process::scan();
+    let role = crate::cluster::current_role(rata);
     services
         .iter()
         .map(|svc| {
             let m = svc.match_command(rata);
             let processes: Vec<ProcessInfo> = table.find(&m).into_iter().cloned().collect();
+            let state = if !processes.is_empty() {
+                State::Running
+            } else if crate::runrec::read(rata, &svc.name).is_some_and(|r| !r.live(&table)) {
+                State::Crashed
+            } else if svc.run_in.is_some() && !svc.runs_in(role) {
+                State::Held
+            } else {
+                State::Stopped
+            };
             StatusReport {
                 name: svc.name.clone(),
                 description: svc.description.clone(),
-                state: if processes.is_empty() {
-                    State::Stopped
-                } else {
-                    State::Running
-                },
+                state,
                 psline: m.args().to_vec(),
                 processes,
                 log: logfile::latest(&rata.log_dir(), &svc.name),

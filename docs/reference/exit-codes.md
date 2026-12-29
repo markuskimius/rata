@@ -28,7 +28,7 @@ its `stop_timeout` still counts as stopped (0).
 | `rata start` | every service is running | | | a service failed to start |
 | `rata stop` | every service is stopped | | | a service could not be stopped |
 | `rata restart` | every service stopped and started | | | a service failed to stop or start |
-| `rata status` | every service shown is running | | a service shown is stopped | |
+| `rata status` | every service shown is running or held | | a service shown is stopped or crashed | |
 | `rata mon` | everything shown is ok | a warning | an error, or the data is out of date (the newest sample is older than two intervals, or the monitor isn't running) | |
 | `rata mon --test-notify` | every notifier and the heartbeat worked | | | one failed |
 | `rata job`, `rata job status` | every job is ok | a job is at warn | a job is at error | |
@@ -59,8 +59,9 @@ job ended by signal n on Unix, and 127 for a job that couldn't start.
 - With `rata mon NAME...`, the status line covers the whole system, but
   the exit code counts only the named services and their checks. A named
   service that is stopped is an error even when no check covers it.
-- `rata status` returns 2 for a stopped service whatever the running ones
-  report on their RMP `status` topic.
+- `rata status` returns 2 for a stopped or crashed service whatever the
+  running ones report on their RMP `status` topic. A held service (one
+  whose `run_in` leaves the node's role out) doesn't count.
 - `rata archive --dry-run` takes no lock, so it never fails because
   another run holds it.
 - `rata start`, `stop`, `restart`, `install`, and `cert new` return 3 if

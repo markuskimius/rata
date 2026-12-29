@@ -313,6 +313,7 @@ epoch.
 | `work/run/cron/<JOB>.state.lock` | Held while a job's state file is updated |
 | `work/run/cron/<JOB>.stop` | A request from `rata job stop` to the job's runner |
 | `work/run/cron/<JOB>.<pid>.<n>.ready` | A runner's report to whoever started it. Removed once read |
+| `work/run/service/<NAME>.json` | A run record: the processes of a service `rata start` started (PIDs and start times) and the boot time. A clean `rata stop` deletes it; a record whose processes are gone means the service crashed (see [Starting and stopping](../services/starting-and-stopping.md#rata-status)) |
 | `work/run/bin/` | Windows only: copies of `rata-monitor.exe` and other programs installed next to `rata.exe` that services run, and versioned job runners (`rata-cron-0.12.0.exe`), so a running program never blocks an upgrade |
 
 A lock is held through the operating system's file lock, so it is

@@ -187,6 +187,57 @@ fn lifecycle() {
 }
 
 #[test]
+fn crashed_and_held_services() {
+    let env = Env::new("crashed");
+    env.write_config(&format!(
+        "[[service]]\nname = \"WEB\"\nstart = {}\n\
+         [[service]]\nname = \"VIP\"\nstart = {}\nrun_in = [\"primary\"]\n",
+        env.svc("web", &[]),
+        env.svc("vip", &[])
+    ));
+    env.rata(&["start", "WEB"]).assert().code(0);
+    assert!(env.root().join("work/run/service/WEB.json").is_file());
+    // Killed from outside rata: crashed.
+    let pid = env.pids("WEB")[0];
+    let table = rata::process::scan();
+    let p = table
+        .processes()
+        .iter()
+        .find(|p| u64::from(p.pid) == pid)
+        .unwrap()
+        .clone();
+    rata::process::kill(&p, &table).unwrap();
+    for _ in 0..50 {
+        if env.pids("WEB").is_empty() {
+            break;
+        }
+        std::thread::sleep(Duration::from_millis(100));
+    }
+    let v = env.status_json();
+    assert_eq!(v["services"][0]["state"], "crashed", "{v}");
+    env.rata(&["status", "WEB"])
+        .assert()
+        .code(2)
+        .stdout(predicate::str::contains("crashed"));
+    // A clean stop clears it.
+    env.rata(&["stop", "WEB"]).assert().code(0);
+    assert_eq!(env.status_json()["services"][0]["state"], "stopped");
+    assert!(!env.root().join("work/run/service/WEB.json").exists());
+
+    // VIP runs only as the primary: on a secondary it is held, not an error.
+    std::fs::create_dir_all(env.root().join("work/cluster")).unwrap();
+    std::fs::write(
+        env.root().join("work/cluster/state.json"),
+        r#"{"state": "SECONDARY"}"#,
+    )
+    .unwrap();
+    env.rata(&["status", "VIP"])
+        .assert()
+        .code(0)
+        .stdout(predicate::str::contains("held"));
+}
+
+#[test]
 fn start_skips_running_services() {
     let env = Env::new("skip");
     env.two_services();

@@ -374,6 +374,8 @@ impl Row for ServiceRow {
         let state = match f.get("state")? {
             "running" => crate::service::State::Running,
             "stopped" => crate::service::State::Stopped,
+            "held" => crate::service::State::Held,
+            "crashed" => crate::service::State::Crashed,
             _ => return None,
         };
         Some(ServiceRow {
