@@ -59,6 +59,12 @@ impl Status {
         )
         .map_err(Error::Rmp)?;
         let addrs = opts.listen.clone();
+        #[cfg(feature = "cluster")]
+        let doc: Arc<Mutex<Arc<[u8]>>> = node.map_or_else(
+            || Arc::new(Mutex::new(Arc::from(&b"null"[..]))),
+            |n| n.status_slot(),
+        );
+        #[cfg(not(feature = "cluster"))]
         let doc: Arc<Mutex<Arc<[u8]>>> = Arc::new(Mutex::new(Arc::from(&b"null"[..])));
         let mut topics = Topics::new();
         let served = doc.clone();

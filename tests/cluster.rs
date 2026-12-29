@@ -260,6 +260,31 @@ fn start_failover_and_promote() {
     assert_eq!(rows.len(), 3);
     assert_eq!(v["node"]["epoch"], 1);
 
+    // rata mon on the tertiary shows it, then the primary and the
+    // secondary.
+    std::thread::sleep(Duration::from_millis(1500));
+    let (_, out, _) = c.run(&["mon"]);
+    let at = |s: &str| out.find(s).unwrap_or_else(|| panic!("no {s:?} in:\n{out}"));
+    assert!(out.starts_with("Cluster TEST   epoch 1"), "{out}");
+    assert!(
+        at("NJ1  localhost  TERTIARY") < at("NY1  localhost  PRIMARY"),
+        "{out}"
+    );
+    assert!(
+        at("NY1  localhost  PRIMARY") < at("NY2  localhost  SECONDARY"),
+        "{out}"
+    );
+    assert!(
+        out.contains("DEFAULT_TERTIARY") && out.contains("this node"),
+        "{out}"
+    );
+    let (_, out, _) = c.run(&["mon", "--local"]);
+    assert!(!out.contains("SECONDARY"), "{out}");
+    let (_, out, _) = c.run(&["mon", "--json"]);
+    let v: Value = serde_json::from_str(&out).unwrap();
+    assert_eq!(v["node"]["state"], "TERTIARY");
+    assert_eq!(v["cluster"]["primary"]["node"], "NY1");
+
     // Promotion is refused while there is a secondary.
     let (code, _, err) = c.run(&["promote"]);
     assert_eq!(code, 3, "{err}");

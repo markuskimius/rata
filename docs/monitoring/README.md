@@ -46,7 +46,7 @@ Why it works the way it does is in the design notes,
 
 <!-- part-contents -->
 - [10. Watching with rata mon](rata-mon.md)
-  <br>[The system status](rata-mon.md#the-system-status) · [The sections](rata-mon.md#the-sections) · [Showing some services](rata-mon.md#showing-some-services) · [Exit status and `-q`](rata-mon.md#exit-status-and--q) · [`--watch`](rata-mon.md#--watch) · [`--json`](rata-mon.md#--json) · [`--test-notify`](rata-mon.md#--test-notify)
+  <br>[The system status](rata-mon.md#the-system-status) · [The sections](rata-mon.md#the-sections) · [Showing some services](rata-mon.md#showing-some-services) · [Exit status and `-q`](rata-mon.md#exit-status-and--q) · [`--watch`](rata-mon.md#--watch) · [`--json`](rata-mon.md#--json) · [`--test-notify`](rata-mon.md#--test-notify) · [Other nodes](rata-mon.md#other-nodes)
 - [11. Configuring the monitor](configuring.md)
   <br>[Sampling](configuring.md#sampling) · [What is recorded](configuring.md#what-is-recorded) · [Several installs on one machine](configuring.md#several-installs-on-one-machine) · [Checking the file](configuring.md#checking-the-file) · [Serving the status over RMP](configuring.md#serving-the-status-over-rmp) · [Where the files go, and for how long](configuring.md#where-the-files-go-and-for-how-long) · [Older installs and upgrades](configuring.md#older-installs-and-upgrades)
 - [12. Health checks](health-checks.md)

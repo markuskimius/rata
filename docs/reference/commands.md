@@ -240,6 +240,19 @@ Show the system status and the newest sample that the monitor
 | `--json` | Print a JSON document: raw values, bytes as integers, I/O as bytes during the interval, times in the rata datetime format. Can't be used with `--watch` |
 | `-w`, `--watch` | Redraw every second until Ctrl-C. Can't be used with `--quiet` |
 | `--test-notify` | Run every `[[notify]]` command with a test message, and the `[heartbeat]` command once, and say whether each worked. Can't be used with names, `--json`, or `--watch` |
+| `--local` | In a cluster: only this node, not the primary and the secondary |
+| `--node NAME` | In a cluster: one node, in full (read from its cluster port) |
+| `--full` | In a cluster: the other nodes in full, not just their status and services |
+
+Every install's `rata mon` starts with a header: this node's name, its
+state and since when, and in a cluster its host, default role
+(`DEFAULT_PRIMARY`), and the cluster's name and epoch on a line above.
+In a cluster it then shows the PRIMARY and the SECONDARY (unless this
+node is one of them), shortened to their system status and services,
+from what this node's monitor last heard from them: a node it can't
+reach shows its last data, marked "as of". The exit code is this node's
+own level. `--json` adds `node`, this node's state document, and in a
+cluster `cluster`, the primary's and secondary's.
 
 The first line is the system status: the worst level of every check,
 then each item that is not ok, worst first, with when it reached its

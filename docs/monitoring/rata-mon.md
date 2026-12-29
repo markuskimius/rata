@@ -9,6 +9,8 @@ then the newest sample the monitor recorded.
 
 ```console
 $ rata mon
+mbp.local  PRIMARY     since 09:30:02  this node · no cluster
+
 System: ERROR  (1 error, 1 warning)
   ERROR  CACHE not running                         since 14:12:30
   WARN   /data disk 83.1% full (over 80%)          since 09:02:00
@@ -37,6 +39,10 @@ ARCHIVE  idle   ok       0  1m 42s  03:16:42
 `rata mon` measures nothing itself. It reads the newest sample from
 `$RATA/work/monitor`, so what it shows is at most one interval old, and it
 shows nothing until the monitor has taken its first sample.
+
+The first line is this node: its name, its state, and since when. An
+install without a cluster is always the primary; in a cluster, see
+[Other nodes](#other-nodes) below.
 
 ## The system status
 
@@ -181,6 +187,40 @@ The exit status is 0 when every command worked and 3 when one failed. It
 runs the commands from `rata mon` itself, so the monitor does not have to
 be running. [Notifications and the heartbeat](notifications.md) explains
 both.
+
+## Other nodes
+
+In a [cluster](../design/cluster.md), `rata mon` shows this node first,
+under a line with the cluster's name and epoch, then the PRIMARY and the
+SECONDARY, unless this node is one of them:
+
+```console
+$ rata mon
+Cluster PRICES   epoch 7
+
+NJ1  nj1.example.com  TERTIARY    since 09:31:10  DEFAULT_TERTIARY  this node
+System: OK     (14 checks)
+...
+
+NY2  ny2.example.com  PRIMARY     since 09:30:02  DEFAULT_SECONDARY
+System: WARN   (price feed 4s behind)
+  WARN   /data disk 83.1% full (over 80%)   since 09:02:00
+Sampled 2026-12-28 14:30:00.000000000 -0500   15s ago, every 30s
+
+SERVICE       STATE     PID  PROCS    CPU      RSS     UPTIME
+RATA_MONITOR  running  2210      1   0.3%   14 MiB  12d 01:38
+PRICES        running  8812      4  95.2%   12 GiB     4h 24m
+(rata mon --node NY2 for everything)
+```
+
+Each node's header shows its name, host, state, since when, and default
+role (`DEFAULT_SECONDARY`), so a node that isn't in its default role
+stands out. The other nodes are shortened to their system status and
+services; `--full` shows them in full, `--node NAME` shows one node in
+full (any node, read from its cluster port), and `--local` leaves them
+out. Their data is what this node's monitor last heard from them: a node
+it can't reach shows its last data, marked "as of", under `System: ERROR
+no answer from NY1 since ...`. The exit code is this node's own level.
 
 <!-- nav -->
 [← Monitoring and alerts](README.md) · [Contents](../README.md) · [11. Configuring the monitor →](configuring.md)

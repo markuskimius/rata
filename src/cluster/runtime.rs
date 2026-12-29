@@ -140,6 +140,9 @@ fn yes() -> bool {
 /// state document.
 struct Shared {
     doc: Mutex<NodeState>,
+    /// The monitor's `status` document, which the cluster port serves
+    /// too (the monitor's RMP server keeps it up to date).
+    status: Arc<Mutex<Arc<[u8]>>>,
     /// When the node entered its current state.
     entered: Mutex<(State, Instant)>,
 }
@@ -179,6 +182,7 @@ impl Node {
         let shared = Arc::new(Shared {
             entered: Mutex::new((doc.state, Instant::now())),
             doc: Mutex::new(doc),
+            status: Arc::new(Mutex::new(Arc::from(&b"null"[..]))),
         });
         let (r, sh) = (rata.clone(), shared.clone());
         let thread = thread::Builder::new()
@@ -256,6 +260,7 @@ impl Node {
         let shared = Arc::new(Shared {
             doc: Mutex::new(machine.state().clone()),
             entered: Mutex::new((machine.state().state, Instant::now())),
+            status: Arc::new(Mutex::new(Arc::from(&b"null"[..]))),
         });
 
         // The cluster port.
@@ -282,6 +287,15 @@ impl Node {
         };
         let mut t = Topics::new();
         add_read_topics(&mut t, &shared, &tx).map_err(Error::Rmp)?;
+        let st = shared.status.clone();
+        t.add("status", move |_| {
+            let bytes = st
+                .lock()
+                .map(|d| d.clone())
+                .unwrap_or_else(|p| p.into_inner().clone());
+            Reply::shared(bytes)
+        })
+        .map_err(Error::Rmp)?;
         add_control_topics(&mut t, &tx).map_err(Error::Rmp)?;
         for topic in topics::PEER_TOPICS {
             let tx = tx.clone();
@@ -359,6 +373,12 @@ impl Node {
             server: Some(server),
             cluster: true,
         })
+    }
+
+    /// Where the monitor keeps its `status` document, which the cluster
+    /// port serves too.
+    pub fn status_slot(&self) -> Arc<Mutex<Arc<[u8]>>> {
+        self.shared.status.clone()
     }
 
     /// The node's state document now.

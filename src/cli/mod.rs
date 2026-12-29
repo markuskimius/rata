@@ -510,6 +510,18 @@ enum Command {
         /// Run every [[notify]] with a test message, and the heartbeat once
         #[arg(long, conflicts_with_all = ["json", "watch", "names"])]
         test_notify: bool,
+
+        /// In a cluster: only this node, not the primary and secondary
+        #[arg(long, conflicts_with = "node")]
+        local: bool,
+
+        /// In a cluster: one node, in full
+        #[arg(long, value_name = "NAME")]
+        node: Option<String>,
+
+        /// In a cluster: the other nodes in full
+        #[arg(long)]
+        full: bool,
     },
 
     /// List, start, and stop scheduled jobs
@@ -1017,12 +1029,18 @@ fn dispatch(cli: Cli) -> Result<u8, Error> {
             json,
             watch,
             test_notify,
+            local,
+            node,
+            full,
         } => mon::run(&mon::Options {
             names,
             json,
             watch,
             quiet,
             test_notify,
+            local,
+            node,
+            full,
         }),
         Command::Job {
             action,

@@ -34,6 +34,12 @@ follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   start --force` runs it anyway); the monitor stops a running job when
   the node leaves its roles.
 - Services get `RATA_SERVICE`, their name, in their environment.
+- `rata mon` starts with a header for this node (its name, state, and,
+  in a cluster, its host and default role, as `DEFAULT_PRIMARY`). In a
+  cluster it then shows the primary and the secondary, shortened to
+  their status and services (`--full`, `--node NAME`, `--local`), and
+  `--json` adds `node` and `cluster`. The cluster port serves the
+  monitor's `status` too.
 - Cluster checks, built in: `cluster.peer` (another node can't be
   reached), `cluster.primary` (no node, or two, is PRIMARY), and
   `node.state` (the node is FAILED, or slow to start). A `[[check]]`
@@ -46,6 +52,8 @@ follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Changed
 
+- `rata mon`'s text starts with the node's header line, in every
+  install: scripts that parse the text see one more line.
 - Rust: `config::Service` and `config::Remote` are `#[non_exhaustive]`,
   and have new fields (`port_offset`, `run_in`, `on_state`, `state`,
   `close_on_role_change`; `Remote::node`). Code that built them with a

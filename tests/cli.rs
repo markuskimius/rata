@@ -1090,7 +1090,7 @@ fn mon_shows_latest_sample() {
     let web_row = format!(r"\nWEB +running +\d+ +{web_procs} ");
     // IDLE (explicit_start) is not running, but no check covers it.
     env.rata(&["mon"]).assert().code(0).stdout(
-        predicate::str::is_match(r"^System: OK     \(1 check\)\n\nSampled \d{4}-\d\d-\d\d \d\d:\d\d:\d\d\.\d{9} [+-]\d{4}")
+        predicate::str::is_match(r"^\S+  PRIMARY +since \S+  this node · no cluster\n\nSystem: OK     \(1 check\)\n\nSampled \d{4}-\d\d-\d\d \d\d:\d\d:\d\d\.\d{9} [+-]\d{4}")
             .unwrap()
             .and(predicate::str::contains("\nHOST "))
             .and(predicate::str::contains("\nMEMORY "))
@@ -2185,8 +2185,16 @@ fn monitor_serves_status_over_rmp() {
     let served: Value = serde_json::from_slice(&out.stdout).unwrap();
     let mon = env.rata(&["mon", "--json"]).output().unwrap();
     let local: Value = serde_json::from_slice(&mon.stdout).unwrap();
-    // The same document as rata mon --json (times aside).
-    let keys = |v: &Value| v.as_object().unwrap().keys().cloned().collect::<Vec<_>>();
+    // The same document as rata mon --json (times aside), which adds the
+    // node's state (and, in a cluster, the other nodes).
+    let keys = |v: &Value| {
+        v.as_object()
+            .unwrap()
+            .keys()
+            .filter(|k| *k != "node" && *k != "cluster")
+            .cloned()
+            .collect::<Vec<_>>()
+    };
     assert_eq!(keys(&served), keys(&local));
     assert_eq!(served["version"], 1);
     assert_eq!(served["monitor"], "running");
