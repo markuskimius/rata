@@ -1,7 +1,7 @@
-# 34. The node in a cluster
+# 41. The node in a cluster
 
 <!-- nav -->
-[← 33. The rata crate](crate.md) · [Contents](../../README.md) · [35. Embedding REX →](embedding-rex.md)
+[← 40. The rata crate](crate.md) · [Contents](../../README.md) · [42. Embedding REX →](embedding-rex.md)
 <!-- /nav -->
 
 In a [cluster](../../design/cluster.md), each install is a node, and the
@@ -253,5 +253,5 @@ PRIMARY and alerts.
 | `rata::Error::Cluster` (`code`, `message`, `warning`) | The monitor refused, or couldn't be reached (`monitor_down`); not a cluster (`not_in_cluster`) |
 
 <!-- nav -->
-[← 33. The rata crate](crate.md) · [Contents](../../README.md) · [35. Embedding REX →](embedding-rex.md)
+[← 40. The rata crate](crate.md) · [Contents](../../README.md) · [42. Embedding REX →](embedding-rex.md)
 <!-- /nav -->

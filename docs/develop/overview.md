@@ -1,7 +1,7 @@
-# 31. Developing with rata
+# 38. Developing with rata
 
 <!-- nav -->
-[← Part IV. Developing with Rata](README.md) · [Contents](../README.md) · [32. Getting started with Rust →](rust/getting-started.md)
+[← Part IV. Developing with Rata](README.md) · [Contents](../README.md) · [39. Getting started with Rust →](rust/getting-started.md)
 <!-- /nav -->
 
 Every language with a rata library gets a group of chapters in this part.
@@ -79,5 +79,5 @@ a port, a certificate, and a secret.
   [JavaScript](js/rex.md), and [Java](java/rex.md).
 
 <!-- nav -->
-[← Part IV. Developing with Rata](README.md) · [Contents](../README.md) · [32. Getting started with Rust →](rust/getting-started.md)
+[← Part IV. Developing with Rata](README.md) · [Contents](../README.md) · [39. Getting started with Rust →](rust/getting-started.md)
 <!-- /nav -->

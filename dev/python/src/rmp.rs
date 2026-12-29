@@ -8,6 +8,7 @@ use rata_rs::env::Rata;
 use rata_rs::rmp::client::{self, ClientOptions, Outgoing};
 use rata_rs::rmp::id::{DefaultIdPrefix, IdGen, IdPrefix, PREFIX_LEN};
 use rata_rs::rmp::msg::{Issue, Level, code};
+use rata_rs::rmp::node::{NodeInfo, Want};
 use rata_rs::rmp::server::{self, Reply, ServerHandle, ServerOptions, Topics};
 use rata_rs::rmp::shared::SharedClient as RsShared;
 use rata_rs::rmp::status::ServiceStatus;
@@ -208,6 +209,13 @@ fn client_settings(py: Python<'_>, root: Option<PathBuf>, name: &str) -> PyResul
     d.set_item("max_message", o.max_message)?;
     d.set_item("nodelay", o.tuning.nodelay)?;
     d.set_item("tuning", Tuning { t: o.tuning })?;
+    d.set_item("want", o.want.map(Want::as_str))?;
+    d.set_item("alternates", o.alternates)?;
+    d.set_item("min_epoch", o.min_epoch)?;
+    d.set_item(
+        "reconnect_timeout",
+        o.reconnect_timeout.map(|t| t.as_secs_f64()),
+    )?;
     Ok(d.into_any().unbind())
 }
 
@@ -335,6 +343,7 @@ fn client_options(
     partition: Option<&str>,
     tuning: Option<&Tuning>,
     nodelay: bool,
+    cluster: &Cluster,
 ) -> PyResult<ClientOptions> {
     let mut o = ClientOptions::new(host, port);
     o.tls = tls.map(|t| t.cfg.clone());
@@ -354,7 +363,39 @@ fn client_options(
         o.tuning = t.t.clone();
     }
     o.tuning.nodelay = nodelay;
+    let (want, alternates, min_epoch, reconnect_timeout) = cluster;
+    if let Some(w) = want {
+        o.want = Some(Want::parse(w).ok_or_else(|| {
+            invalid(format!(
+                "want must be \"primary\", \"local\", or \"any\", not {w:?}"
+            ))
+        })?);
+    }
+    o.alternates = alternates.clone();
+    o.min_epoch = *min_epoch;
+    o.reconnect_timeout = reconnect_timeout
+        .map(|t| secs("reconnect_timeout", t))
+        .transpose()?;
     Ok(o)
+}
+
+/// A client's options in a cluster: (want, alternates, min_epoch,
+/// reconnect_timeout): which node's copy it wants (`primary`, `local`,
+/// `any`), the other places the service is, the lowest epoch a primary
+/// may have, and how long to wait for a new primary.
+type Cluster = (Option<String>, Vec<(String, u16)>, u64, Option<f64>);
+
+/// (cluster, node, state, epoch, primary)
+type NodeTuple = (String, String, String, u64, Option<String>);
+
+fn node_tuple(n: &NodeInfo) -> NodeTuple {
+    (
+        n.cluster.clone(),
+        n.node.clone(),
+        n.state.clone(),
+        n.epoch,
+        n.primary.clone(),
+    )
 }
 
 enum Conn {
@@ -367,6 +408,9 @@ enum Conn {
 pub struct Client {
     conn: Mutex<Conn>,
     challenged: AtomicBool,
+    /// It follows the primary: a failed request doesn't end it, since the
+    /// next one connects again.
+    follows: bool,
 }
 
 impl Client {
@@ -385,7 +429,7 @@ impl Client {
             Ok(v) => Ok(v),
             Err(e) => {
                 let fl = Fail::from(e.clone());
-                if e.code != code::TIMEOUT {
+                if e.code != code::TIMEOUT && !self.follows {
                     *g = Conn::Ended(fl.clone());
                 }
                 Err(fl)
@@ -398,7 +442,7 @@ impl Client {
 impl Client {
     #[staticmethod]
     #[allow(clippy::too_many_arguments)]
-    #[pyo3(signature = (host, port, tls, secret, connect_timeout, request_timeout, max_message, partition, tuning, nodelay))]
+    #[pyo3(signature = (host, port, tls, secret, connect_timeout, request_timeout, max_message, partition, tuning, nodelay, cluster))]
     fn connect(
         py: Python<'_>,
         host: &str,
@@ -411,6 +455,7 @@ impl Client {
         partition: Option<&str>,
         tuning: Option<PyRef<'_, Tuning>>,
         nodelay: bool,
+        cluster: Cluster,
     ) -> PyResult<Client> {
         let o = client_options(
             host,
@@ -423,11 +468,14 @@ impl Client {
             partition,
             tuning.as_deref(),
             nodelay,
+            &cluster,
         )?;
+        let follows = o.reconnect_timeout.is_some();
         let c = py.detach(|| client::Client::connect(o).map_err(Fail::from))?;
         Ok(Client {
             challenged: AtomicBool::new(c.challenged()),
             conn: Mutex::new(Conn::Open(Box::new(c))),
+            follows,
         })
     }
 
@@ -493,6 +541,15 @@ impl Client {
     #[getter]
     fn challenged(&self) -> bool {
         self.challenged.load(Ordering::SeqCst)
+    }
+
+    /// In a cluster, the server's node: (cluster, node, state, epoch,
+    /// primary); None outside one. It waits for a request in progress.
+    fn node(&self, py: Python<'_>) -> Option<NodeTuple> {
+        py.detach(|| match &*lock(&self.conn) {
+            Conn::Open(c) => c.node().map(node_tuple),
+            Conn::Ended(_) => None,
+        })
     }
 
     /// Close the connection politely.
@@ -566,7 +623,7 @@ fn call_back(f: &Py<PyAny>, r: Result<client::Reply, client::Error>) {
 impl SharedClient {
     #[staticmethod]
     #[allow(clippy::too_many_arguments)]
-    #[pyo3(signature = (host, port, tls, secret, connect_timeout, request_timeout, max_message, partition, tuning, nodelay))]
+    #[pyo3(signature = (host, port, tls, secret, connect_timeout, request_timeout, max_message, partition, tuning, nodelay, cluster))]
     fn connect(
         py: Python<'_>,
         host: &str,
@@ -579,6 +636,7 @@ impl SharedClient {
         partition: Option<&str>,
         tuning: Option<PyRef<'_, Tuning>>,
         nodelay: bool,
+        cluster: Cluster,
     ) -> PyResult<SharedClient> {
         let o = client_options(
             host,
@@ -591,6 +649,7 @@ impl SharedClient {
             partition,
             tuning.as_deref(),
             nodelay,
+            &cluster,
         )?;
         let c = py.detach(|| RsShared::connect(o).map_err(Fail::from))?;
         Ok(SharedClient { inner: Some(c) })
@@ -654,6 +713,18 @@ impl SharedClient {
     #[getter]
     fn challenged(&self) -> bool {
         self.c().challenged()
+    }
+
+    /// In a cluster, the server's node: (cluster, node, state, epoch,
+    /// primary); None outside one.
+    fn node(&self) -> Option<NodeTuple> {
+        self.c().node().as_ref().map(node_tuple)
+    }
+
+    /// Whether it follows the primary, reconnecting as needed.
+    #[getter]
+    fn follows(&self) -> bool {
+        self.c().follows()
     }
 
     /// Close the connection; waiting requests get `closed`.
@@ -807,6 +878,18 @@ impl Server {
             st.topics.add(topic, f)
         };
         r.map_err(PyValueError::new_err)
+    }
+
+    /// In a cluster, answer `topic` (already added) with `not_primary` on
+    /// any node but the primary.
+    fn primary_only(&self, topic: &str) -> PyResult<()> {
+        let mut st = lock(&self.state);
+        if st.opts.is_none() {
+            return Err(PyValueError::new_err(
+                "the server was already started; mark topics before start()",
+            ));
+        }
+        st.topics.primary_only(topic).map_err(PyValueError::new_err)
     }
 
     /// Start serving on threads of its own, with these options (on top of

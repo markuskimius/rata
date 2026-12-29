@@ -24,6 +24,7 @@ import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutionException;
@@ -358,6 +359,41 @@ public final class RmpTest {
             }
             check(TestKit.throwsA(IllegalStateException.class, s::start), "restarted");
         });
+        test("cluster: options, node, and primary-only topics outside a cluster", () -> {
+            Server s = new Server(new ServerOptions().service("PRICES").listen("127.0.0.1:0"));
+            s.topic("set", req -> "set");
+            check(TestKit.throwsA(IllegalArgumentException.class, () -> s.primaryOnly("nope")), "no such topic");
+            s.primaryOnly("set").primaryOnly("set");
+            try (Server started = s.start()) {
+                check(TestKit.throwsA(IllegalStateException.class, () -> s.primaryOnly("set")), "after start");
+                // A server that follows no node serves its primary-only topics.
+                try (Client c = Client.connect(new ClientOptions("127.0.0.1", s.port(0)))) {
+                    eq("set", c.request("set").content());
+                    eq(Optional.empty(), c.node());
+                    eq(false, c.follows());
+                }
+                // Wanting the primary of a server that says nothing of its node: served.
+                ClientOptions o = new ClientOptions("127.0.0.1", s.port(0)).want("primary").reconnectTimeout(Duration.ofSeconds(2));
+                eq(List.of("primary", 2000L), List.of(o.want, o.reconnectTimeout.toMillis()));
+                check(o.toJson().contains("\"want\":\"primary\""), o.toJson());
+                try (Client c = Client.connect(o)) {
+                    eq("set", c.request("set").content());
+                    eq(Optional.empty(), c.node());
+                    eq(true, c.follows());
+                }
+                o.localOnly();
+                eq(List.of("local", List.of()), List.of(o.want, o.alternates));
+                check(o.reconnectTimeout == null, "no reconnecting");
+                try (Client c = Client.connect(o.want("any"))) {
+                    eq(false, c.follows());
+                    eq("ok", c.request("ping").status());
+                }
+                o.want(null);
+                check(TestKit.throwsA(IllegalArgumentException.class, () -> o.want("primary-ish")), "a want");
+            }
+            NodeInfo n = new NodeInfo("PRICES", "NY1", "PRIMARY", 7, Optional.empty());
+            check(n.isPrimary() && !new NodeInfo("PRICES", "NY2", "SECONDARY", 7, Optional.of("NY1")).isPrimary(), "isPrimary");
+        });
     }
 
     static void client(Path rmp) throws Exception {
@@ -572,7 +608,9 @@ public final class RmpTest {
         Path root = tmp.resolve(name);
         run(List.of(rata.toString(), "init", root.toString()), null);
         Path cfg = root.resolve("core").resolve("cfg").resolve("service.toml");
-        Files.writeString(cfg, Files.readString(cfg).replace("port          = 7767", "port          = " + port));
+        // The monitor's port, relative to the base port ("+67") or not.
+        Files.writeString(cfg, Files.readString(cfg).replace("port          = \"+67\"", "port          = " + port)
+                .replace("port          = 7767", "port          = " + port));
         run(List.of(rata.toString(), "install"), Map.of("RATA", root.toString()));
         return root;
     }

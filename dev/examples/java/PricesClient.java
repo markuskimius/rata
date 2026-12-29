@@ -11,6 +11,7 @@ import io.github.markuskimius.rata.Json;
 import io.github.markuskimius.rata.rmp.Client;
 import io.github.markuskimius.rata.rmp.ClientOptions;
 import io.github.markuskimius.rata.rmp.Issue;
+import io.github.markuskimius.rata.rmp.NodeInfo;
 import io.github.markuskimius.rata.rmp.Reply;
 import io.github.markuskimius.rata.rmp.RmpException;
 import io.github.markuskimius.rata.rmp.Secrets;
@@ -23,6 +24,7 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.StringJoiner;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionException;
@@ -133,11 +135,25 @@ public final class PricesClient {
     }
     // [/doc]
 
+    // [doc: node]
+    /** Which node's copy of PRICES answers, in a cluster. */
+    static void showNode(Client client) {
+        Optional<NodeInfo> node = client.node();
+        if (node.isPresent()) {
+            NodeInfo n = node.get();
+            System.out.println("PRICES on " + n.node() + " (" + n.state() + ", epoch " + n.epoch() + ")");
+        } else {
+            System.out.println("PRICES isn't in a cluster");
+        }
+    }
+    // [/doc]
+
     // [doc: main]
     public static void main(String[] args) throws IOException {
         List<String> argv = List.of(args);
         boolean direct = argv.contains("--direct");
         try (Client client = direct ? connectDirect(Integer.parseInt(argv.get(argv.indexOf("--direct") + 1))) : connect()) {
+            showNode(client);
             showPrice(client, "AAPL");
             showPrice(client, "XYZ");
             setPrice(client, "AAPL", new BigDecimal("250.0"), argv.contains("--yes"));

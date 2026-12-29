@@ -1,6 +1,6 @@
 /*
- * json_lite.h: just enough JSON for the PRICES examples, so they need no
- * other library. librata passes content as JSON text; a real program
+ * json_lite.h: just enough JSON for the examples, so they need no other
+ * library. librata passes content as JSON text; a real program
  * would read and write it with a JSON library of its choice (such as
  * cJSON, jansson, or yyjson).
  *
@@ -127,6 +127,21 @@ static inline const char *json_field(const char *p, const char *key) {
         if (*p != ',') return NULL;
     }
     return NULL;
+}
+
+/* Element number n (from 0) of the array at p, or NULL if p isn't an
+ * array or has no such element. */
+static inline const char *json_item(const char *p, size_t n) {
+    p = json_ws(p);
+    if (!p || *p != '[') return NULL;
+    p = json_ws(p + 1);
+    if (*p == ']') return NULL;
+    for (size_t k = 0; k < n; k++) {
+        p = json_ws(json_skip(p));
+        if (*p != ',') return NULL;
+        p = json_ws(p + 1);
+    }
+    return p;
 }
 
 /* s as a JSON string, with its quotes, into out (len bytes). 0, or -1 if

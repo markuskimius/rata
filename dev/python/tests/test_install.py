@@ -6,6 +6,8 @@ from __future__ import annotations
 
 import datetime as dt
 import os
+import signal
+import subprocess
 import threading
 import time
 import unittest
@@ -192,6 +194,121 @@ class ServiceTests(unittest.TestCase):
                 self.assertGreaterEqual(time.monotonic() - t, 0.7)
             self.assertEqual(r[0].outcome, "started")
             self.assertEqual(inst.stop()[0].outcome, "stopped")
+        finally:
+            sc.close()
+
+
+@unittest.skipIf(needs(), needs())
+class ServiceStateTests(unittest.TestCase):
+    def test_held_and_crashed(self) -> None:
+        # The states besides running and stopped.
+        held = rata.ServiceState("SPARE", "held", [], None, None)
+        self.assertEqual((held.running, held.ok), (False, True))
+        crashed = rata.ServiceState("WEB", "crashed", [], None, "x.log")
+        self.assertEqual((crashed.running, crashed.ok), (False, False))
+        self.assertEqual((rata.ServiceState("WEB", "running", [1], 0, None).ok, rata.ServiceState("WEB", "stopped", [], None, None).ok), (True, False))
+
+        sc = Scratch("states")
+        try:
+            # A standalone node is the primary, so a service that runs only
+            # on a secondary is held; one killed after rata started it crashed.
+            sc.write(
+                "service.toml",
+                f'[[service]]\nname = "WEB"\nstart = {sc.svc("WEB")}\n\n'
+                f'[[service]]\nname = "SPARE"\nstart = {sc.svc("SPARE")}\nrun_in = ["secondary"]\n',
+            )
+            sc.started = ["WEB"]
+            inst = rata.Install.open(sc.root)
+            self.assertEqual([s.state for s in inst.status()], ["stopped", "held"])
+            self.assertEqual(inst.start("WEB")[0].outcome, "started")
+            web = inst.status("WEB")[0]
+            self.assertEqual(web.state, "running")
+            os.kill(web.pids[0], signal.SIGKILL if hasattr(signal, "SIGKILL") else signal.SIGTERM)
+            deadline = time.monotonic() + 10
+            while inst.status("WEB")[0].state == "running" and time.monotonic() < deadline:
+                time.sleep(0.1)
+            web = inst.status("WEB")[0]
+            self.assertEqual((web.state, web.running, web.ok, web.pids), ("crashed", False, False, []))
+            self.assertIsNotNone(web.log)
+            self.assertEqual([s["state"] for s in inst.status_document()["services"]], ["crashed", "held"])
+        finally:
+            sc.close()
+
+
+@unittest.skipIf(needs(), needs())
+class NodeTests(unittest.TestCase):
+    """The node API in an install without a cluster: the node is always the
+    primary, and the node's commands raise not_in_cluster."""
+
+    def test_a_standalone_node(self) -> None:
+        sc = Scratch("node")
+        try:
+            sc.write("service.toml", f'[[service]]\nname = "WEB"\nstart = {sc.svc("WEB")}\n')
+            sc.started = ["WEB"]
+            inst = rata.Install.open(sc.root)
+            st = inst.node_state()
+            self.assertEqual((st["cluster"], st["state"], st["role"], st["phase"], st["epoch"]), ("", "PRIMARY", "primary", "settled", 0))
+            self.assertTrue(st["writable"])
+            doc = inst.node_document()
+            self.assertEqual((doc["node"]["state"], doc["nodes"]), ("PRIMARY", []))
+            self.assertIsNone(inst.service_on(st["node"], "WEB"))
+
+            # The commands are for a cluster's nodes.
+            calls = {
+                "failover": lambda: inst.failover(),
+                "failover --force": lambda: inst.failover(force=True, reason="test"),
+                "promote": lambda: inst.promote(),
+                "start_node": lambda: inst.start_node("secondary", force=True),
+                "stop_node": lambda: inst.stop_node(failover=True),
+                "report_failure": lambda: inst.report_failure("WEB", "disk gone"),
+                "node_ack": lambda: inst.node_ack("WEB", 1, [("replication_lag", "4 s behind")]),
+            }
+            for name, call in calls.items():
+                with self.assertRaises(rata.Error, msg=name) as e:
+                    call()
+                self.assertEqual((e.exception.code, e.exception.warning), ("not_in_cluster", False), name)
+                self.assertIn("cluster.toml", e.exception.message)
+            with self.assertRaises(rata.Error) as e:
+                inst.start_node("boss")  # type: ignore[arg-type]
+            self.assertEqual(e.exception.code, "invalid_argument")
+            with self.assertRaises(rata.Error) as e:
+                inst.node_wait(timeout=-1)
+            self.assertEqual(e.exception.code, "invalid_argument")
+
+            # A new install's document has seq 1; waiting with after=0
+            # answers at once.
+            t = time.monotonic()
+            ch = inst.node_wait(0, "WEB", timeout=0.2)
+            self.assertLess(time.monotonic() - t, 5)
+            self.assertEqual((ch["state"], ch["seq"], ch["ack"], ch["deadline_ms"]), ("PRIMARY", 1, False, 0))
+
+            # rata start (without names) changes the standalone node's
+            # document: waiting with after=0 then answers at once.
+            r = subprocess.run([str(binary("rata")), "start"], env={**os.environ, "RATA": str(sc.root)}, capture_output=True, text=True, timeout=60)
+            self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+            t = time.monotonic()
+            ch = inst.node_wait(0, "WEB", timeout=30)
+            self.assertLess(time.monotonic() - t, 5)
+            self.assertGreater(ch["seq"], 1)
+            self.assertEqual((ch["state"], ch["ack"], ch["deadline_ms"]), ("PRIMARY", False, 0))
+            self.assertTrue(ch["reason"].startswith("started (rata start by"), ch["reason"])
+            self.assertEqual(inst.node_state()["seq"], ch["seq"])
+
+            # Waiting releases the GIL: another thread runs meanwhile.
+            ticks: list[float] = []
+
+            def tick() -> None:
+                for _ in range(5):
+                    time.sleep(0.05)
+                    ticks.append(time.monotonic())
+
+            ticker = threading.Thread(target=tick)
+            ticker.start()
+            inst.node_wait(ch["seq"], timeout=0.6)
+            done = time.monotonic()
+            ticker.join()
+            self.assertEqual(len(ticks), 5)
+            self.assertLess(max(ticks), done)
         finally:
             sc.close()
 

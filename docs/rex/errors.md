@@ -1,7 +1,7 @@
-# 25. Errors
+# 32. Errors
 
 <!-- nav -->
-[← 24. TOML templates](templates.md) · [Contents](../README.md) · [Part III. The Rata Messaging Protocol (RMP) →](../rmp/README.md)
+[← 31. TOML templates](templates.md) · [Contents](../README.md) · [Part III. The Rata Messaging Protocol (RMP) →](../rmp/README.md)
 <!-- /nav -->
 
 When REX cannot give a value, it stops with an error. In a template,
@@ -187,5 +187,5 @@ range(0, 100000000)                    → rex.limit.size
 ```
 
 <!-- nav -->
-[← 24. TOML templates](templates.md) · [Contents](../README.md) · [Part III. The Rata Messaging Protocol (RMP) →](../rmp/README.md)
+[← 31. TOML templates](templates.md) · [Contents](../README.md) · [Part III. The Rata Messaging Protocol (RMP) →](../rmp/README.md)
 <!-- /nav -->

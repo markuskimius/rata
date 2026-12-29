@@ -10,6 +10,8 @@ commands:
   as `rata status`, `rata start`, `rata stop`, and `rata restart` do.
 - **The monitor and jobs**: the documents `rata mon --json` and `rata job
   --json` print, and starting and stopping jobs, as `rata job` does.
+- **The node in a cluster**: its state, waiting for it to change, and the
+  node's commands, as `rata node`, `rata failover`, and `rata promote` do.
 - **REX** (`rata.rex`): evaluating an expression, and rendering a TOML
   template, as `rata install` does; and the rata datetime format
   (`rata.datetime`).

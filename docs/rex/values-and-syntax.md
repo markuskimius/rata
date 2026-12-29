@@ -1,7 +1,7 @@
-# 21. Values and syntax
+# 28. Values and syntax
 
 <!-- nav -->
-[← 20. A first look at REX](tutorial.md) · [Contents](../README.md) · [22. Operators, names, and scope →](operators-and-scope.md)
+[← 27. A first look at REX](tutorial.md) · [Contents](../README.md) · [29. Operators, names, and scope →](operators-and-scope.md)
 <!-- /nav -->
 
 A REX program is a sequence of expressions separated by `;`. Its value is
@@ -188,5 +188,5 @@ The operators are in [Operators, names, and scope](operators-and-scope.md),
 functions and patterns in [Functions](functions.md).
 
 <!-- nav -->
-[← 20. A first look at REX](tutorial.md) · [Contents](../README.md) · [22. Operators, names, and scope →](operators-and-scope.md)
+[← 27. A first look at REX](tutorial.md) · [Contents](../README.md) · [29. Operators, names, and scope →](operators-and-scope.md)
 <!-- /nav -->

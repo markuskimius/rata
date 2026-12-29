@@ -1,7 +1,7 @@
-# 69. Testing a service
+# 81. Testing a service
 
 <!-- nav -->
-[← 68. Reporting status](status.md) · [Contents](../../README.md) · [70. Running your service under rata →](running-under-rata.md)
+[← 80. Reporting status](status.md) · [Contents](../../README.md) · [82. Running your service under rata →](running-under-rata.md)
 <!-- /nav -->
 
 Test a service in two layers:
@@ -31,5 +31,5 @@ PRICES.
 <!-- /in-code -->
 
 <!-- nav -->
-[← 68. Reporting status](status.md) · [Contents](../../README.md) · [70. Running your service under rata →](running-under-rata.md)
+[← 80. Reporting status](status.md) · [Contents](../../README.md) · [82. Running your service under rata →](running-under-rata.md)
 <!-- /nav -->

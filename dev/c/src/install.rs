@@ -561,6 +561,9 @@ pub enum rata_outcome {
     StopFailed = 6,
     /// Without names, its explicit_start or explicit_stop left it out.
     Skipped = 7,
+    /// Not started: in a cluster, its run_in leaves out the node's role.
+    /// Not an error.
+    Held = 8,
 }
 
 struct ReportEntry {
@@ -622,6 +625,12 @@ fn start_entry(r: &service::StartReport) -> ReportEntry {
             reason.clone(),
             Vec::new(),
             log.as_ref(),
+        ),
+        StartOutcome::Held { .. } => (
+            rata_outcome::Held,
+            format!("held ({})", r.outcome.held_reason().unwrap_or_default()),
+            Vec::new(),
+            None,
         ),
     };
     ReportEntry {

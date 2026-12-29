@@ -1,6 +1,6 @@
 // A rata install: its folders, its services, their status, starting and
-// stopping them, and the monitor's and the scheduler's documents and jobs,
-// with the same code as rata's own commands.
+// stopping them, the monitor's and the scheduler's documents and jobs, and
+// the node in a cluster, with the same code as rata's own commands.
 
 import { RataError } from './messages.js';
 import { call, native, wait } from './native.js';
@@ -32,7 +32,7 @@ export class ReportEntry {
     this.action = e.action;
     this.name = e.name;
     /** started, already_running, unmatched, start_failed, stopped,
-     * not_running, stop_failed, or skipped. */
+     * not_running, stop_failed, skipped, or held. */
     this.outcome = e.outcome;
     /** What happened, in one line, as rata's commands say it. */
     this.message = e.message;
@@ -73,7 +73,8 @@ export class Report {
 /** A rata install: its root folder and its service configuration
  * (work/cfg/service.toml), read when it is opened and by `reload`. Reading
  * the configuration is synchronous; everything that scans processes, reads
- * the monitor's data, asks a service, or waits returns a Promise. */
+ * the monitor's data, asks a service or the node's monitor, or waits
+ * returns a Promise. */
 export class Install {
   #n;
 
@@ -135,10 +136,11 @@ export class Install {
 
   /** Which services are running (the ones named, or all), from the running
    * processes, as `rata status` shows them: {name, running, state
-   * ("running" or "stopped"), pids, uptime (seconds, or null), log}. */
+   * ("running", "stopped", "held" (kept stopped by the node's role in a
+   * cluster), or "crashed" (it ended without a clean stop)), pids, uptime
+   * (seconds, or null), log}. */
   async status(which) {
-    const list = JSON.parse(await wait(this.#n.status(names(which))));
-    return list.map((s) => ({ ...s, state: s.running ? 'running' : 'stopped' }));
+    return JSON.parse(await wait(this.#n.status(names(which))));
   }
 
   /** The document `rata status --json` prints: each service's state,
@@ -210,6 +212,93 @@ export class Install {
    * wait until its end is recorded. Resolves with whether it stopped one. */
   async jobStop(name) {
     return wait(this.#n.jobStop(String(name)));
+  }
+
+  // The node in a cluster. Each call asks this node's monitor on the
+  // cluster port. Without a cluster, the node is the primary: nodeState
+  // and nodeWait give that, nodeDocument lists no other node, and the
+  // node's commands reject with RataError not_in_cluster. The monitor's
+  // refusals are RataError with its code (such as peer_unreachable,
+  // role_taken, or not_tertiary), `warning` set when it only warned;
+  // monitor_down when it can't be reached.
+
+  /** The node's state document: {cluster, node, host, default_role,
+   * start_role, state (such as "PRIMARY"), previous, phase, role,
+   * writable, epoch, seq, since, reason, services, takeover, grant,
+   * handoff, peers}. */
+  async nodeState() {
+    return JSON.parse(await wait(this.#n.nodeState()));
+  }
+
+  /** The document `rata node --json` prints: {node (the state document),
+   * nodes (a row per node: node, host, port, state, default_role,
+   * this_node, reachable, last_answer, ...)}. */
+  async nodeDocument() {
+    return JSON.parse(await wait(this.#n.nodeDocument()));
+  }
+
+  /** Wait for the node's state document to change past `after` (its
+   * `seq`; 0 for the current state at once), up to `timeout`
+   * milliseconds; then the document, changed or not, with `ack` (the
+   * `service` named has state = "ack" and must acknowledge it with
+   * nodeAck) and `deadline_ms` (how long the monitor waits for that). */
+  async nodeWait({ after = 0, service = null, timeout = 60000 } = {}) {
+    const svc = service == null ? null : String(service);
+    return JSON.parse(await wait(call(() => this.#n.nodeWait(Number(after), svc, Number(timeout)))));
+  }
+
+  /** Acknowledge the state `seq` for `service` (one with state = "ack"):
+   * it is ready in it. `warnings`, {code, message} objects or [code,
+   * message] pairs, say on a secondary why it shouldn't take over now: a
+   * failover without force then stops with them. */
+  async nodeAck(service, seq, warnings = []) {
+    const pairs = [...warnings].map((w) => (Array.isArray(w) ? [String(w[0]), String(w[1])] : [String(w.code), String(w.message)]));
+    await wait(call(() => this.#n.nodeAck(String(service), Number(seq), JSON.stringify(pairs))));
+  }
+
+  /** Report that `service` failed in a way only a failover fixes. The
+   * answer's `action` says what the monitor did: "failover" (with the
+   * attempt's `txn`), "alert" (a primary with no secondary to hand over
+   * to stays PRIMARY), "failed" (any other node goes to FAILED), or
+   * "none" (the node is already stopped or failed). */
+  async reportFailure(service, reason) {
+    return JSON.parse(await wait(this.#n.nodeReportFailure(String(service), String(reason))));
+  }
+
+  /** Start the node, as `rata start` without names does in a cluster:
+   * `role` ("primary", "secondary", or "tertiary") as --primary,
+   * --secondary, or --tertiary, `force` as --force. Starts RATA_MONITOR
+   * first if needed. Resolves with the node's state document. */
+  async startNode({ role = null, force = false } = {}) {
+    const r = role == null ? null : String(role);
+    return JSON.parse(await wait(call(() => this.#n.nodeStart(r, Boolean(force)))));
+  }
+
+  /** Stop the node, as `rata stop` without names does in a cluster; with
+   * `failover`, as `rata stop --failover`. */
+  async stopNode({ failover = false } = {}) {
+    return JSON.parse(await wait(this.#n.nodeStop(Boolean(failover))));
+  }
+
+  /** Fail over, as `rata failover [--force] [--reason TEXT]`. A warning
+   * (nothing changed) rejects with a RataError whose `warning` is set. */
+  async failover({ force = false, reason = null } = {}) {
+    return JSON.parse(await wait(this.#n.nodeFailover(Boolean(force), reason == null ? null : String(reason))));
+  }
+
+  /** Make this TERTIARY the SECONDARY, as `rata promote [--force]`. */
+  async promote({ force = false } = {}) {
+    return JSON.parse(await wait(this.#n.nodePromote(Boolean(force))));
+  }
+
+  /** Where `service` runs on `node` (by name, as in cluster.toml): {host,
+   * port}, from work/cfg/cluster.json; null if the node or the service
+   * (with a port) isn't there, or the install isn't in a cluster. */
+  async serviceOn(node, service) {
+    const at = await wait(this.#n.nodeServiceOn(String(node), String(service)));
+    if (at == null) return null;
+    const [host, port] = JSON.parse(at);
+    return { host, port };
   }
 
   toString() {

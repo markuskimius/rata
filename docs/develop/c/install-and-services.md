@@ -1,7 +1,7 @@
-# 38. The install and its services
+# 45. The install and its services
 
 <!-- nav -->
-[← 37. Getting started with C](getting-started.md) · [Contents](../../README.md) · [39. The monitor and jobs →](monitor-and-jobs.md)
+[← 44. Getting started with C](getting-started.md) · [Contents](../../README.md) · [46. The monitor and jobs →](monitor-and-jobs.md)
 <!-- /nav -->
 
 A C program can work with a rata install as rata's own commands do: read
@@ -132,7 +132,11 @@ static int status(const rata_install *inst) {
 
 Names are given as an array and a count; a count of 0 means every
 service, in the configuration's order. For each service, the status has
-its state, the PIDs of the processes that match it
+its state (`RATA_STATE_RUNNING` or `RATA_STATE_STOPPED`; or
+`RATA_STATE_HELD`, not running because its `run_in` leaves out the
+node's [role](cluster.md), which isn't an error; or
+`RATA_STATE_CRASHED`, started by rata and ended without a clean stop),
+the PIDs of the processes that match it
 (`rata_status_process_count`, `rata_status_pid`), how long the first has
 been running (`rata_status_uptime`, -1 when stopped), and its newest log
 file (`rata_status_log`).
@@ -197,7 +201,8 @@ A call returns NULL only when it did nothing (an unknown name, or the
 lock). Otherwise its report has one entry per service and action, with
 the action (`"start"` or `"stop"`), an outcome (`RATA_OUTCOME_STARTED`,
 `_ALREADY_RUNNING`, `_UNMATCHED`, `_START_FAILED`, `_STOPPED`,
-`_NOT_RUNNING`, `_STOP_FAILED`, `_SKIPPED`), a message in the commands'
+`_NOT_RUNNING`, `_STOP_FAILED`, `_SKIPPED`, `_HELD` (in a cluster, its
+`run_in` leaves out the node's role)), a message in the commands'
 words, the first PID, and a start's new log file. `rata_report_ok` is 1
 when no service failed, as the commands' exit status 0 is.
 
@@ -255,5 +260,5 @@ nope: unknown service "nope" (configured: RATA_MONITOR, WEB_API, WORKER, CACHE) 
 | `rata_string_free(s)` | Release a string the library returned |
 
 <!-- nav -->
-[← 37. Getting started with C](getting-started.md) · [Contents](../../README.md) · [39. The monitor and jobs →](monitor-and-jobs.md)
+[← 44. Getting started with C](getting-started.md) · [Contents](../../README.md) · [46. The monitor and jobs →](monitor-and-jobs.md)
 <!-- /nav -->

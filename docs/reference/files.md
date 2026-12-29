@@ -1,7 +1,7 @@
-# 77. Files and directories
+# 90. Files and directories
 
 <!-- nav -->
-[← 76. cluster.toml](cluster-toml.md) · [Contents](../README.md) · [78. Environment variables →](environment.md)
+[← 89. cluster.toml](cluster-toml.md) · [Contents](../README.md) · [91. Environment variables →](environment.md)
 <!-- /nav -->
 
 Everything rata reads and writes is under the install's root, `$RATA`.
@@ -98,7 +98,9 @@ no secret.
 
 Each service has `remote` (`true` or `false`), `connect` (how a client
 connects: `host`, `port`, `tls` (`default`, `file`, or `off`), `cert`,
-`secret`, `connect_timeout_ms`, `request_timeout_ms`, `max_message`), and
+`secret`, `connect_timeout_ms`, `request_timeout_ms`, `max_message`, and
+for a remote service `alternates`, its other `[host, port]` places, and
+`want`, `"primary"` for one with several), and
 `tuning` (`nodelay`, `quickack`, `keepalive_ms`, `user_timeout_ms`,
 `send_buffer`, `recv_buffer`, `dscp`). A local service also has `serve`
 (`listen`, a list of addresses; `tls`; `secrets`, the files it accepts;
@@ -258,6 +260,20 @@ One row per level change.
 | `to` | The new level |
 | `value`, `threshold`, `message` | As in `check_YYYYMMDD.csv` |
 
+### `node_YYYYMMDD.csv`
+
+In a cluster, one row per change of the node's state
+([Watching a cluster](../clusters/watching.md#history)).
+
+| Column | Meaning |
+|---|---|
+| `time` | When the node entered the state |
+| `node` | The node's name |
+| `state`, `previous` | The new state, and the one before |
+| `role` | The role the node has or is taking; empty when STOPPED or FAILED |
+| `epoch` | The highest epoch the node knows |
+| `reason` | Why the state changed |
+
 The interval amounts (`read`, `written`, `rx_*`, `tx_*`, `disk_*`) are
 empty in the first sample after the monitor starts, which covers less
 than an interval.
@@ -339,5 +355,5 @@ and unique even when clocks go back. File names use local time without
 the offset.
 
 <!-- nav -->
-[← 76. cluster.toml](cluster-toml.md) · [Contents](../README.md) · [78. Environment variables →](environment.md)
+[← 89. cluster.toml](cluster-toml.md) · [Contents](../README.md) · [91. Environment variables →](environment.md)
 <!-- /nav -->

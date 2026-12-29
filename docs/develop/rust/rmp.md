@@ -1,7 +1,7 @@
-# 36. RMP in Rust
+# 43. RMP in Rust
 
 <!-- nav -->
-[← 35. Embedding REX](embedding-rex.md) · [Contents](../../README.md) · [37. Getting started with C →](../c/getting-started.md)
+[← 42. Embedding REX](embedding-rex.md) · [Contents](../../README.md) · [44. Getting started with C →](../c/getting-started.md)
 <!-- /nav -->
 
 RMP is one feature of the `rata` crate. With the `rmp` feature, its
@@ -251,6 +251,7 @@ fn run(args: &[String]) -> Result<(), Box<dyn Error>> {
         Some(i) => connect_direct(args.get(i + 1).ok_or("--direct PORT")?.parse()?)?,
         None => connect()?,
     };
+    show_node(&client);
     show_price(&mut client, "AAPL")?;
     show_price(&mut client, "XYZ")?;
     set_price(
@@ -699,6 +700,47 @@ show its status. The service reads its TLS certificate and secrets when
 it starts and rereads them as clients connect after a `rata install`
 changed them, so a new secret needs no restart.
 
+## In a cluster
+
+In a [cluster](../rmp/following-the-primary.md), a client connected by
+name to a service with a `run_in`, such as PRICES with `run_in =
+["primary"]`, follows the primary: `ClientOptions::for_service` sets
+`want` to `Want::Primary`, lists the service's other nodes in
+`alternates`, and sets `reconnect_timeout`. `Client::connect` tries each
+place until one says it is PRIMARY, and `client.node()` says which
+answered:
+
+<!-- example: dev/examples/rust/prices_client.rs#node -->
+```rust
+/// Which node's copy of PRICES answers, in a cluster.
+fn show_node(client: &Client) {
+    match client.node() {
+        Some(n) => println!("PRICES on {} ({}, epoch {})", n.node, n.state, n.epoch),
+        None => println!("PRICES isn't in a cluster"),
+    }
+}
+```
+
+A `SharedClient` follows the primary across failovers: when its
+connection ends, or a reply says `not_primary`, it connects again on a
+thread of its own; requests in flight fail and are never sent again, and
+new ones wait up to `reconnect_timeout` (then `no_primary`). A blocking
+`Client` reconnects at its next request. `opts.local_only()` asks for
+this node's copy only, whatever its state.
+
+A server started with `ServerOptions::for_service` in a cluster install
+follows its node's state (`opts.node`), reports it to clients, and
+refuses those that want the primary while its node isn't. A topic that
+only the primary may serve says so with `topics.primary_only`:
+
+<!-- example: dev/examples/rust/prices.rs#primary-only -->
+```rust
+// In a cluster, only the primary's copy changes prices: on any other
+// node, `set` answers `not_primary`, and a client that follows the
+// primary connects to it. Outside a cluster, this changes nothing.
+topics.primary_only("set")?;
+```
+
 ## API summary
 
 | | |
@@ -718,6 +760,8 @@ changed them, so a new secret needs no restart.
 | `server::start(opts, topics)`, `handle.local_addrs()`, `handle.stop()` | Run a server (dropping the handle stops it too) |
 | `ServerOptions { service, server, listen, tls, secrets, workers, .. }` | How to serve |
 | `ServerOptions::for_service(name)`, `ServerOptions::for_service_in(&rata, name)` | Options for serving a local service by name |
+| `opts.want`, `opts.alternates`, `opts.reconnect_timeout`, `opts.local_only()`; `client.node()`, `c.node()`, `c.follows()` | In a cluster: which node's copy, where else it is, reconnecting; which node answered |
+| `topics.primary_only(name)`; `ServerOptions { node, close_on_role_change, .. }`, `setup::follow_node` | In a cluster: a topic only the primary serves; the node's state, for a server |
 | `signal::catch_stop()`, `signal::wait_for_stop()`, `signal::wait_for_stop_timeout(d)`, `signal::stop_requested()`, `signal::request_stop()` | Wait for `rata stop` or ^C |
 | `req.content::<T>()`, `req.content_raw()`, `req.ignored_codes()`, `req.secret()`, `req.checks()` | The request, in a handler |
 | `checks.warn(code, msg)`, `checks.error(…)`, `checks.warn_with_detail(code, msg, detail)`, `checks.error_with_detail(…)`, `checks.push(issue)`, `checks.finish()` | Collect problems; `Ok(())` or `Err(reply)` |
@@ -729,5 +773,5 @@ changed them, so a new secret needs no restart.
 | `auth::new_secret()`, `auth::read_secret(&path)`, `auth::read_secrets(&path)`, `auth::parse_secrets(name, &text)` | Secrets |
 
 <!-- nav -->
-[← 35. Embedding REX](embedding-rex.md) · [Contents](../../README.md) · [37. Getting started with C →](../c/getting-started.md)
+[← 42. Embedding REX](embedding-rex.md) · [Contents](../../README.md) · [44. Getting started with C →](../c/getting-started.md)
 <!-- /nav -->

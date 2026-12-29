@@ -5,6 +5,7 @@ import io.github.markuskimius.rata.internal.Native;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionException;
 import java.util.concurrent.ConcurrentHashMap;
@@ -27,7 +28,10 @@ import java.util.concurrent.TimeoutException;
  * {@link #request} waits on the calling thread; {@link #requestAsync}'s
  * futures are completed on a thread of the client's own, started by the
  * first one. Once the connection breaks (anything but a {@code timeout}),
- * every later call fails with the same {@link RmpException}.
+ * every later call fails with the same {@link RmpException}. A client
+ * that follows the primary in a cluster ({@link ClientOptions#reconnectTimeout})
+ * connects again instead: requests in flight fail, and new ones wait for
+ * the new primary.
  */
 public final class Client implements AutoCloseable {
     private final Handle handle;
@@ -65,6 +69,24 @@ public final class Client implements AutoCloseable {
     /** Whether the service sent a challenge. */
     public boolean challenged() {
         return Native.clientChallenged(id());
+    }
+
+    /** In a cluster, the node of the server connected to (as of the
+     * connection's upgrade; a client that follows the primary moves to
+     * the new one); empty if the server isn't in a cluster. */
+    public Optional<NodeInfo> node() {
+        String n = Native.clientNode(id());
+        if (n == null) return Optional.empty();
+        Map<String, Object> m = Json.object(Json.parse(n));
+        return Optional.of(new NodeInfo((String) m.get("cluster"), (String) m.get("node"), (String) m.get("state"),
+                ((Number) m.get("epoch")).longValue(),
+                m.get("primary") instanceof String p ? Optional.of(p) : Optional.empty()));
+    }
+
+    /** Whether the client follows the primary, connecting again as needed
+     * ({@link ClientOptions#reconnectTimeout}). */
+    public boolean follows() {
+        return Native.clientFollows(id());
     }
 
     static String contentJson(Object content) {

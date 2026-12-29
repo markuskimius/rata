@@ -1,7 +1,7 @@
-# 56. RMP in JavaScript
+# 67. RMP in JavaScript
 
 <!-- nav -->
-[← 55. Evaluating REX](rex.md) · [Contents](../../README.md) · [57. Getting started with Java →](../java/getting-started.md)
+[← 66. Evaluating REX](rex.md) · [Contents](../../README.md) · [68. Getting started with Java →](../java/getting-started.md)
 <!-- /nav -->
 
 RMP is one of the features of `rata-dev`, rata's library for JavaScript:
@@ -222,6 +222,7 @@ async function main(args) {
   try {
     const direct = args.indexOf('--direct');
     client = direct >= 0 ? await connectDirect(Number(args[direct + 1])) : await connect();
+    showNode(client);
     await showPrice(client, 'AAPL');
     await showPrice(client, 'XYZ');
     await setPrice(client, 'AAPL', 250, args.includes('--yes'));
@@ -577,6 +578,54 @@ Then `rata secret $RATA/core/private/prices.secret`, `rata install`, and
 `rata start PRICES`. `rmp test PRICES status` and `rata status -v PRICES`
 show its status.
 
+## In a cluster
+
+([The ideas](../rmp/following-the-primary.md).) In a
+[cluster](../../design/cluster.md), a client connected by name to a
+service with a `run_in`, such as PRICES with `run_in = ["primary"]`,
+follows the primary: `clientOptionsForService` sets `want` to
+`'primary'`, lists the service's other nodes in `alternates`, and sets
+`reconnectTimeout`. `Client.connect` tries each place until one says it
+is PRIMARY, and `client.node` says which answered:
+
+<!-- example: dev/examples/js/prices_client.mjs#node -->
+```js
+/** Which node's copy of PRICES answers, in a cluster. */
+function showNode(client) {
+  const n = client.node;
+  if (n) console.log(`PRICES on ${n.node} (${n.state}, epoch ${n.epoch})`);
+  else console.log("PRICES isn't in a cluster");
+}
+```
+
+`client.node` is `{ cluster, node, state, epoch, primary }` as of the
+connection, or null when the service isn't in a cluster. A client that
+follows the primary (`client.follows`) connects again by itself when its
+connection ends, or a reply says `not_primary`: requests in flight
+reject, and are never sent again, and new ones wait up to
+`reconnectTimeout` milliseconds (then `no_primary`), or their own
+`requestTimeout`, whichever comes first. Options written out take the
+same fields: `want` (`'primary'`, `'local'` for this place's copy only,
+whatever its state, or `'any'`), `alternates` (`[{ host, port }]`, tried
+in order after `host` and `port`), and `reconnectTimeout` (null for no
+reconnecting).
+
+A server started with `Server.optionsForService` in a cluster install
+follows its node's state, reports it to clients, and refuses those that
+want the primary while its node isn't. A topic that only the primary may
+serve says so with `server.primaryOnly`, after `server.topic`:
+
+<!-- example: dev/examples/js/prices_server.mjs#primary-only -->
+```js
+// In a cluster, only the primary's copy changes prices: on any other
+// node, `set` answers `not_primary`, and a client that follows the
+// primary connects to it. Outside a cluster, this changes nothing.
+server.primaryOnly('set');
+```
+
+A program can also read the node's state itself, and wait for it to
+change: [The node in a cluster](cluster.md).
+
 ## API summary
 
 | | |
@@ -588,9 +637,11 @@ show its status.
 | `client.close()` | Close the connection; waiting requests reject with `closed` |
 | `Client` from `rata-dev/browser` | The same calls in a browser; `connect({ url })` or `{ host, port, tls }` |
 | `clientOptionsForService(name, rata)` | The options `connectService` uses |
+| `{ want, alternates, reconnectTimeout }`; `client.node`, `client.follows` | In a cluster: which node's copy, where else it is, reconnecting; which node answered |
 | `new Server(opts)`, `await server.start()`, `await server.stop()`, `server.port(i)`, `server.addresses` | Run a server |
 | `server.topic(name, handler)` | Register a handler: request → value, `ServerReply`, or a promise of either |
 | `server.status(handler)` | Register the status handler: `() → ServiceStatus` (or a promise) |
+| `server.primaryOnly(name)` | In a cluster: a topic only the primary serves (elsewhere `not_primary`) |
 | `{ service, server, listen, tls, secrets, maxMessage, maxInflight, handshakeTimeout, ping, busyPoll }`, `Server.optionsForService(name, { rata })` | How to serve |
 | `req.content`, `req.contentJson`, `req.ignore`, `req.secret`, `req.peer`, `req.checks()` | The request, in a handler |
 | `checks.warn(code, msg, detail)`, `checks.error(…)`, `checks.finish()` | Collect problems; `null` or the reply |
@@ -603,5 +654,5 @@ show its status.
 | `defaultServerName()` | What `info` reports as `server` by default |
 
 <!-- nav -->
-[← 55. Evaluating REX](rex.md) · [Contents](../../README.md) · [57. Getting started with Java →](../java/getting-started.md)
+[← 66. Evaluating REX](rex.md) · [Contents](../../README.md) · [68. Getting started with Java →](../java/getting-started.md)
 <!-- /nav -->

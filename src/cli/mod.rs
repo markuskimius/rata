@@ -91,7 +91,8 @@ Clusters:
   --tertiary); RATA_MONITOR negotiates with the other nodes' monitors and
   starts the services that run in the role (run_in). 'rata failover'
   makes the secondary the primary, 'rata promote' a tertiary the
-  secondary, and 'rata node' shows the nodes.
+  secondary, and 'rata node' shows the nodes. The rata book explains
+  clusters in docs/clusters/README.md.
 
 Archiving:
   'rata archive' compresses, moves, or deletes old files as
@@ -814,25 +815,7 @@ fn dispatch(cli: Cli) -> Result<u8, Error> {
                     &format!("started (rata start by {})", node::user()),
                 );
             }
-            let role_now = crate::cluster::current_role(&rata);
-            let (run, held): (Vec<&crate::Service>, Vec<&crate::Service>) = sel
-                .services
-                .iter()
-                .partition(|s| s.runs_in(role_now) || s.run_in.is_none());
-            for h in &held {
-                if !quiet {
-                    println!(
-                        "{}  held  (runs in {}; the node is {})",
-                        h.name,
-                        h.run_in
-                            .as_ref()
-                            .map(|r| r.iter().map(|x| x.as_str()).collect::<Vec<_>>().join(", "))
-                            .unwrap_or_default(),
-                        crate::cluster::saved_state(&rata).map_or("STOPPED", |s| s.as_str())
-                    );
-                }
-            }
-            let reports = service::start(&rata, &run)?;
+            let reports = service::start(&rata, &sel.services)?;
             if standalone_node {
                 crate::cluster::save_standalone(
                     &rata,

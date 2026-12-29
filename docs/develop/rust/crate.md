@@ -1,7 +1,7 @@
-# 33. The rata crate
+# 40. The rata crate
 
 <!-- nav -->
-[← 32. Getting started with Rust](getting-started.md) · [Contents](../../README.md) · [34. The node in a cluster →](cluster.md)
+[← 39. Getting started with Rust](getting-started.md) · [Contents](../../README.md) · [41. The node in a cluster →](cluster.md)
 <!-- /nav -->
 
 ## Adding it
@@ -146,5 +146,5 @@ what `rata stop` sends. [The Rust chapter](rmp.md)
 shows all of it, with examples that CI runs.
 
 <!-- nav -->
-[← 32. Getting started with Rust](getting-started.md) · [Contents](../../README.md) · [34. The node in a cluster →](cluster.md)
+[← 39. Getting started with Rust](getting-started.md) · [Contents](../../README.md) · [41. The node in a cluster →](cluster.md)
 <!-- /nav -->

@@ -61,6 +61,9 @@ follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   Requests in flight fail and are never sent again. New error codes
   `not_primary` and `no_primary`. `Topics::primary_only` makes a topic
   answer `not_primary` on any node but the primary. `rmp test --want`.
+- A remote service's `host` can list every node of a cluster, as `HOST`
+  or `HOST:PORT`: a client outside the cluster then follows the primary
+  among them.
 - Rust: `ClientOptions` has `want`, `alternates`, `min_epoch`, and
   `reconnect_timeout`, and `local_only()`; `ServerOptions` has `node`
   and `close_on_role_change`; `setup::follow_node`, `rmp::node`
@@ -73,6 +76,52 @@ follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   are the new `Error::Cluster` (`code()` such as `peer_unreachable`,
   `monitor_down`, or `not_in_cluster`). The book's new chapter "The node
   in a cluster" shows them, with the cargo example `node`.
+- `rata check` warns when, in a cluster, RATA_MONITOR isn't
+  `explicit_stop = true` (the monitor runs the node, so it must keep
+  running when the node stops).
+- The book: a Clusters group in Part I (roles and states, setting up,
+  starting and stopping, failing over, promoting, services and jobs,
+  watching), "Following the primary" in Programming with RMP, an "In a
+  cluster" section in every language's RMP chapter, "The node in a
+  cluster" for every language, and three Part V pages: the monitor's
+  topics (with the state document), the messages between monitors, and
+  the scheduler's topics; a test checks they list every topic served.
+- rata-dev for C and C++: `rata_node_state`, `_document`, `_wait`,
+  `_ack` (with `rata_warning`), `_report_failure`, `_start`, `_stop`,
+  `_failover`, `_promote` (each with an `int *warning` out-parameter),
+  and `_service_on`; in RMP, `rmp_client_options_want`,
+  `rmp_client_options_reconnect_timeout`, `rmp_client_node`
+  (`rmp_node_info`), and `rmp_server_primary_only`. C++: the same as
+  `rata::Install::node_*`, `rata::Error::warning()`, `rata::Place`,
+  `rata::Warning`, `rmp::NodeInfo`, `Client::node()`,
+  `Server::primary_only`. `rata_state` and `rata::State` have held and
+  crashed. A C server started by name (`rmp_server_options_for_service`)
+  follows its node in a cluster, as Rust's does.
+- In a cluster, `service::start` (and every library's start, and `rata
+  start NAME`) leaves a service whose `run_in` leaves out the node's role
+  not started, with the outcome `held` (C `RATA_OUTCOME_HELD`), which
+  isn't an error.
+- rata-dev for Python: the node API on `Install` (`node_state`,
+  `node_document`, `node_wait`, `node_ack`, `report_failure`,
+  `start_node`, `stop_node`, `failover`, `promote`, `service_on`),
+  `rata.Error.warning`, the types `rata.State` and `rata.Role`; in
+  `rata.rmp`, `ClientOptions` `want`, `alternates`, `min_epoch`,
+  `reconnect_timeout`, and `local_only()`, `NodeInfo`, `Client.node`,
+  `AsyncClient.node` and `follows`, and `Server.primary_only`.
+- rata-dev for Node: the node API on `Install` (async `nodeState`,
+  `nodeDocument`, `nodeWait`, `nodeAck`, `reportFailure`, `startNode`,
+  `stopNode`, `failover`, `promote`, `serviceOn`), `RataError.warning`,
+  `ServiceState.state` `held` and `crashed`; in RMP, `ClientOptions`
+  `want`, `alternates`, and `reconnectTimeout`, `Client.node` and
+  `follows`, and `Server.primaryOnly`. A following client's requests in
+  flight now fail with the error that ended the connection.
+- rata-dev for Java: the node API on `Install` (`nodeState`,
+  `nodeDocument`, `nodeWait` with the record `NodeChange`, `nodeAck`,
+  `reportFailure`, `startNode`, `stopNode`, `failover`, `promote`,
+  `serviceOn` with `ServiceAddress`), `RataException.warning()`; in
+  `rata.rmp`, `ClientOptions.want`, `reconnectTimeout`, and
+  `localOnly()`, `NodeInfo`, `Client.node()` and `follows()`, and
+  `Server.primaryOnly`.
 - `rata status` tells a crash from a stop: a service rata started that
   ended without a clean stop is `crashed`, from its run record
   (`work/run/service/<NAME>.json`). A service whose `run_in` leaves out
@@ -89,6 +138,15 @@ follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - Rust: `ClientOptions` and `ServerOptions` have new fields: code that
   builds them with a struct literal without `..Default::default()` (or
   `..ClientOptions::new(..)`) no longer compiles.
+- Python: `ServiceState` is `(name, state, pids, uptime, log)`, with
+  `state` one of `running`, `stopped`, `held`, `crashed`; `running` is a
+  property, and `ok` is true for running or held. `rata.Error` takes a
+  sixth argument, `warning`, so `e.args` has six items.
+- Java: `ServiceState` is `record ServiceState(String name, String
+  state, …)` with `running()` and `ok()` methods (the old constructor is
+  kept), which changes its `equals`, `toString`, and record patterns.
+- Rust: `service::StartOutcome` has `Held`, so a `match` on it needs
+  an arm for it.
 - serde_json is always a dependency of the rata crate.
 - `rata status --json`'s `state` can be `held` or `crashed` too, and Rust's
   `service::State` has `Held` and `Crashed`. C's `rata_state` has

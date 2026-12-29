@@ -33,7 +33,7 @@ import java.util.spi.ToolProvider;
  * libraries, and the example), with the first program (MonitorStatus) and
  * the client run against it as programs; and the library chapters'
  * programs (Services, Jobs, Rex) against a scratch install with services,
- * a monitor, and jobs. (The examples' own tests, PricesTest, run on their
+ * a monitor, and jobs, and Node against one without a cluster. (The examples' own tests, PricesTest, run on their
  * own: see test.sh.)
  *
  * <p>{@code -Drata.examples} names a folder with the library's classes and
@@ -150,6 +150,7 @@ public final class ExamplesTest {
             test("examples: the client", () -> {
                 // First: it changes nothing (the change isn't confirmed).
                 String out = example(env, "PricesClient");
+                check(out.startsWith("PRICES isn't in a cluster\nAAPL: 187.5\n"), out); // the install is no cluster
                 contains(out, "AAPL: 187.5\n");
                 contains(out, "XYZ: error: no price for XYZ (unknown_symbol)\n");
                 contains(out, "AAPL: warn: AAPL moves 33%, from 187.5 to 250.0 (big_move)\n");
@@ -295,8 +296,27 @@ public final class ExamplesTest {
         }
     }
 
+    /** Node, in an install without a cluster: the standalone node, always
+     * the primary (tests/cluster.rs runs Rust's in a real cluster). */
+    static void nodeChapter() throws Exception {
+        try (Scratch sc = new Scratch("node")) {
+            sc.write("service.toml", "");
+            Map<String, String> env = Map.of("RATA", sc.root.toString());
+            test("examples: Node (the node in a cluster), without a cluster", () -> {
+                String out = example(env, "Node");
+                check(Pattern.compile("^\\S+ is PRIMARY \\(epoch 0, settled\\)\n$").matcher(out).find(), out);
+                eq("not in a cluster\n", example(env, "Node", "where", "PRICES"));
+                out = example(env, 1, "Node", "failover");
+                check(out.endsWith("(not_in_cluster)\n"), out);
+                check(example(env, 1, "Node", "fail", "PRICES", "disk gone").endsWith("(not_in_cluster)\n"), "fail");
+                check(example(env, "Node", "nonsense").startsWith("usage: Node "), "usage");
+            });
+        }
+    }
+
     public static void main(String[] args) throws Exception {
         quickstarts();
+        nodeChapter();
         Path rata = TestKit.binary("rata");
         Path rmp = TestKit.binary("rmp");
         if (rata == null || rmp == null) TestKit.skip("examples: under rata", "needs the rata and rmp binaries");

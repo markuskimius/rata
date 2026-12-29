@@ -687,6 +687,7 @@ fn csv_columns_are_documented() {
     check("service", &sub(ServiceRow::CATEGORY), ServiceRow::HEADER);
     check("check", &sub(CheckRow::CATEGORY), CheckRow::HEADER);
     check("alert", &sub(AlertRow::CATEGORY), AlertRow::HEADER);
+    check("node", &sub("node"), rata::cluster::runtime::HISTORY_HEADER);
     check(
         "Job runs",
         &secs["Job runs"],
@@ -724,4 +725,41 @@ fn metrics_and_notifier_variables_are_documented() {
         }
     }
     assert!(failures.is_empty(), "\n{}", failures.join("\n"));
+}
+
+/// The `## `topic`` headings of a page.
+fn topic_headings(text: &str) -> BTreeSet<String> {
+    text.lines()
+        .filter_map(|l| l.strip_prefix("## `"))
+        .filter_map(|l| l.strip_suffix('`'))
+        .map(str::to_string)
+        .collect()
+}
+
+#[test]
+fn every_topic_rata_serves_is_documented() {
+    use rata::cluster::topics::{CONTROL_TOPICS, PEER_TOPICS, READ_TOPICS};
+    let set = |xs: &[&str]| xs.iter().map(|s| s.to_string()).collect::<BTreeSet<_>>();
+    // The monitor: `status`, and the read-only and control topics.
+    let mut monitor = set(&["status"]);
+    monitor.extend(set(READ_TOPICS));
+    monitor.extend(set(CONTROL_TOPICS));
+    assert_eq!(
+        topic_headings(&read("reference/monitor-topics.md")),
+        monitor,
+        "reference/monitor-topics.md"
+    );
+    // Between monitors: the peer topics, and the polling of `node_state`.
+    let mut peers = set(PEER_TOPICS);
+    peers.insert("node_state".into());
+    assert_eq!(
+        topic_headings(&read("reference/cluster-messages.md")),
+        peers,
+        "reference/cluster-messages.md"
+    );
+    assert_eq!(
+        topic_headings(&read("reference/cron-topics.md")),
+        set(&["status"]),
+        "reference/cron-topics.md"
+    );
 }

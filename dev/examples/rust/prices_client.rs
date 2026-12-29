@@ -145,6 +145,16 @@ fn show_status(client: &mut Client) -> Result<(), Box<dyn Error>> {
 }
 // [/doc]
 
+// [doc: node]
+/// Which node's copy of PRICES answers, in a cluster.
+fn show_node(client: &Client) {
+    match client.node() {
+        Some(n) => println!("PRICES on {} ({}, epoch {})", n.node, n.state, n.epoch),
+        None => println!("PRICES isn't in a cluster"),
+    }
+}
+// [/doc]
+
 // [doc: main]
 fn main() -> ExitCode {
     let args: Vec<String> = std::env::args().skip(1).collect();
@@ -162,6 +172,7 @@ fn run(args: &[String]) -> Result<(), Box<dyn Error>> {
         Some(i) => connect_direct(args.get(i + 1).ok_or("--direct PORT")?.parse()?)?,
         None => connect()?,
     };
+    show_node(&client);
     show_price(&mut client, "AAPL")?;
     show_price(&mut client, "XYZ")?;
     set_price(

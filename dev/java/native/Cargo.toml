@@ -19,7 +19,7 @@ crate-type = ["cdylib"]
 
 [dependencies]
 # The rata crate, under another name, as dev/c, dev/python, and dev/js do.
-rata_rs = { package = "rata", path = "../../..", default-features = false, features = ["service", "monitor", "cron", "rex", "rmp"] }
+rata_rs = { package = "rata", path = "../../..", default-features = false, features = ["service", "monitor", "cron", "rex", "rmp", "cluster"] }
 jni = "0.22"
 jiff = "1"
 serde_json = { version = "1", features = ["raw_value"] }

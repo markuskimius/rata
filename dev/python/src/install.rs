@@ -1,15 +1,18 @@
 //! A rata install: its folders, its services (local and remote), their
 //! status, starting, stopping, and restarting them, as `rata status`,
-//! `rata start`, `rata stop`, and `rata restart` do; and the monitor's and
+//! `rata start`, `rata stop`, and `rata restart` do; the monitor's and
 //! the scheduler's documents and jobs, as `rata mon --json`, `rata job
-//! --json`, `rata job start`, and `rata job stop` do.
+//! --json`, `rata job start`, and `rata job stop` do; and the node in a
+//! cluster, as `rata node`, `rata failover`, and `rata promote` do
+//! (`rata_rs::cluster::node`).
 
 use pyo3::prelude::*;
+use rata_rs::cluster::{Role, node};
 use rata_rs::config::{Action, Config};
 use rata_rs::cron::CronConfig;
 use rata_rs::cron::control;
 use rata_rs::lock::Lock;
-use rata_rs::service::{self, ForceReason, StartOutcome, State, StopFailureKind, StopOutcome};
+use rata_rs::service::{self, ForceReason, StartOutcome, StopFailureKind, StopOutcome};
 use rata_rs::{Rata, Service};
 use std::path::{Path, PathBuf};
 use std::sync::RwLock;
@@ -65,8 +68,8 @@ pub struct Install {
 type ServiceTuple = (String, Option<String>, Vec<String>, Option<u16>, bool, bool);
 /// (name, description, host, port)
 type RemoteTuple = (String, Option<String>, String, u16);
-/// (name, running, pids, uptime in seconds, newest log)
-type StatusTuple = (String, bool, Vec<u32>, Option<u64>, Option<String>);
+/// (name, state, pids, uptime in seconds, newest log)
+type StatusTuple = (String, &'static str, Vec<u32>, Option<u64>, Option<String>);
 /// (action, name, outcome, message, pids, log)
 type EntryTuple = (
     &'static str,
@@ -226,7 +229,7 @@ impl Install {
                 .map(|r| {
                     (
                         r.name.clone(),
-                        r.state == State::Running,
+                        r.state.as_str(),
                         r.processes.iter().map(|p| p.pid).collect(),
                         r.processes
                             .first()
@@ -339,6 +342,128 @@ impl Install {
             }
         })?)
     }
+
+    // ------------------------------------------------------------ the node
+
+    /// The node's state document, as JSON text.
+    fn node_state(&self, py: Python<'_>) -> PyResult<String> {
+        let rata = self.read().rata.clone();
+        Ok(py
+            .detach(|| -> Result<String, Fail> { Ok(node::state(&rata)?.to_json().to_string()) })?)
+    }
+
+    /// What `rata node --json` prints, as JSON text.
+    fn node_document(&self, py: Python<'_>) -> PyResult<String> {
+        let rata = self.read().rata.clone();
+        Ok(py.detach(|| -> Result<String, Fail> { Ok(node::document(&rata)?.to_string()) })?)
+    }
+
+    /// The node's state once its `seq` passes `after` (or `timeout`
+    /// seconds have passed), as JSON text, with `ack` and `deadline_ms`.
+    #[pyo3(signature = (after, service, timeout))]
+    fn node_wait(
+        &self,
+        py: Python<'_>,
+        after: u64,
+        service: Option<&str>,
+        timeout: f64,
+    ) -> PyResult<String> {
+        let rata = self.read().rata.clone();
+        let timeout = seconds("timeout", timeout)?;
+        Ok(py.detach(|| -> Result<String, Fail> {
+            let change = node::wait(&rata, after, service, timeout)?;
+            let mut doc = change.state.to_json();
+            if let Some(o) = doc.as_object_mut() {
+                o.insert("ack".into(), change.ack.into());
+                let ms = u64::try_from(change.deadline.as_millis()).unwrap_or(u64::MAX);
+                o.insert("deadline_ms".into(), ms.into());
+            }
+            Ok(doc.to_string())
+        })?)
+    }
+
+    /// Acknowledge the state `seq` for `service`, with warnings (code,
+    /// message).
+    fn node_ack(
+        &self,
+        py: Python<'_>,
+        service: &str,
+        seq: u64,
+        warnings: Vec<(String, String)>,
+    ) -> PyResult<()> {
+        let rata = self.read().rata.clone();
+        Ok(py.detach(|| -> Result<(), Fail> { Ok(node::ack(&rata, service, seq, &warnings)?) })?)
+    }
+
+    /// Report a failure only a failover fixes: the answer, as JSON text.
+    fn report_failure(&self, py: Python<'_>, service: &str, reason: &str) -> PyResult<String> {
+        let rata = self.read().rata.clone();
+        Ok(py.detach(|| -> Result<String, Fail> {
+            Ok(node::report_failure(&rata, service, reason)?.to_string())
+        })?)
+    }
+
+    /// Start the node, as `rata start` does in a cluster: the node's
+    /// document, as JSON text.
+    #[pyo3(signature = (role, force))]
+    fn start_node(&self, py: Python<'_>, role: Option<&str>, force: bool) -> PyResult<String> {
+        let rata = self.read().rata.clone();
+        let role = role_of(role)?;
+        Ok(py.detach(|| -> Result<String, Fail> {
+            Ok(node::start(&rata, role, force)?.to_string())
+        })?)
+    }
+
+    /// Stop the node, as `rata stop [--failover]` does in a cluster.
+    fn stop_node(&self, py: Python<'_>, failover: bool) -> PyResult<String> {
+        let rata = self.read().rata.clone();
+        Ok(py.detach(|| -> Result<String, Fail> { Ok(node::stop(&rata, failover)?.to_string()) })?)
+    }
+
+    /// Fail over, as `rata failover [--force] [--reason TEXT]`.
+    #[pyo3(signature = (force, reason))]
+    fn failover(&self, py: Python<'_>, force: bool, reason: Option<&str>) -> PyResult<String> {
+        let rata = self.read().rata.clone();
+        Ok(py.detach(|| -> Result<String, Fail> {
+            Ok(node::failover(&rata, force, reason)?.to_string())
+        })?)
+    }
+
+    /// Make this TERTIARY the SECONDARY, as `rata promote [--force]`.
+    fn promote(&self, py: Python<'_>, force: bool) -> PyResult<String> {
+        let rata = self.read().rata.clone();
+        Ok(py.detach(|| -> Result<String, Fail> { Ok(node::promote(&rata, force)?.to_string()) })?)
+    }
+
+    /// Where `service` runs on `node`: its host and port, or None.
+    fn service_on(&self, node: &str, service: &str) -> Option<(String, u16)> {
+        node::service_on(&self.read().rata, node, service)
+    }
+}
+
+/// `timeout` in seconds as a `Duration`: an error unless it is finite and
+/// not negative.
+fn seconds(what: &str, t: f64) -> Result<Duration, Fail> {
+    if t.is_finite() && t >= 0.0 {
+        Ok(Duration::from_secs_f64(t.min(1e9)))
+    } else {
+        Err(fail(
+            "invalid_argument",
+            format!("{what} must be a number of seconds, 0 or more, not {t}"),
+        ))
+    }
+}
+
+fn role_of(role: Option<&str>) -> Result<Option<Role>, Fail> {
+    role.map(|r| {
+        Role::parse(r).ok_or_else(|| {
+            fail(
+                "invalid_argument",
+                format!("no role {r:?} (one of: primary, secondary, tertiary)"),
+            )
+        })
+    })
+    .transpose()
 }
 
 fn pid_list(pids: &[u32]) -> String {
@@ -373,6 +498,12 @@ fn start_entry(r: &service::StartReport) -> EntryTuple {
         StartOutcome::Failed { reason, log } => {
             ("start_failed", reason.clone(), Vec::new(), log.as_ref())
         }
+        StartOutcome::Held { .. } => (
+            "held",
+            format!("held ({})", r.outcome.held_reason().unwrap_or_default()),
+            Vec::new(),
+            None,
+        ),
     };
     (
         "start",

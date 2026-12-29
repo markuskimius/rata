@@ -1,7 +1,8 @@
 // Type-checked in CI (tsc -p tests); never run.
 import {
   Client, Install, RataError, Report, Server, ServerReply, ServiceStatus, RmpError, datetime, readSecret, readSecrets, rex,
-  version, type HealthLevel, type Issue, type PathName, type Reply, type Service, type ServiceLevel, type ServiceState,
+  version, type HealthLevel, type Issue, type NodeChange, type NodeDocument, type NodeInfo, type NodeState, type PathName,
+  type Reply, type Service, type ServiceLevel, type ServiceState,
 } from 'rata-dev';
 import * as B from 'rata-dev/browser';
 
@@ -46,6 +47,23 @@ async function main(): Promise<void> {
   const code: number | null = await inst.jobStart('BACKUP', { wait: true });
   const stopped: boolean = await inst.jobStop('BACKUP');
   console.log(level, code, stopped, (await inst.jobDocument('BACKUP')).jobs);
+  const held: ServiceState['state'][] = ['running', 'stopped', 'held', 'crashed'];
+
+  // The node in a cluster, and RMP in one.
+  const nst: NodeState = await inst.nodeState();
+  const doc: NodeDocument = await inst.nodeDocument();
+  const change: NodeChange = await inst.nodeWait({ after: nst.seq, service: 'PRICES', timeout: 60000 });
+  if (change.ack) await inst.nodeAck('PRICES', change.seq, [{ code: 'lag', message: '4 s behind' }, ['x', 'y']]);
+  const at = await inst.serviceOn(doc.nodes[0]?.node ?? 'NY1', 'PRICES');
+  console.log(held, nst.role ?? 'none', change.deadline_ms, at?.host, at?.port, (await inst.reportFailure('PRICES', 'gone')).action);
+  await inst.startNode({ role: 'secondary', force: true });
+  await inst.stopNode({ failover: true });
+  await inst.promote({ force: false });
+  try { await inst.failover({ force: false, reason: 'test' }); } catch (e) { if (e instanceof RataError && e.warning) console.log(e.detail); }
+  const fc = await Client.connect({ host: 'ny1', want: 'primary', alternates: [{ host: 'ny2', port: 7770 }], reconnectTimeout: 30000 });
+  const info: NodeInfo | null = fc.node;
+  console.log(info?.node, info?.epoch, fc.follows);
+  s.topic('set', () => 1).primaryOnly('set');
 
   // REX and datetime.
   const env = new rex.Env({ fileRoot: '/rata', systemFunctions: false, limits: { steps: 1000 } });

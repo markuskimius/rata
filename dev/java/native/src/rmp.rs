@@ -12,6 +12,12 @@
 //! thread never waits for Java, and no rata thread calls into the JVM.
 //! Each request counts toward `max_inflight` until answered, which bounds
 //! the queue per connection.
+//!
+//! In a cluster, options by name say which node's copy a client wants,
+//! where else the service is, and how long to wait for a new primary (a
+//! `SharedClient` follows it by itself); a client's `node` is the
+//! server's node; and a server by name follows its node (the `cluster`
+//! feature), answering `not_primary` on its primary-only topics.
 
 use jni::EnvUnowned;
 use jni::objects::{JClass, JObjectArray, JString};
@@ -20,6 +26,7 @@ use rata_rs::env::Rata;
 use rata_rs::rmp::client::{self, ClientOptions, Outgoing};
 use rata_rs::rmp::id::{DefaultIdPrefix, IdGen, IdPrefix, PREFIX_LEN};
 use rata_rs::rmp::msg::{Issue, code};
+use rata_rs::rmp::node::Want;
 use rata_rs::rmp::server::{self, Deferred, Reply, ServerHandle, ServerOptions, Topics};
 use rata_rs::rmp::shared::SharedClient;
 use rata_rs::rmp::sock::Tuning;
@@ -360,8 +367,10 @@ fn tuning_from(v: &Value) -> Result<Tuning, Fail> {
 
 /// A service's client settings from an install's configuration, as JSON:
 /// {host, port, tls, ownCaDir, secret, connectTimeout, requestTimeout,
-/// maxMessage, nodelay, tuning}, times in milliseconds; `tls` as
-/// `clientConnect` takes it.
+/// maxMessage, nodelay, tuning, want, alternates, minEpoch,
+/// reconnectTimeout}, times in milliseconds; `tls` as `clientConnect`
+/// takes it; in a cluster, `want` and the rest as `ClientOptions` has
+/// them (`alternates` as [[host, port]]).
 #[unsafe(no_mangle)]
 pub extern "system" fn Java_io_github_markuskimius_rata_internal_Native_rmpClientSettings<'l>(
     mut env: EnvUnowned<'l>,
@@ -392,6 +401,10 @@ pub extern "system" fn Java_io_github_markuskimius_rata_internal_Native_rmpClien
             "maxMessage": o.max_message,
             "nodelay": o.tuning.nodelay,
             "tuning": tuning_json(&o.tuning),
+            "want": o.want.map(|w| w.as_str()),
+            "alternates": o.alternates.iter().map(|(h, p)| json!([h, p])).collect::<Vec<_>>(),
+            "minEpoch": o.min_epoch,
+            "reconnectTimeout": o.reconnect_timeout.map(|d| d.as_millis() as u64),
         });
         jstring(env, Some(&v.to_string()))
     })
@@ -497,7 +510,8 @@ fn get_client(id: i64) -> Result<Arc<NativeClient>, Fail> {
 
 /// Client options from Java's (JSON): {host, port, tls, ownCaDir, secret,
 /// connectTimeout, requestTimeout, maxMessage, partition, nodelay,
-/// tuning}, times in milliseconds.
+/// tuning, want, alternates, minEpoch, reconnectTimeout}, times in
+/// milliseconds.
 fn client_options(v: &Value) -> Result<ClientOptions, Fail> {
     let host = v["host"]
         .as_str()
@@ -534,6 +548,27 @@ fn client_options(v: &Value) -> Result<ClientOptions, Fail> {
     if let Some(b) = v["nodelay"].as_bool() {
         o.tuning.nodelay = b;
     }
+    if let Some(w) = v["want"].as_str() {
+        o.want =
+            Some(Want::parse(w).ok_or_else(|| {
+                invalid(format!("want must be primary, local, or any, not {w:?}"))
+            })?);
+    }
+    if let Some(list) = v["alternates"].as_array() {
+        for a in list {
+            let (Some(h), Some(p)) = (
+                a[0].as_str(),
+                a[1].as_u64().and_then(|n| u16::try_from(n).ok()),
+            ) else {
+                return Err(invalid("alternates are [host, port] pairs"));
+            };
+            o.alternates.push((h.to_string(), p));
+        }
+    }
+    if let Some(n) = v["minEpoch"].as_u64() {
+        o.min_epoch = n;
+    }
+    o.reconnect_timeout = ms("reconnectTimeout", &v["reconnectTimeout"])?;
     Ok(o)
 }
 
@@ -723,6 +758,39 @@ pub extern "system" fn Java_io_github_markuskimius_rata_internal_Native_clientCh
     run(&mut env, |_| Ok(get_client(id)?.c.challenged()))
 }
 
+/// The node of the server connected to, as JSON ({cluster, node, state,
+/// epoch, primary}), or null outside a cluster.
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_io_github_markuskimius_rata_internal_Native_clientNode<'l>(
+    mut env: EnvUnowned<'l>,
+    _class: JClass<'l>,
+    id: i64,
+) -> JString<'l> {
+    run(&mut env, |env| {
+        let out = get_client(id)?.c.node().map(|n| {
+            json!({
+                "cluster": n.cluster,
+                "node": n.node,
+                "state": n.state,
+                "epoch": n.epoch,
+                "primary": n.primary,
+            })
+            .to_string()
+        });
+        jstring(env, out.as_deref())
+    })
+}
+
+/// Whether the client follows the primary, reconnecting as needed.
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_io_github_markuskimius_rata_internal_Native_clientFollows<'l>(
+    mut env: EnvUnowned<'l>,
+    _class: JClass<'l>,
+    id: i64,
+) -> bool {
+    run(&mut env, |_| Ok(get_client(id)?.c.follows()))
+}
+
 /// Close the connection: waiting requests fail with `closed`, and the
 /// event thread gets its end.
 #[unsafe(no_mangle)]
@@ -884,7 +952,9 @@ fn server_options(v: &Value, base: Option<&ServerBase>) -> Result<ServerOptions,
 }
 
 /// Serve `topics` with these options (JSON) on top of `base`'s (0 for
-/// none): the server's id. Every request on them waits for `serverNext`.
+/// none): the server's id. Every request on them waits for `serverNext`,
+/// except on a `primary_only` topic while the server's node (in a
+/// cluster) isn't PRIMARY: the network thread answers `not_primary`.
 /// A server that can't listen fails with `io_error` (Java throws
 /// `IOException`).
 #[unsafe(no_mangle)]
@@ -894,10 +964,12 @@ pub extern "system" fn Java_io_github_markuskimius_rata_internal_Native_serverSt
     options: JString<'l>,
     base_id: i64,
     topics: JObjectArray<'l, JString<'l>>,
+    primary_only: JObjectArray<'l, JString<'l>>,
 ) -> i64 {
     run(&mut env, |env| {
         let options = string(env, &options, "the options")?;
         let topics = strings(env, &topics)?;
+        let primary_only = strings(env, &primary_only)?;
         let base = if base_id == 0 {
             None
         } else {
@@ -929,6 +1001,9 @@ pub extern "system" fn Java_io_github_markuskimius_rata_internal_Native_serverSt
                 }
             })
             .map_err(invalid)?;
+        }
+        for name in &primary_only {
+            t.primary_only(name).map_err(invalid)?;
         }
         let h =
             server::start(o, t).map_err(|e| rmp_fail("io_error", format!("cannot serve: {e}")))?;

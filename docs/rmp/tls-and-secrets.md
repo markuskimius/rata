@@ -1,7 +1,7 @@
-# 29. TLS and secrets
+# 36. TLS and secrets
 
 <!-- nav -->
-[← 28. The status topic](status.md) · [Contents](../README.md) · [30. Trying services with rmp test →](rmp-test.md)
+[← 35. The status topic](status.md) · [Contents](../README.md) · [37. Trying services with rmp test →](rmp-test.md)
 <!-- /nav -->
 
 By default, a rata install's services use **TLS** with a certificate from
@@ -80,5 +80,5 @@ Every RMP setting, with its default, is in
 [`service.toml`](../reference/service-toml.md#rmp-settings).
 
 <!-- nav -->
-[← 28. The status topic](status.md) · [Contents](../README.md) · [30. Trying services with rmp test →](rmp-test.md)
+[← 35. The status topic](status.md) · [Contents](../README.md) · [37. Trying services with rmp test →](rmp-test.md)
 <!-- /nav -->

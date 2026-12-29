@@ -13,7 +13,11 @@ class Error(Exception):
     `message` and `detail` are the same text alone; `str(e)` is the whole
     line, `source:line:column: message (code)`. `detail` is the name the
     JavaScript and Java libraries use for the text alone (their `message`
-    is the whole line), so code can use one name in every language."""
+    is the whole line), so code can use one name in every language.
+
+    `warning` is True when a cluster node's monitor only warned (such as a
+    `failover` stopped by a secondary that isn't ready): nothing changed,
+    and the same call with `force` would go ahead."""
 
     def __init__(
         self,
@@ -22,13 +26,15 @@ class Error(Exception):
         source: str | None = None,
         line: int | None = None,
         column: int | None = None,
+        warning: bool = False,
     ) -> None:
-        super().__init__(code, message, source, line, column)
+        super().__init__(code, message, source, line, column, warning)
         self.code = code
         self.message = message
         self.source = source
         self.line = line
         self.column = column
+        self.warning = warning
 
     @property
     def detail(self) -> str:

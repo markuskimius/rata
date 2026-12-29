@@ -11,7 +11,7 @@ export const DEFAULT_PORT = 7767;
  * is (`source`, `line`, `column`, 1-based; else null). `message` has them
  * all: "source:line:column: text (code)". */
 export class RataError extends Error {
-  constructor(code, message, { source = null, line = null, column = null } = {}) {
+  constructor(code, message, { source = null, line = null, column = null, warning = false } = {}) {
     const where = source && line ? `${source}:${line}:${column}: ` : '';
     super(`${where}${message} (${code})`);
     this.name = 'RataError';
@@ -20,6 +20,9 @@ export class RataError extends Error {
     this.source = source;
     this.line = line;
     this.column = column;
+    /** In a cluster: the node's monitor only warned, and nothing changed
+     * (the same call with `force` goes ahead). */
+    this.warning = warning;
   }
 }
 

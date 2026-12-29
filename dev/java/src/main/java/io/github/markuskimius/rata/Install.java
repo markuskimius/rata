@@ -17,9 +17,9 @@ import java.util.OptionalLong;
 /**
  * A rata install: its root folder and its service configuration
  * ({@code work/cfg/service.toml}), read when it is opened and by
- * {@link #reload}; its services, starting and stopping them, and the
- * monitor's and the scheduler's documents and jobs, with the same code as
- * rata's own commands.
+ * {@link #reload}; its services, starting and stopping them, the
+ * monitor's and the scheduler's documents and jobs, and its node in a
+ * cluster, with the same code as rata's own commands.
  *
  * <pre>{@code
  * try (Install inst = Install.open()) {          // the install in $RATA
@@ -31,7 +31,8 @@ import java.util.OptionalLong;
  *
  * <p>Every call runs on the calling thread, and may wait: scanning the
  * processes, starting and stopping services (holding the install's lock),
- * asking services for their status, waiting for a job. An install may be
+ * asking services for their status, waiting for a job or for the node's
+ * state to change. An install may be
  * shared between threads. {@link #close} releases its native state (so does
  * the garbage collector, once the install is unreachable). Failures are
  * {@link RataException}s.
@@ -122,7 +123,8 @@ public final class Install implements AutoCloseable {
     }
 
     /** Which services are running (those named, or all), from the running
-     * processes, as {@code rata status} shows them. */
+     * processes, as {@code rata status} shows them: each one's state is
+     * {@code running}, {@code stopped}, {@code held}, or {@code crashed}. */
     public List<ServiceState> status(String... names) {
         return status(List.of(names));
     }
@@ -133,7 +135,7 @@ public final class Install implements AutoCloseable {
         for (Object o : list(Native.installStatus(id(), array(names)))) {
             Map<String, Object> m = Json.object(o);
             Object uptime = m.get("uptime");
-            out.add(new ServiceState((String) m.get("name"), Boolean.TRUE.equals(m.get("running")), longs(m.get("pids")),
+            out.add(new ServiceState((String) m.get("name"), (String) m.get("state"), longs(m.get("pids")),
                     uptime instanceof Number n ? Optional.of(Duration.ofSeconds(n.longValue())) : Optional.empty(),
                     path(m.get("log"))));
         }
@@ -258,6 +260,133 @@ public final class Install implements AutoCloseable {
      * and wait until its end is recorded: whether it stopped one. */
     public boolean jobStop(String name) {
         return Native.installJobStop(id(), name);
+    }
+
+    // ---------------------------------------------------------------- the node
+
+    /** The node's state document: from the node's monitor in a cluster
+     * (on the cluster port), or the standalone node's (always PRIMARY,
+     * unless {@code rata stop} stopped it). Its {@code node}, {@code state}
+     * (such as {@code PRIMARY}), {@code role}, {@code phase}, {@code epoch},
+     * {@code seq}, {@code since}, {@code reason}, {@code peers}, and the
+     * rest are those of {@code rata node --json}'s {@code node}. Throws
+     * {@code monitor_down} when the monitor can't be reached, or the
+     * monitor's own code when it refuses. */
+    public Map<String, Object> nodeState() {
+        return Json.object(Json.parse(nodeStateJson()));
+    }
+
+    /** {@link #nodeState} as JSON text. */
+    public String nodeStateJson() {
+        return Native.installNodeState(id());
+    }
+
+    /** The document {@code rata node --json} prints: {@code node}, this
+     * node's state document, and {@code nodes}, a row per node of the
+     * cluster ({@code node}, {@code host}, {@code port}, {@code state},
+     * {@code default_role}, {@code this_node}, {@code reachable},
+     * {@code last_answer}); no rows without a cluster. */
+    public Map<String, Object> nodeDocument() {
+        return Json.object(Json.parse(nodeDocumentJson()));
+    }
+
+    /** {@link #nodeDocument} as JSON text. */
+    public String nodeDocumentJson() {
+        return Native.installNodeDocument(id());
+    }
+
+    /** Wait for the node's state document to change past {@code after}
+     * (a document's {@code seq}; 0 for the current one at once, once the
+     * node has a state: a standalone install that {@code rata start} never
+     * started has {@code seq} 0), up to {@code timeout}; then the state,
+     * changed or not. {@code service}
+     * (may be null) names the service asking: one with
+     * {@code state = "ack"} then acknowledges the state with
+     * {@link #nodeAck}. Waits on the calling thread. */
+    public NodeChange nodeWait(long after, String service, Duration timeout) {
+        double secs = timeout.toNanos() / 1e9;
+        Map<String, Object> m = Json.object(Json.parse(Native.installNodeWait(id(), after, service, secs)));
+        long ms = m.get("deadline_ms") instanceof Number n ? n.longValue() : 0;
+        return new NodeChange(Json.object(m.get("state")), Boolean.TRUE.equals(m.get("ack")), Duration.ofMillis(ms));
+    }
+
+    /** Acknowledge the state {@code seq} for {@code service} (one with
+     * {@code state = "ack"}): the service is ready in it. Throws
+     * {@code not_in_cluster} outside a cluster. */
+    public void nodeAck(String service, long seq) {
+        nodeAck(service, seq, Map.of());
+    }
+
+    /** {@link #nodeAck(String, long)} with warnings, code to message (in
+     * order, with a {@link LinkedHashMap}): on a secondary, why it
+     * shouldn't take over now (such as replication lag); a
+     * {@code rata failover} without {@code --force} then stops with them. */
+    public void nodeAck(String service, long seq, Map<String, String> warnings) {
+        List<String> flat = new ArrayList<>();
+        for (Map.Entry<String, String> w : warnings.entrySet()) {
+            flat.add(w.getKey());
+            flat.add(w.getValue());
+        }
+        Native.installNodeAck(id(), service, seq, flat.toArray(new String[0]));
+    }
+
+    /** Report that {@code service} failed in a way only a failover fixes:
+     * the primary fails over to the secondary (if the secondary agrees);
+     * any other node goes to FAILED. The answer's {@code action} says what
+     * the monitor did: {@code failover}, {@code alert} (a primary with no
+     * secondary to hand over to, or within {@code failover_cooldown} of the
+     * last failover, stays PRIMARY and alerts), {@code failed}, or
+     * {@code none} (the node is already stopped or failed). Throws
+     * {@code not_in_cluster} outside a cluster. */
+    public Map<String, Object> reportFailure(String service, String reason) {
+        return Json.object(Json.parse(Native.installReportFailure(id(), service, reason)));
+    }
+
+    /** Start the node, as {@code rata start} without names does in a
+     * cluster, starting RATA_MONITOR first if it isn't running: the node's
+     * state document once it has started. */
+    public Map<String, Object> startNode() {
+        return startNode(null, false);
+    }
+
+    /** {@link #startNode()} with a role ({@code "primary"},
+     * {@code "secondary"}, {@code "tertiary"}, or null: as
+     * {@code --primary}, {@code --secondary}, {@code --tertiary}) and
+     * {@code --force}. */
+    public Map<String, Object> startNode(String role, boolean force) {
+        return Json.object(Json.parse(Native.installStartNode(id(), role, force)));
+    }
+
+    /** Stop the node, as {@code rata stop} without names does in a
+     * cluster; with {@code failover}, as {@code rata stop --failover}. */
+    public Map<String, Object> stopNode(boolean failover) {
+        return Json.object(Json.parse(Native.installStopNode(id(), failover)));
+    }
+
+    /** Fail over, as {@code rata failover [--force] [--reason TEXT]} does
+     * ({@code reason} may be null): the monitor's document, whose
+     * {@code primary} names the new primary. A warning (nothing changed)
+     * throws a {@link RataException} whose {@link RataException#warning}
+     * is true; {@code force} would go ahead. */
+    public Map<String, Object> failover(boolean force, String reason) {
+        return Json.object(Json.parse(Native.installFailover(id(), force, reason)));
+    }
+
+    /** Make this TERTIARY the SECONDARY, as {@code rata promote [--force]}
+     * does. */
+    public Map<String, Object> promote(boolean force) {
+        return Json.object(Json.parse(Native.installPromote(id(), force)));
+    }
+
+    /** Where {@code service} runs on {@code node} (by name, as in
+     * {@code cluster.toml}; both matched ignoring case): its host and port,
+     * from {@code work/cfg/cluster.json}. Empty if the node or the service
+     * (with a port) isn't there, or the install isn't in a cluster. */
+    public Optional<ServiceAddress> serviceOn(String node, String service) {
+        String r = Native.installServiceOn(id(), node, service);
+        if (r == null) return Optional.empty();
+        Map<String, Object> m = Json.object(Json.parse(r));
+        return Optional.of(new ServiceAddress((String) m.get("host"), ((Number) m.get("port")).intValue()));
     }
 
     /** Release the native state; later calls throw {@code closed}. */

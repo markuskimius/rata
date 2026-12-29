@@ -47,7 +47,9 @@ export interface Remote {
 export interface ServiceState {
   name: string;
   running: boolean;
-  state: 'running' | 'stopped';
+  /** "held": kept stopped by the node's role in a cluster (its run_in
+   * leaves the role out); "crashed": it ended without a clean stop. */
+  state: 'running' | 'stopped' | 'held' | 'crashed';
   /** The processes that match it. */
   pids: number[];
   /** How long the first has been running, in seconds; null when stopped. */
@@ -58,7 +60,7 @@ export interface ServiceState {
 
 /** What happened to one service in a start, stop, or restart. */
 export type Outcome =
-  | 'started' | 'already_running' | 'unmatched' | 'start_failed' | 'stopped' | 'not_running' | 'stop_failed' | 'skipped';
+  | 'started' | 'already_running' | 'unmatched' | 'start_failed' | 'stopped' | 'not_running' | 'stop_failed' | 'skipped' | 'held';
 
 export declare class ReportEntry {
   /** "restart" only for a service a restart skipped. */
@@ -86,6 +88,67 @@ export declare class Report implements Iterable<ReportEntry> {
 
 /** One name, several, or none (all). */
 export type Names = string | Iterable<string> | null | undefined;
+
+/** A node's role in its cluster. */
+export type NodeRole = 'primary' | 'secondary' | 'tertiary';
+
+/** The node's state document, as the monitor keeps it. */
+export interface NodeState {
+  /** The cluster's name; "" for a standalone install. */
+  cluster: string;
+  node: string;
+  host: string;
+  default_role: NodeRole;
+  start_role: NodeRole | null;
+  /** Such as "PRIMARY", "STARTING_SECONDARY", "STOPPED", or "FAILED". */
+  state: string;
+  previous: string | null;
+  /** prestarting, starting, settled, stopping, stopped, or failed. */
+  phase: string;
+  /** The role it has or is taking; null when STOPPED or FAILED. */
+  role: NodeRole | null;
+  writable: boolean;
+  epoch: number;
+  /** Counts changes to the document. */
+  seq: number;
+  /** A rata datetime. */
+  since: string;
+  reason: string;
+  /** services, takeover, grant, handoff, peers. */
+  [field: string]: any;
+}
+
+/** What `nodeWait` resolves with: the state document, and whether the
+ * service that asked must acknowledge it. */
+export interface NodeChange extends NodeState {
+  ack: boolean;
+  /** How long the monitor waits for acknowledgements, in milliseconds. */
+  deadline_ms: number;
+}
+
+/** A row of `rata node`. */
+export interface NodeRow {
+  node: string;
+  host: string;
+  /** Its cluster port. */
+  port: number;
+  state: string;
+  default_role: NodeRole;
+  this_node: boolean;
+  reachable: boolean | null;
+  last_answer: string | null;
+  [field: string]: any;
+}
+
+/** What `rata node --json` prints. */
+export interface NodeDocument {
+  node: NodeState;
+  /** None without a cluster. */
+  nodes: NodeRow[];
+}
+
+/** A warning for `nodeAck`: an object, or a [code, message] pair. */
+export type NodeWarning = { code: string; message: string } | [string, string];
 
 /** A rata install. Reading its configuration is synchronous; everything
  * that scans processes, reads the monitor's data, asks a service, or waits
@@ -127,6 +190,29 @@ export declare class Install {
   jobStart(name: string, options?: { wait?: boolean }): Promise<number | null>;
   /** As `rata job stop` does: whether a run was stopped. */
   jobStop(name: string): Promise<boolean>;
+  /** The node's state document (standalone: the primary). */
+  nodeState(): Promise<NodeState>;
+  /** What `rata node --json` prints. */
+  nodeDocument(): Promise<NodeDocument>;
+  /** The state once its `seq` passes `after` (0: at once), or after
+   * `timeout` milliseconds (default 60000), as `service`. */
+  nodeWait(options?: { after?: number; service?: string | null; timeout?: number }): Promise<NodeChange>;
+  /** Ready in the state `seq`. */
+  nodeAck(service: string, seq: number, warnings?: Iterable<NodeWarning>): Promise<void>;
+  /** A failure only a failover fixes; the answer's `action` says what the
+   * monitor did. */
+  reportFailure(service: string, reason: string): Promise<any>;
+  /** As `rata start` without names does in a cluster. */
+  startNode(options?: { role?: NodeRole | null; force?: boolean }): Promise<any>;
+  /** As `rata stop [--failover]` without names does in a cluster. */
+  stopNode(options?: { failover?: boolean }): Promise<any>;
+  /** As `rata failover [--force] [--reason TEXT]`; a warning rejects with
+   * `warning` set. */
+  failover(options?: { force?: boolean; reason?: string | null }): Promise<any>;
+  /** As `rata promote [--force]`. */
+  promote(options?: { force?: boolean }): Promise<any>;
+  /** Where `service` runs on `node`, or null. */
+  serviceOn(node: string, service: string): Promise<{ host: string; port: number } | null>;
 }
 
 // ---------------------------------------------------------------- REX
@@ -220,6 +306,27 @@ export interface ClientOptions {
   /** "A" to "Z"; default $RMP_PARTITION or "A". */
   partition?: string;
   nodelay?: boolean;
+  /** In a cluster: which node's copy of the service ("primary": the
+   * PRIMARY node's; "local": this place's, whatever its state; "any");
+   * null sends nothing. */
+  want?: 'primary' | 'local' | 'any' | null;
+  /** Other places the service may be, tried in order after host and
+   * port until one serves what `want` asks for. */
+  alternates?: { host: string; port: number }[];
+  /** Follow the primary: milliseconds new requests wait while the client
+   * reconnects (then no_primary); null for no reconnecting. */
+  reconnectTimeout?: number | null;
+}
+
+/** In a cluster, the node of the server a client is connected to. */
+export interface NodeInfo {
+  cluster: string;
+  node: string;
+  /** Such as "PRIMARY". */
+  state: string;
+  epoch: number;
+  /** The node that is PRIMARY, if the server said. */
+  primary: string | null;
 }
 
 /** A connection to an RMP service. Requests run concurrently. */
@@ -230,6 +337,10 @@ export declare class Client {
   static connectService(name: string, options?: { rata?: string }): Promise<Client>;
   /** Whether the service sent a challenge. */
   readonly challenged: boolean;
+  /** The server's node, as of the connection; null outside a cluster. */
+  readonly node: NodeInfo | null;
+  /** Whether the client follows the primary, reconnecting as needed. */
+  readonly follows: boolean;
   /** Send a request with a generated id; resolves with its reply. */
   request(topic: string, content?: unknown, options?: RequestOptions): Promise<Reply>;
   /** Send a request without waiting for its reply. */
@@ -312,6 +423,9 @@ export declare class Server {
   /** Options for a local service from $RATA (or `rata`). */
   static optionsForService(name: string, options?: { rata?: string }): ServerOptions;
   topic(name: string, handler: Handler): this;
+  /** In a cluster, answer the topic (added already) only while the
+   * server's node is PRIMARY; elsewhere not_primary. */
+  primaryOnly(name: string): this;
   /** Answer the status topic with what `handler` returns. */
   status(handler: () => ServiceStatus | Promise<ServiceStatus>): this;
   start(): Promise<this>;

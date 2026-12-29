@@ -1,8 +1,8 @@
 # rata-dev for Java
 
 rata's library for Java 17 and later: a rata install and its services,
-the monitor and jobs, REX, the rata datetime format, and RMP (a client and
-a server), on the Rust code that rata itself runs, through JNI. The jar
+the monitor and jobs, the node in a cluster, REX, the rata datetime
+format, and RMP (a client and a server), on the Rust code that rata itself runs, through JNI. The jar
 carries the native library for Linux (x86-64 and ARM64, glibc and musl),
 macOS (Intel and Apple silicon), and Windows (x86-64 and ARM64), and
 loads the one for the machine it runs on; it has no other dependencies.
@@ -57,6 +57,7 @@ lists what changed.
 - [Getting started with Java](https://github.com/markuskimius/rata/blob/main/docs/develop/java/getting-started.md),
   then [the install and its services](https://github.com/markuskimius/rata/blob/main/docs/develop/java/install-and-services.md),
   [the monitor and jobs](https://github.com/markuskimius/rata/blob/main/docs/develop/java/monitor-and-jobs.md),
+  [the node in a cluster](https://github.com/markuskimius/rata/blob/main/docs/develop/java/cluster.md),
   [evaluating REX](https://github.com/markuskimius/rata/blob/main/docs/develop/java/rex.md), and
   [RMP in Java](https://github.com/markuskimius/rata/blob/main/docs/develop/java/rmp.md).
 - [The RMP book](https://github.com/markuskimius/rata/blob/main/docs/rmp/README.md): the ideas, for every language.

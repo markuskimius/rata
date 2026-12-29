@@ -1,7 +1,7 @@
-# 35. Embedding REX
+# 42. Embedding REX
 
 <!-- nav -->
-[← 34. The node in a cluster](cluster.md) · [Contents](../../README.md) · [36. RMP in Rust →](rmp.md)
+[← 41. The node in a cluster](cluster.md) · [Contents](../../README.md) · [43. RMP in Rust →](rmp.md)
 <!-- /nav -->
 
 With the `rex` feature, a Rust program can evaluate [REX](../../rex/README.md)
@@ -171,5 +171,5 @@ your own, such as `mypkg.arguments`, not a `rex.` one.
 codes](../../reference/rex-errors.md) lists every code.
 
 <!-- nav -->
-[← 34. The node in a cluster](cluster.md) · [Contents](../../README.md) · [36. RMP in Rust →](rmp.md)
+[← 41. The node in a cluster](cluster.md) · [Contents](../../README.md) · [43. RMP in Rust →](rmp.md)
 <!-- /nav -->

@@ -1,7 +1,7 @@
 # Part II. The Rata Expression Language (REX)
 
 <!-- nav -->
-[← 19. Running rata archive](../archive/running.md) · [Contents](../README.md) · [20. A first look at REX →](tutorial.md)
+[← 26. Watching a cluster](../clusters/watching.md) · [Contents](../README.md) · [27. A first look at REX →](tutorial.md)
 <!-- /nav -->
 
 **REX**, the rata expression language, is a small language for computing
@@ -62,20 +62,20 @@ Two chapters of the Reference list what these chapters only sample:
 rules are in [Design: rex and `rata install`](../design/rex.md).
 
 <!-- part-contents -->
-- [20. A first look at REX](tutorial.md)
+- [27. A first look at REX](tutorial.md)
   <br>[A new install](tutorial.md#a-new-install) · [Three workers](tutorial.md#three-workers) · [A condition](tutorial.md#a-condition) · [A package](tutorial.md#a-package) · [An error](tutorial.md#an-error) · [Next](tutorial.md#next)
-- [21. Values and syntax](values-and-syntax.md)
+- [28. Values and syntax](values-and-syntax.md)
   <br>[Values](values-and-syntax.md#values) · [Every JSON document is REX](values-and-syntax.md#every-json-document-is-rex) · [Lexical rules](values-and-syntax.md#lexical-rules) · [Grammar](values-and-syntax.md#grammar)
-- [22. Operators, names, and scope](operators-and-scope.md)
+- [29. Operators, names, and scope](operators-and-scope.md)
   <br>[Operators](operators-and-scope.md#operators) · [Constants](operators-and-scope.md#constants) · [Scope](operators-and-scope.md#scope) · [Access](operators-and-scope.md#access)
-- [23. Functions](functions.md)
+- [30. Functions](functions.md)
   <br>[Writing a function](functions.md#writing-a-function) · [Defaults and rest parameters](functions.md#defaults-and-rest-parameters) · [Destructuring](functions.md#destructuring) · [Spread](functions.md#spread) · [Calling built-ins](functions.md#calling-built-ins)
-- [24. TOML templates](templates.md)
+- [31. TOML templates](templates.md)
   <br>[Substitutions](templates.md#substitutions) · [Blocks](templates.md#blocks) · [`if` and `for`](templates.md#if-and-for) · [`include`](templates.md#include) · [Line markers](templates.md#line-markers) · [Predefined names](templates.md#predefined-names)
-- [25. Errors](errors.md)
+- [32. Errors](errors.md)
   <br>[Reading an error](errors.md#reading-an-error) · [Errors in included files](errors.md#errors-in-included-files) · [Raising an error](errors.md#raising-an-error) · [Error codes](errors.md#error-codes) · [Limits](errors.md#limits)
 <!-- /part-contents -->
 
 <!-- nav -->
-[← 19. Running rata archive](../archive/running.md) · [Contents](../README.md) · [20. A first look at REX →](tutorial.md)
+[← 26. Watching a cluster](../clusters/watching.md) · [Contents](../README.md) · [27. A first look at REX →](tutorial.md)
 <!-- /nav -->

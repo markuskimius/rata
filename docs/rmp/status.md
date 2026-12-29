@@ -1,7 +1,7 @@
-# 28. The status topic
+# 35. The status topic
 
 <!-- nav -->
-[← 27. RMP services in a rata install](services.md) · [Contents](../README.md) · [29. TLS and secrets →](tls-and-secrets.md)
+[← 34. RMP services in a rata install](services.md) · [Contents](../README.md) · [36. TLS and secrets →](tls-and-secrets.md)
 <!-- /nav -->
 
 By a rata convention, a service that serves RMP can answer the topic
@@ -129,5 +129,5 @@ Writing a `status` handler for your own service is in [Reporting
 status](../develop/rmp/status.md).
 
 <!-- nav -->
-[← 27. RMP services in a rata install](services.md) · [Contents](../README.md) · [29. TLS and secrets →](tls-and-secrets.md)
+[← 34. RMP services in a rata install](services.md) · [Contents](../README.md) · [36. TLS and secrets →](tls-and-secrets.md)
 <!-- /nav -->

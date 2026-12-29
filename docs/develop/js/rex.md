@@ -1,7 +1,7 @@
-# 55. Evaluating REX
+# 66. Evaluating REX
 
 <!-- nav -->
-[← 54. The monitor and jobs](monitor-and-jobs.md) · [Contents](../../README.md) · [56. RMP in JavaScript →](rmp.md)
+[← 65. The node in a cluster](cluster.md) · [Contents](../../README.md) · [67. RMP in JavaScript →](rmp.md)
 <!-- /nav -->
 
 [REX](../../rex/README.md) is the expression language of rata's config
@@ -166,5 +166,5 @@ expr:1:4: expected an expression, found the end (rex.syntax.token)
 | `RataError` (`code`, `message`, `detail`, `source`, `line`, `column`) | A REX error |
 
 <!-- nav -->
-[← 54. The monitor and jobs](monitor-and-jobs.md) · [Contents](../../README.md) · [56. RMP in JavaScript →](rmp.md)
+[← 65. The node in a cluster](cluster.md) · [Contents](../../README.md) · [67. RMP in JavaScript →](rmp.md)
 <!-- /nav -->

@@ -40,7 +40,11 @@ public final class ServerOptions {
      * secrets, and limits. {@code rata} null means {@code $RATA}. A server
      * started with them picks up new TLS settings and secrets from its next
      * connection after {@code rata install}, unless {@link #tls} or
-     * {@link #secret} changed them. Throws {@link RmpException}
+     * {@link #secret} changed them. In a cluster install, the server
+     * follows its node's state: it reports it to clients, refuses those
+     * that want the primary while its node isn't PRIMARY, and answers
+     * {@code not_primary} on its {@link Server#primaryOnly} topics. Throws
+     * {@link RmpException}
      * {@code invalid_argument} if there is no such local service with a
      * port. */
     public static ServerOptions forService(String name, String rata) {

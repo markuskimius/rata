@@ -22,6 +22,10 @@ A calendar time since a file was last modified, such as `3d` or `6mo`, after whi
 
 A `[[rule]]` in `archive.toml`: one directory, file name patterns, and the ages at which to compress, move, or delete. See [Archive rules](archive/rules.md#a-rule).
 
+### Base port
+
+The port a node's relative ports add to (`"+70"` is the base port plus 70); 7700 unless `cluster.toml` sets another, per node if needed. See [Setting up a cluster](clusters/setting-up.md#ports-and-base-ports).
+
 ### Block (REX)
 
 The `{% ... %}` lines in a template, holding REX constants and the statements `if`, `for`, and `include`. See [Templates](rex/templates.md#blocks).
@@ -55,6 +59,14 @@ whether the request may go ahead or gives the reply to send. See
 ### Client
 
 A program that connects to a service and sends it requests.
+
+### Cluster
+
+A group of rata installs, the nodes, that serve the same thing, so that one can take over when another fails: one PRIMARY, at most one SECONDARY, and any TERTIARY nodes. See [Clusters](clusters/README.md).
+
+### Cluster port
+
+The port on which the monitors of a cluster talk to each other, and the node's commands are served, with TLS and the cluster's secret (`"+69"`, 7769 by default). See [Setting up a cluster](clusters/setting-up.md#the-cluster-port).
 
 ### CMake package
 
@@ -91,6 +103,14 @@ and [Connecting](develop/rmp/connecting.md).
 
 The payload of a request or a reply: any JSON value, or none.
 
+### Crashed (service)
+
+A service that rata started and that ended without a clean stop, as its run record shows. See [Starting and stopping](services/starting-and-stopping.md).
+
+### Default role
+
+The role a node starts in when `rata start` names none, from `cluster.toml`. See [Roles and states](clusters/roles-and-states.md#default-roles-and-ranks).
+
 ### Destructuring
 
 Taking an array or object apart with a pattern, in `const`, a parameter, or `for`. See [Functions](rex/functions.md#destructuring).
@@ -101,6 +121,10 @@ The JSON a `--json` command prints (`rata status`, `rata mon`, `rata
 job`), which the libraries also return, and RATA_MONITOR and RATA_CRON
 serve on their `status` topic. See [The monitor and jobs
 (C)](develop/c/monitor-and-jobs.md).
+
+### Epoch
+
+A counter the cluster raises each time a node becomes the primary; the higher epoch wins, so a primary that missed a failover stops when it hears of it. See [Roles and states](clusters/roles-and-states.md#epochs).
 
 ### Error
 
@@ -116,6 +140,10 @@ How rata finds a service's process: its command line must equal the service's `p
 
 A service setting that makes `rata start` and `rata restart` without names skip the service (`explicit_stop` does the same for stopping). See [Starting and stopping](services/starting-and-stopping.md#explicit_start-and-explicit_stop).
 
+### Failover
+
+Making the secondary the primary: the old primary stops its services and goes to FAILED, the secondary takes over at the next epoch. See [Failing over](clusters/failover.md).
+
 ### File root
 
 The folder relative paths in REX's `glob` and `include` start from; `$RATA` for `rata install`. See [REX functions](reference/rex-functions.md#files).
@@ -129,6 +157,10 @@ returns the content of an `ok` reply, or a reply with issues. See
 ### Heartbeat
 
 A command the monitor runs on a timer, so an outside service notices when the pings stop. See [Notifications](monitoring/notifications.md#the-heartbeat).
+
+### Held (service)
+
+A service that isn't running because its `run_in` leaves out the node's role; not an error. See [Services and jobs in a cluster](clusters/services-and-jobs.md#which-services-run).
 
 ### Id
 
@@ -221,6 +253,14 @@ JavaScript](develop/js/getting-started.md#installing).
 
 A process running a service's program with different arguments, listed by `rata status -v` and `rata check`. See [Commands and processes](services/processes.md#near-misses).
 
+### Node
+
+One rata install in a cluster. See [Clusters](clusters/README.md).
+
+### Node state
+
+Where a node is, on the way into or out of a role: PRIMARY, STARTING_SECONDARY, FAILED, and so on, kept by its monitor. See [Roles and states](clusters/roles-and-states.md#the-states).
+
 ### Notifier
 
 A `[[notify]]` command the monitor runs when levels change. See [Notifications](monitoring/notifications.md).
@@ -257,15 +297,31 @@ The example service every chapter builds: it keeps a table of prices,
 with the topics `price`, `set`, `report`, and `status`. See
 [The PRICES example](develop/rmp/prices.md#prices).
 
+### Primary
+
+The node that does the work; at most one in a cluster, and the only writable one. See [Roles and states](clusters/roles-and-states.md).
+
+### Primary-only topic
+
+A topic that answers `not_primary` on any node but the primary. See [Following the primary](develop/rmp/following-the-primary.md#topics-only-the-primary-serves).
+
 ### Program copy
 
 On Windows, the copy in `work\run\bin` that `rata start` runs, so a running service never blocks an upgrade. See [Upgrading](upgrading.md#upgrading-on-windows).
+
+### Promotion
+
+Making a tertiary the secondary, with `rata promote`. See [Promoting a tertiary](clusters/promotion.md).
 
 ### `psline`
 
 The command line by which rata recognizes a service's running process,
 when it differs from `start`. See
 [Running your service under rata](develop/rmp/running-under-rata.md#what-the-program-must-do).
+
+### Rank
+
+The order that breaks ties between nodes: default role first, then order in `cluster.toml`. See [Roles and states](clusters/roles-and-states.md#default-roles-and-ranks).
 
 ### RATA (environment variable)
 
@@ -332,11 +388,19 @@ RMP service's settings, resolved, for programs that use no rata library
 (rata's libraries read `service.toml` through the rata crate). It holds
 no secret. See [Files and directories](reference/files.md#rmpjson).
 
+### Role
+
+The slot a node holds in its cluster: PRIMARY, SECONDARY, or TERTIARY. See [Roles and states](clusters/roles-and-states.md).
+
 ### rpath
 
 A path recorded in a program where the system looks for its shared
 libraries: librata is found through `@rpath` on macOS and the SONAME
 on Linux. See [C](develop/c/getting-started.md#finding-the-shared-library).
+
+### `run_in`
+
+The roles a service or job runs in, in a cluster. See [Services and jobs in a cluster](clusters/services-and-jobs.md).
 
 ### Runner
 
@@ -345,6 +409,10 @@ The separate process that runs one job once, so RATA_CRON never runs a job itsel
 ### Sample
 
 One set of host and service statistics that rata-monitor records each interval. See [Configuring the monitor](monitoring/configuring.md#sampling).
+
+### Secondary
+
+The node ready to take over from the primary; at most one in a cluster. See [Roles and states](clusters/roles-and-states.md).
 
 ### Secret
 
@@ -420,6 +488,10 @@ The worst level of every check item: the one word `rata mon` and the notifiers r
 
 A configuration source (or an included file): TOML with REX substitutions and blocks. See [Templates](rex/templates.md).
 
+### Tertiary
+
+A spare node, which `rata promote` can make the secondary. See [Promoting a tertiary](clusters/promotion.md).
+
 ### TLS
 
 The encryption RMP uses by default, with the certificates of the rata
@@ -433,6 +505,10 @@ service has its own topics. See [Serving topics](develop/rmp/serving-topics.md).
 ### Trigger
 
 What started a job run: its schedule entry, `@reboot`, `@shutdown`, or `manual`. See [How jobs run](jobs/how-jobs-run.md#the-environment).
+
+### `want`
+
+Which node's copy of a service a client wants, in a cluster: `primary`, `local`, or `any`. See [Following the primary](develop/rmp/following-the-primary.md#what-a-client-wants).
 
 ### Warning
 

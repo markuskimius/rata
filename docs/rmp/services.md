@@ -1,7 +1,7 @@
-# 27. RMP services in a rata install
+# 34. RMP services in a rata install
 
 <!-- nav -->
-[← 26. What RMP is](what-is-rmp.md) · [Contents](../README.md) · [28. The status topic →](status.md)
+[← 33. What RMP is](what-is-rmp.md) · [Contents](../README.md) · [35. The status topic →](status.md)
 <!-- /nav -->
 
 In a rata install, `service.toml` says which services speak RMP and how
@@ -110,5 +110,5 @@ explained in [The status topic](status.md). More on `rata status` is in
   under rata](../develop/rmp/running-under-rata.md).
 
 <!-- nav -->
-[← 26. What RMP is](what-is-rmp.md) · [Contents](../README.md) · [28. The status topic →](status.md)
+[← 33. What RMP is](what-is-rmp.md) · [Contents](../README.md) · [35. The status topic →](status.md)
 <!-- /nav -->

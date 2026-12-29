@@ -101,11 +101,23 @@ def show_status(client: Client) -> None:
 # [/doc]
 
 
+# [doc: node]
+def show_node(client: Client) -> None:
+    """Which node's copy of PRICES answers, in a cluster."""
+    node = client.node
+    if node is None:
+        print("PRICES isn't in a cluster")
+    else:
+        print(f"PRICES on {node.node} ({node.state}, epoch {node.epoch})")
+# [/doc]
+
+
 # [doc: main]
 def main(argv: list[str]) -> int:
     try:
         client = connect_direct(int(argv[argv.index("--direct") + 1])) if "--direct" in argv else connect()
         with client:
+            show_node(client)
             show_price(client, "AAPL")
             show_price(client, "XYZ")
             set_price(client, "AAPL", 250.0, confirmed="--yes" in argv)

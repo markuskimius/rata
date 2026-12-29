@@ -1,7 +1,7 @@
-# 30. Trying services with rmp test
+# 37. Trying services with rmp test
 
 <!-- nav -->
-[← 29. TLS and secrets](tls-and-secrets.md) · [Contents](../README.md) · [Part IV. Developing with Rata →](../develop/README.md)
+[← 36. TLS and secrets](tls-and-secrets.md) · [Contents](../README.md) · [Part IV. Developing with Rata →](../develop/README.md)
 <!-- /nav -->
 
 `rmp` is a command that comes with rata. `rmp test` sends one request to
@@ -146,5 +146,5 @@ Every option is in [Commands](../reference/commands.md#rmp-test). The
 ([`rmp conformance`](../reference/commands.md#rmp-conformance)).
 
 <!-- nav -->
-[← 29. TLS and secrets](tls-and-secrets.md) · [Contents](../README.md) · [Part IV. Developing with Rata →](../develop/README.md)
+[← 36. TLS and secrets](tls-and-secrets.md) · [Contents](../README.md) · [Part IV. Developing with Rata →](../develop/README.md)
 <!-- /nav -->

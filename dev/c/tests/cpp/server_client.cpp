@@ -123,6 +123,28 @@ int main() {
         CHECK(e.code() == "invalid_argument");
     }
 
+    // In a cluster: primary-only topics, want, reconnecting, and the
+    // server's node (none outside a cluster).
+    Server prim(ServerOptions("CPP_PRIMARY").listen("127.0.0.1:0"));
+    try {
+        prim.primary_only("set");  // no such topic yet
+        CHECK(false);
+    } catch (const Error& e) {
+        CHECK(e.code() == "invalid_argument");
+    }
+    prim.topic("set", [](const Request&, Response& res) { res.ok("true"); }).primary_only("set");
+    prim.start();
+    auto pc = Client::connect(ClientOptions("127.0.0.1", prim.port()).want("local").reconnect_timeout(1000));
+    CHECK(!pc.node().has_value());
+    CHECK(pc.request("set").content() == "true");  // outside a cluster, every node serves it
+    try {
+        ClientOptions("127.0.0.1", prim.port()).want("boss");
+        CHECK(false);
+    } catch (const Error& e) {
+        CHECK(e.code() == "invalid_argument");
+    }
+    ClientOptions("127.0.0.1", prim.port()).want(std::nullopt).reconnect_timeout(0);
+
     CHECK(std::string(name(Status::Ok)) == "ok" && std::string(name(Status::Warn)) == "warn" &&
           std::string(name(Status::Error)) == "error");
     CHECK(std::string(name(Level::Warn)) == "warn" && std::string(name(Level::Error)) == "error");

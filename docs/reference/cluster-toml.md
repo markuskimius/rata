@@ -1,7 +1,7 @@
-# 76. cluster.toml
+# 89. cluster.toml
 
 <!-- nav -->
-[← 75. archive.toml](archive-toml.md) · [Contents](../README.md) · [77. Files and directories →](files.md)
+[← 88. archive.toml](archive-toml.md) · [Contents](../README.md) · [90. Files and directories →](files.md)
 <!-- /nav -->
 
 `$RATA/work/cfg/cluster.toml` makes the install a **node** of a
@@ -117,5 +117,5 @@ same port.
 machine and `this_node` isn't set.
 
 <!-- nav -->
-[← 75. archive.toml](archive-toml.md) · [Contents](../README.md) · [77. Files and directories →](files.md)
+[← 88. archive.toml](archive-toml.md) · [Contents](../README.md) · [90. Files and directories →](files.md)
 <!-- /nav -->

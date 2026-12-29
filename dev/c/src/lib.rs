@@ -3,7 +3,8 @@
 //! It wraps the `rata` crate, so C and C++ programs get the same code as
 //! rata's own commands: a rata install and its services (`rata_install`,
 //! `rata_status`, `rata_start`, ...), the monitor's and the scheduler's
-//! documents and jobs (`rata_mon_*`, `rata_job_*`), REX (`rata_rex_*`), the
+//! documents and jobs (`rata_mon_*`, `rata_job_*`), the node in a cluster
+//! (`rata_node_*`), REX (`rata_rex_*`), the
 //! rata datetime format (`rata_datetime_*`), and RMP, the rata messaging
 //! protocol (`rmp_*`). `include/rata.h` is generated from this crate by
 //! cbindgen (a test checks that it is current); `include/rata.hpp` is a
@@ -41,12 +42,14 @@ pub use abi::RATA_ABI_VERSION;
 pub mod datetime;
 pub mod install;
 pub mod jobs;
+pub mod node;
 pub mod rex;
 pub mod rmp;
 
 pub use datetime::*;
 pub use install::*;
 pub use jobs::*;
+pub use node::*;
 pub use rex::*;
 pub use rmp::*;
 

@@ -2,7 +2,8 @@
 // rata crate, through a native addon).
 //
 // - Install: a rata install, its services, their status, starting and
-//   stopping them, and the monitor's and the scheduler's documents and jobs.
+//   stopping them, the monitor's and the scheduler's documents and jobs,
+//   and the node in a cluster.
 // - rex: REX, the rata expression language.
 // - datetime: the rata datetime format.
 // - RMP, the rata messaging protocol: Client, Server, and their helpers.

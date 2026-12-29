@@ -20,6 +20,7 @@ from __future__ import annotations
 
 import asyncio
 import atexit
+import dataclasses
 import functools
 import json
 import os
@@ -42,6 +43,10 @@ STATUS_TOPIC = "status"
 
 IssueLevel = Literal["warn", "error"]
 """An issue's level."""
+Want = Literal["primary", "local", "any"]
+"""In a cluster, which node's copy of a service a client wants: the one on
+the PRIMARY node (followed across failovers), the one on the node it
+connects to, or any that answers."""
 
 ClientTls = _rata.ClientTls
 """TLS settings for a client (from `client_tls`): which authorities it trusts."""
@@ -202,6 +207,32 @@ def _status_of(reply: Reply) -> ServiceStatus:
     return ServiceStatus._of(_rata.parse_status(reply.content_json))
 
 
+# ---------------------------------------------------------------- nodes
+
+
+@dataclass(frozen=True)
+class NodeInfo:
+    """In a cluster, the node of the server a client is connected to, as the
+    server reported it when the client connected."""
+
+    cluster: str
+    node: str
+    state: str
+    """Such as `PRIMARY`."""
+    epoch: int
+    primary: str | None = None
+    """The node that is PRIMARY, as far as the server's node knows (None
+    when the server didn't say)."""
+
+    @property
+    def is_primary(self) -> bool:
+        return self.state == "PRIMARY"
+
+
+def _node(t: tuple[str, str, str, int, str | None] | None) -> NodeInfo | None:
+    return None if t is None else NodeInfo(*t)
+
+
 # ---------------------------------------------------------------- TLS, secrets, ids
 
 
@@ -295,6 +326,15 @@ class ClientOptions:
     `tls` is "plain" (no TLS), "default" (the operating system's authorities,
     plus ca.crt in `own_ca_dir`), the path of a PEM file whose authorities
     alone are trusted, or a `ClientTls` from `client_tls`.
+
+    In a cluster, `want` says which node's copy of the service to connect to
+    (None says nothing), `alternates` are the other places (host and port)
+    to try after `host` and `port` until one serves what `want` asks for,
+    `min_epoch` is the lowest epoch a primary may have, and
+    `reconnect_timeout` (seconds, or None for no reconnecting) makes the
+    client follow the primary: it connects again to the new one, and new
+    requests wait up to that long meanwhile (then `no_primary`).
+    `for_service` sets them all in a cluster install.
     """
 
     host: str
@@ -307,7 +347,16 @@ class ClientOptions:
     max_message: int = 1 << 20
     partition: str | None = None
     nodelay: bool = True
+    want: Want | None = None
+    alternates: list[tuple[str, int]] = field(default_factory=list)
+    min_epoch: int = 0
+    reconnect_timeout: float | None = None
     _tuning: _rata.Tuning | None = field(default=None, repr=False, compare=False)
+
+    def local_only(self) -> ClientOptions:
+        """A copy for this place's copy of the service only, whatever its
+        node's state: `want` "local", no alternates, no reconnecting."""
+        return dataclasses.replace(self, want="local", alternates=[], reconnect_timeout=None)
 
     def client_tls(self) -> ClientTls | None:
         """The TLS settings `tls` stands for (None for "plain")."""
@@ -331,6 +380,7 @@ class ClientOptions:
             self.partition,
             self._tuning,
             self.nodelay,
+            (self.want, list(self.alternates), self.min_epoch, self.reconnect_timeout),
         )
 
     @staticmethod
@@ -338,7 +388,8 @@ class ClientOptions:
         """Options for the service `name` (matched as rata's commands match
         names) with its settings from the rata install in `rata` (default:
         `$RATA`): a remote service's host, or loopback for a local one; its
-        port, TLS, the secret to prove, and timeouts. Raises RmpError
+        port, TLS, the secret to prove, and timeouts; in a cluster, which
+        node's copy it wants and the service's other nodes. Raises RmpError
         `invalid_argument` if there is no such service, or it doesn't serve
         RMP."""
         d = _rata.client_settings(None if rata is None else os.fspath(rata), name)
@@ -352,6 +403,10 @@ class ClientOptions:
             request_timeout=d["request_timeout"],
             max_message=d["max_message"],
             nodelay=d["nodelay"],
+            want=d["want"],
+            alternates=d["alternates"],
+            min_epoch=d["min_epoch"],
+            reconnect_timeout=d["reconnect_timeout"],
             _tuning=d["tuning"],
         )
 
@@ -381,8 +436,11 @@ class ServerOptions:
         from the rata install in `rata` (default: `$RATA`): where to listen,
         TLS, secrets, and limits. A server started with them picks up new
         TLS settings and secrets from its next connection after `rata
-        install`. Raises RmpError `invalid_argument` if the service isn't
-        configured, is remote, or has no port."""
+        install`. In a cluster install, the server follows its node's
+        state, reports it to clients, and refuses those that want the
+        primary while its node isn't PRIMARY. Raises RmpError
+        `invalid_argument` if the service isn't configured, is remote, or
+        has no port."""
         b = _rata.server_settings(None if rata is None else os.fspath(rata), name)
         return ServerOptions(
             service=b.service,
@@ -458,6 +516,12 @@ class Client:
         Raises RmpError `unknown_topic` if it offers none, `invalid_status`
         if its answer has no valid level."""
         return ServiceStatus._of(self._c.status())
+
+    @property
+    def node(self) -> NodeInfo | None:
+        """In a cluster, the server's node, as it said when the client
+        connected (or last reconnected); None outside a cluster."""
+        return _node(self._c.node())
 
     def close(self) -> None:
         """Close the connection. Later calls raise RmpError `closed`."""
@@ -564,6 +628,20 @@ class AsyncClient:
     async def status(self) -> ServiceStatus:
         """Ask for the service's status; see Client.status."""
         return _status_of(await self.request(STATUS_TOPIC))
+
+    @property
+    def node(self) -> NodeInfo | None:
+        """In a cluster, the server's node, as it said when the client
+        connected (or last reconnected); None outside a cluster."""
+        return _node(self._c.node())
+
+    @property
+    def follows(self) -> bool:
+        """Whether it follows the primary (`reconnect_timeout`): when its
+        connection ends, or a reply says `not_primary`, it connects again to
+        the new primary on its own thread. Requests in flight then fail,
+        and are never sent again; new ones wait up to `reconnect_timeout`."""
+        return self._c.follows
 
     async def close(self) -> None:
         """Close the connection. Waiting requests raise RmpError `closed`."""
@@ -704,6 +782,14 @@ class Server:
 
         return add(handler) if handler is not None else add
 
+    def primary_only(self, name: str) -> None:
+        """In a cluster, serve the topic `name` (added already) only on the
+        primary: on any other node it answers `not_primary`, without calling
+        the handler, and a client that follows the primary connects to the
+        new one. Outside a cluster, this changes nothing. Raises ValueError
+        for a topic not added."""
+        self._s.primary_only(name)
+
     @overload
     def status(self, handler: None = None, *, slow: bool = False) -> Callable[[_S], _S]: ...
     @overload
@@ -784,6 +870,7 @@ __all__ = [
     "IdGen",
     "Issue",
     "IssueLevel",
+    "NodeInfo",
     "LEVELS",
     "Level",
     "Reply",
@@ -796,6 +883,7 @@ __all__ = [
     "ServerTls",
     "ServiceStatus",
     "StatusHandler",
+    "Want",
     "client_tls",
     "default_id_prefix",
     "new_secret",

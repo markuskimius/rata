@@ -1,7 +1,7 @@
 # Appendix A. Upgrading
 
 <!-- nav -->
-[← 83. RMP errors a client sees](reference/rmp-errors.md) · [Contents](README.md) · [Appendix B. Design: health checks, system status, and alerts →](design/alerts.md)
+[← 99. Messages between monitors](reference/cluster-messages.md) · [Contents](README.md) · [Appendix B. Design: health checks, system status, and alerts →](design/alerts.md)
 <!-- /nav -->
 
 To upgrade rata, install the new version the way you installed the old
@@ -25,6 +25,42 @@ install](intro/install-layout.md)); the steps for older versions are
 written that way too, so on an install older than 0.7, do the
 [0.7 step](#upgrading-to-rata-07) first. Every change is also in the
 [CHANGELOG](../CHANGELOG.md).
+
+## Upgrading to rata 0.13
+
+Nothing needs to change in an install that isn't a cluster. What
+changed, and what may need a look:
+
+- **`rata mon`'s text starts with a line for this node** (its name and
+  state, `this node · no cluster` outside a cluster), followed by a blank
+  line. A script that reads the first line of `rata mon` reads it one
+  line later; better, use `rata mon --json`, which has `node` (and, in a
+  cluster, `cluster`) now too.
+- **`rata status` has two new states**, `held` (a service whose
+  `run_in` leaves out the node's role) and `crashed` (a service rata
+  started that ended without a clean stop). `held` exits 0, `crashed` 2,
+  as `stopped` does. A script that matched only `running` and `stopped`
+  should allow them.
+- **Ports may be relative.** `rata init` now writes `port = "+67"` and
+  `"+68"` for RATA_MONITOR and RATA_CRON, the same ports (7767, 7768) as
+  before; existing installs keep their numbers, which still work.
+- **Rust**: `config::Service` and `config::Remote` are
+  `#[non_exhaustive]`, and `rmp::client::ClientOptions` and
+  `rmp::server::ServerOptions` have new fields, so code that builds them
+  with a struct literal without `..` no longer compiles: start from
+  `ClientOptions::new` or `ServerOptions::default()`, or parse a config.
+  `service::State` has `Held` and `Crashed`, `service::StartOutcome` has
+  `Held`, and `rata::Error` has a `Cluster` variant: a `match` on any of
+  them needs an arm for the new ones.
+- **Python**: `ServiceState` has a `state` field (`running`,
+  `stopped`, `held`, or `crashed`) and `running` is a property, so code
+  that built a `ServiceState` positionally needs the new order; `rata.Error`
+  takes a sixth argument, `warning`.
+- **Java**: `ServiceState` is a record of `(name, state, pids, uptime,
+  log)`; `running()` and `ok()` are methods, and the old constructor
+  still works, but record patterns and `equals` see the new components.
+
+To make installs a cluster, see [Clusters](clusters/README.md).
 
 ## Upgrading to rata 0.12
 
@@ -434,5 +470,5 @@ but a job that runs `rata` itself (such as `rata archive`) keeps `rata.exe`
 in use while it runs. Linux and macOS need nothing like this.
 
 <!-- nav -->
-[← 83. RMP errors a client sees](reference/rmp-errors.md) · [Contents](README.md) · [Appendix B. Design: health checks, system status, and alerts →](design/alerts.md)
+[← 99. Messages between monitors](reference/cluster-messages.md) · [Contents](README.md) · [Appendix B. Design: health checks, system status, and alerts →](design/alerts.md)
 <!-- /nav -->

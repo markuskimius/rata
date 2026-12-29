@@ -1,7 +1,7 @@
-# 51. RMP in Python
+# 61. RMP in Python
 
 <!-- nav -->
-[← 50. Evaluating REX](rex.md) · [Contents](../../README.md) · [52. Getting started with JavaScript →](../js/getting-started.md)
+[← 60. Evaluating REX](rex.md) · [Contents](../../README.md) · [62. Getting started with JavaScript →](../js/getting-started.md)
 <!-- /nav -->
 
 RMP is one feature of rata-dev for Python: `rata.rmp`, a blocking
@@ -158,6 +158,7 @@ def main(argv: list[str]) -> int:
     try:
         client = connect_direct(int(argv[argv.index("--direct") + 1])) if "--direct" in argv else connect()
         with client:
+            show_node(client)
             show_price(client, "AAPL")
             show_price(client, "XYZ")
             set_price(client, "AAPL", 250.0, confirmed="--yes" in argv)
@@ -512,6 +513,54 @@ Then `rata secret $RATA/core/private/prices.secret`, `rata install`, and
 `rata start PRICES`. `rmp test PRICES status` and `rata status -v PRICES`
 show its status.
 
+## In a cluster
+
+([The ideas](../rmp/following-the-primary.md).) In a cluster, a client
+connected by name to a service with a `run_in`, such as PRICES with
+`run_in = ["primary"]`, follows the primary: `ClientOptions.for_service`
+sets `want` to `"primary"`, lists the service's other nodes in
+`alternates`, and sets `reconnect_timeout`. Connecting tries each place
+until one says it is PRIMARY, and `client.node`, a `NodeInfo` (`cluster`,
+`node`, `state`, `epoch`, `primary`), says which answered; it is None
+outside a cluster. The client's `main` calls this first:
+
+<!-- example: dev/examples/python/prices_client.py#node -->
+```python
+def show_node(client: Client) -> None:
+    """Which node's copy of PRICES answers, in a cluster."""
+    node = client.node
+    if node is None:
+        print("PRICES isn't in a cluster")
+    else:
+        print(f"PRICES on {node.node} ({node.state}, epoch {node.epoch})")
+```
+
+With those options, an `AsyncClient` follows the primary across
+failovers (its `follows` is True): when its connection ends, or a reply
+says `not_primary`, it connects again on its own thread; requests in
+flight fail and are never sent again, and new ones wait up to
+`reconnect_timeout` seconds (then `no_primary`). A blocking `Client`
+reconnects at its next request: the request that failed doesn't end it.
+`opts.local_only()` gives options for this node's copy only, whatever
+its state. Options written by hand set `want` (`"primary"`, `"local"`,
+`"any"`, or None, the type `rata.rmp.Want`), `alternates` (host and port
+pairs), `min_epoch`, and `reconnect_timeout` (seconds, or None for no
+reconnecting) themselves.
+
+A server started with `ServerOptions.for_service` in a cluster install
+follows its node's state, reports it to clients, and refuses those that
+want the primary while its node isn't. A topic that only the primary may
+serve says so with `server.primary_only`, after it is added and before
+the server starts:
+
+<!-- example: dev/examples/python/prices_server.py#primary-only -->
+```python
+# In a cluster, only the primary's copy changes prices: on any other
+# node, `set` answers `not_primary`, and a client that follows the
+# primary connects to it. Outside a cluster, this changes nothing.
+server.primary_only("set")
+```
+
 ## API summary
 
 | | |
@@ -538,7 +587,9 @@ show its status.
 | `client_tls(…)`, `server_tls(cert, key)` | TLS settings: `ClientTls`, `ServerTls` |
 | `new_secret()`, `proof(secret, nonce)` | A new secret's text; the proof a client sends |
 | `IdGen(prefix=None, partition=None)`, `default_id_prefix(user=None)` | Generated request ids |
+| `ClientOptions(…, want=…, alternates=[…], min_epoch=…, reconnect_timeout=…)`, `opts.local_only()`; `client.node`, `async_client.node`, `async_client.follows` | In a cluster: which node's copy, where else it is, reconnecting; which node answered (a `NodeInfo`, or None) |
+| `server.primary_only(name)` | In a cluster: a topic only the primary serves |
 
 <!-- nav -->
-[← 50. Evaluating REX](rex.md) · [Contents](../../README.md) · [52. Getting started with JavaScript →](../js/getting-started.md)
+[← 60. Evaluating REX](rex.md) · [Contents](../../README.md) · [62. Getting started with JavaScript →](../js/getting-started.md)
 <!-- /nav -->

@@ -2,11 +2,14 @@
 //! status, starting, stopping, and restarting them, as `rata status`,
 //! `rata start`, `rata stop`, and `rata restart` do; and the monitor's and
 //! the scheduler's documents and jobs, as `rata mon --json`, `rata job
-//! --json`, `rata job start`, and `rata job stop` do. Lists and documents
-//! cross as JSON text.
+//! --json`, `rata job start`, and `rata job stop` do; and the node in a
+//! cluster, as `rata node --json`, `rata start`, `rata stop`, `rata
+//! failover`, and `rata promote` do (`rata_rs::cluster::node`). Lists and
+//! documents cross as JSON text.
 
 use napi::bindgen_prelude::AsyncTask;
 use napi_derive::napi;
+use rata_rs::cluster::{Role, node};
 use rata_rs::config::{Action, Config};
 use rata_rs::cron::CronConfig;
 use rata_rs::cron::control;
@@ -171,7 +174,7 @@ impl NativeInstall {
     }
 
     /// Which services are running, from the processes, as JSON:
-    /// [{name, running, pids, uptime, log}].
+    /// [{name, running, state, pids, uptime, log}].
     #[napi(ts_return_type = "Promise<string>")]
     pub fn status(&self, names: Vec<String>) -> AsyncTask<Blocking<String>> {
         let loaded = self.loaded.clone();
@@ -193,6 +196,7 @@ impl NativeInstall {
                     json!({
                         "name": r.name,
                         "running": r.state == State::Running,
+                        "state": r.state.as_str(),
                         "pids": r.processes.iter().map(|p| p.pid).collect::<Vec<_>>(),
                         "uptime": r.processes
                             .first()
@@ -319,6 +323,173 @@ impl NativeInstall {
             }
         })
     }
+
+    /// The node's state document (`rata_rs::cluster::NodeState`), as
+    /// JSON text: from the monitor in a cluster, or the standalone node's.
+    #[napi(ts_return_type = "Promise<string>")]
+    pub fn node_state(&self) -> AsyncTask<Blocking<String>> {
+        let rata = self.rata();
+        blocking(move || Ok(node::state(&rata)?.to_json().to_string()))
+    }
+
+    /// What `rata node --json` prints, as JSON text.
+    #[napi(ts_return_type = "Promise<string>")]
+    pub fn node_document(&self) -> AsyncTask<Blocking<String>> {
+        let rata = self.rata();
+        blocking(move || Ok(node::document(&rata)?.to_string()))
+    }
+
+    /// Wait for the node's state document to change past `after` (its
+    /// `seq`; 0 for the current state at once), up to `timeout`
+    /// milliseconds, as `service` (or none): the document, with `ack` and
+    /// `deadline_ms`, as JSON text.
+    #[napi(ts_return_type = "Promise<string>")]
+    pub fn node_wait(
+        &self,
+        after: f64,
+        service: Option<String>,
+        timeout: f64,
+    ) -> napi::Result<AsyncTask<Blocking<String>>> {
+        let after = whole("after", after)?;
+        let timeout = millis("timeout", timeout)?;
+        let rata = self.rata();
+        Ok(blocking(move || {
+            let change = node::wait(&rata, after, service.as_deref(), timeout)?;
+            let mut v = change.state.to_json();
+            v["ack"] = json!(change.ack);
+            v["deadline_ms"] = json!(change.deadline.as_millis() as u64);
+            Ok(v.to_string())
+        }))
+    }
+
+    /// Acknowledge the state `seq` for `service`, with warnings (JSON:
+    /// [[code, message]]).
+    #[napi(ts_return_type = "Promise<void>")]
+    pub fn node_ack(
+        &self,
+        service: String,
+        seq: f64,
+        warnings_json: String,
+    ) -> napi::Result<AsyncTask<Blocking<()>>> {
+        let seq = whole("seq", seq)?;
+        let warnings: Vec<(String, String)> = serde_json::from_str(&warnings_json)
+            .map_err(|e| fail("invalid_argument", format!("the warnings: {e}")))?;
+        let rata = self.rata();
+        Ok(blocking(move || {
+            Ok(node::ack(&rata, &service, seq, &warnings)?)
+        }))
+    }
+
+    /// Report a failure only a failover fixes: the monitor's answer (with
+    /// `action`), as JSON text.
+    #[napi(ts_return_type = "Promise<string>")]
+    pub fn node_report_failure(
+        &self,
+        service: String,
+        reason: String,
+    ) -> AsyncTask<Blocking<String>> {
+        let rata = self.rata();
+        blocking(move || Ok(node::report_failure(&rata, &service, &reason)?.to_string()))
+    }
+
+    /// Start the node, as `rata start` without names does in a cluster:
+    /// `role` is "primary", "secondary", "tertiary", or null. The node's
+    /// state document, as JSON text.
+    #[napi(ts_return_type = "Promise<string>")]
+    pub fn node_start(
+        &self,
+        role: Option<String>,
+        force: bool,
+    ) -> napi::Result<AsyncTask<Blocking<String>>> {
+        let role = match role {
+            None => None,
+            Some(r) => Some(Role::parse(&r.to_ascii_lowercase()).ok_or_else(|| {
+                fail(
+                    "invalid_argument",
+                    format!("no role {r:?} (primary, secondary, or tertiary)"),
+                )
+            })?),
+        };
+        let rata = self.rata();
+        Ok(blocking(move || {
+            Ok(node::start(&rata, role, force)?.to_string())
+        }))
+    }
+
+    /// Stop the node, as `rata stop [--failover]` without names does in a
+    /// cluster: the monitor's answer, as JSON text.
+    #[napi(ts_return_type = "Promise<string>")]
+    pub fn node_stop(&self, failover: bool) -> AsyncTask<Blocking<String>> {
+        let rata = self.rata();
+        blocking(move || Ok(node::stop(&rata, failover)?.to_string()))
+    }
+
+    /// Fail over, as `rata failover [--force] [--reason TEXT]`: the
+    /// monitor's answer, as JSON text.
+    #[napi(ts_return_type = "Promise<string>")]
+    pub fn node_failover(
+        &self,
+        force: bool,
+        reason: Option<String>,
+    ) -> AsyncTask<Blocking<String>> {
+        let rata = self.rata();
+        blocking(move || Ok(node::failover(&rata, force, reason.as_deref())?.to_string()))
+    }
+
+    /// Make this TERTIARY the SECONDARY, as `rata promote [--force]`: the
+    /// monitor's answer, as JSON text.
+    #[napi(ts_return_type = "Promise<string>")]
+    pub fn node_promote(&self, force: bool) -> AsyncTask<Blocking<String>> {
+        let rata = self.rata();
+        blocking(move || Ok(node::promote(&rata, force)?.to_string()))
+    }
+
+    /// Where `service` runs on `node`: [host, port], or null.
+    #[napi(ts_return_type = "Promise<[string, number] | null>")]
+    pub fn node_service_on(
+        &self,
+        node: String,
+        service: String,
+    ) -> AsyncTask<Blocking<Option<String>>> {
+        let rata = self.rata();
+        blocking(move || {
+            Ok(node::service_on(&rata, &node, &service)
+                .map(|(host, port)| json!([host, port]).to_string()))
+        })
+    }
+}
+
+impl NativeInstall {
+    /// The install, for a call that may wait: a copy, so `reload` never
+    /// waits for it.
+    fn rata(&self) -> Rata {
+        read(&self.loaded).rata.clone()
+    }
+}
+
+/// A whole number of at least 0 from JavaScript.
+fn whole(what: &str, v: f64) -> Result<u64, Fail> {
+    if v.is_finite() && v >= 0.0 && v.fract() == 0.0 && v <= 9_007_199_254_740_991.0 {
+        Ok(v as u64)
+    } else {
+        Err(fail(
+            "invalid_argument",
+            format!("{what} must be a whole number of at least 0, not {v}"),
+        ))
+    }
+}
+
+/// Milliseconds (at least 0) from JavaScript.
+fn millis(what: &str, v: f64) -> Result<Duration, Fail> {
+    if v.is_finite() && v >= 0.0 {
+        Duration::try_from_secs_f64(v / 1000.0)
+            .map_err(|e| fail("invalid_argument", format!("{what}: {e}")))
+    } else {
+        Err(fail(
+            "invalid_argument",
+            format!("{what} must be a number of milliseconds of at least 0, not {v}"),
+        ))
+    }
 }
 
 fn service_json(rata: &Rata, s: &Service) -> Value {
@@ -401,6 +572,14 @@ fn start_entry(r: &service::StartReport) -> Value {
             reason.clone(),
             &[],
             log.as_deref(),
+        ),
+        StartOutcome::Held { .. } => entry(
+            "start",
+            &r.name,
+            "held",
+            format!("held ({})", r.outcome.held_reason().unwrap_or_default()),
+            &[],
+            None,
         ),
     }
 }

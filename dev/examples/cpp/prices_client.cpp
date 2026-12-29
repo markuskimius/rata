@@ -121,6 +121,17 @@ void show_status(Client& client) {
 }
 // [/doc]
 
+// [doc: node]
+// Which node's copy of PRICES answers, in a cluster.
+void show_node(const Client& client) {
+    if (auto n = client.node()) {
+        std::cout << "PRICES on " << n->node << " (" << n->state << ", epoch " << n->epoch << ")\n";
+    } else {
+        std::cout << "PRICES isn't in a cluster\n";
+    }
+}
+// [/doc]
+
 }  // namespace
 
 // [doc: main]
@@ -134,6 +145,7 @@ int main(int argc, char** argv) {
     }
     try {
         Client client = direct ? connect_direct(static_cast<uint16_t>(direct)) : connect_by_name();
+        show_node(client);
         show_price(client, "AAPL");
         show_price(client, "XYZ");
         set_price(client, "AAPL", 250.0, confirmed);

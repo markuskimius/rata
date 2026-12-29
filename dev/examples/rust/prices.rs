@@ -97,6 +97,13 @@ pub fn topics(prices: &Arc<Mutex<Prices>>) -> Result<Topics, String> {
     })?;
     // [/doc]
 
+    // [doc: primary-only]
+    // In a cluster, only the primary's copy changes prices: on any other
+    // node, `set` answers `not_primary`, and a client that follows the
+    // primary connects to it. Outside a cluster, this changes nothing.
+    topics.primary_only("set")?;
+    // [/doc]
+
     // [doc: report]
     let state = Arc::clone(prices);
     topics.add_slow("report", move |_req| {

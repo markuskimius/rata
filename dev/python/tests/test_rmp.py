@@ -353,6 +353,73 @@ class ServerTests(unittest.TestCase):
         c.close()
 
 
+class ClusterTests(unittest.TestCase):
+    """The cluster parts of RMP outside a cluster: a server's primary-only
+    topics, a client's want and reconnecting, and the node a client sees
+    (none). tests/cluster.rs tests them in a real cluster."""
+
+    def test_primary_only(self) -> None:
+        server = Server(ServerOptions(service="PYNODE", listen=["127.0.0.1:0"]))
+        server.topic("set", lambda req: req.content)
+        with self.assertRaises(ValueError):
+            server.primary_only("nope")  # not added
+        server.primary_only("set")
+        with server:
+            with self.assertRaises(ValueError):
+                server.primary_only("set")  # too late
+            # Outside a cluster, it changes nothing.
+            with Client.connect(ClientOptions("127.0.0.1", server.port())) as c:
+                self.assertEqual(c.request("set", 1).content, 1)
+                self.assertIsNone(c.node)
+
+    def test_client_options(self) -> None:
+        o = ClientOptions("127.0.0.1", 1)
+        self.assertEqual((o.want, o.alternates, o.min_epoch, o.reconnect_timeout), (None, [], 0, None))
+        o = ClientOptions("a", 1, want="primary", alternates=[("b", 2)], min_epoch=3, reconnect_timeout=4.0)
+        lo = o.local_only()
+        self.assertEqual((lo.want, lo.alternates, lo.min_epoch, lo.reconnect_timeout), ("local", [], 3, None))
+        self.assertEqual(o.want, "primary")  # a copy
+        with self.assertRaises(RmpError) as e:
+            Client.connect(ClientOptions("127.0.0.1", 1, want="all"))  # type: ignore[arg-type]
+        self.assertEqual(e.exception.code, "invalid_argument")
+        with self.assertRaises(RmpError) as e:
+            Client.connect(ClientOptions("127.0.0.1", 1, reconnect_timeout=-1.0))
+        self.assertEqual(e.exception.code, "invalid_argument")
+
+    def test_want_and_node(self) -> None:
+        with Server(ServerOptions(service="PYNODE", listen=["127.0.0.1:0"])) as server:
+            port = server.port()
+            # A server that isn't in a cluster serves every client, and
+            # reports no node.
+            for want in ("primary", "local", "any"):
+                with Client.connect(ClientOptions("127.0.0.1", port, want=want)) as c:  # type: ignore[arg-type]
+                    self.assertEqual((c.request("ping").status, c.node), ("ok", None), want)
+
+            async def run() -> tuple[Any, bool, bool]:
+                async with await AsyncClient.connect(ClientOptions("127.0.0.1", port)) as a:
+                    async with await AsyncClient.connect(ClientOptions("127.0.0.1", port, reconnect_timeout=5.0)) as b:
+                        self.assertEqual((await b.request("ping")).status, "ok")
+                        return a.node, a.follows, b.follows
+
+            self.assertEqual(asyncio.run(run()), (None, False, True))
+
+    def test_a_blocking_client_reconnects(self) -> None:
+        # With reconnect_timeout, a request that fails because the service
+        # went away doesn't end the client: the next one connects again.
+        a = Server(ServerOptions(service="PYNODE", listen=["127.0.0.1:0"], server="first"))
+        a.start()
+        port = a.port()
+        c = Client.connect(ClientOptions("127.0.0.1", port, reconnect_timeout=10.0))
+        self.assertEqual(c.request("info").content["server"], "first")
+        a.stop()
+        with self.assertRaises(RmpError):
+            for _ in range(3):  # the first may go out before the abort is read
+                c.request("info")
+        with Server(ServerOptions(service="PYNODE", listen=[f"127.0.0.1:{port}"], server="second")):
+            self.assertEqual(c.request("info").content["server"], "second")
+        c.close()
+
+
 @unittest.skipUnless(binary("rmp"), "needs the rmp binary")
 class ClientTests(unittest.TestCase):
     port: int
@@ -653,7 +720,9 @@ class InstallTests(unittest.TestCase):
         root = os.path.join(tmp, name)
         subprocess.run([str(binary("rata")), "init", root], check=True, capture_output=True)
         cfg = Path(root, "core", "cfg", "service.toml")
-        cfg.write_text(cfg.read_text().replace("port          = 7767", f"port          = {port}"))
+        text = cfg.read_text()
+        self.assertIn('port          = "+67"', text)  # RATA_MONITOR's, from the base port
+        cfg.write_text(text.replace('port          = "+67"', f"port          = {port}"))
         subprocess.run([str(binary("rata")), "install"], check=True, capture_output=True, env={**os.environ, "RATA": root})
         return root
 
@@ -703,6 +772,9 @@ class InstallTests(unittest.TestCase):
                 self.assertEqual(e.exception.code, "invalid_argument")
             finally:
                 server.stop()
+            # Not in a cluster: nothing about nodes.
+            co = ClientOptions.for_service("rata_monitor", root)
+            self.assertEqual((co.want, co.alternates, co.min_epoch, co.reconnect_timeout), (None, [], 0, None))
             with self.assertRaises(RmpError) as e:
                 ClientOptions.for_service("NOPE", root)
             self.assertEqual(e.exception.code, "invalid_argument")

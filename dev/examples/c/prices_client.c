@@ -177,6 +177,17 @@ static int show_status(rmp_client *client, rmp_error *err) {
 }
 // [/doc]
 
+// [doc: node]
+/* Which node's copy of PRICES answers, in a cluster. */
+static void show_node(rmp_client *client) {
+    rmp_node_info node;
+    if (rmp_client_node(client, &node) == 1)
+        printf("PRICES on %s (%s, epoch %llu)\n", node.node, node.state, (unsigned long long)node.epoch);
+    else
+        printf("PRICES isn't in a cluster\n");
+}
+// [/doc]
+
 // [doc: main]
 int main(int argc, char **argv) {
     int confirmed = 0, direct = 0;
@@ -187,6 +198,7 @@ int main(int argc, char **argv) {
     static const char *const symbols[] = {"AAPL", "MSFT", "NVDA"};
     rmp_error err;
     rmp_client *client = direct ? connect_direct((unsigned short)direct, &err) : connect_by_name(&err);
+    if (client) show_node(client);
     rmp_reply *report = NULL;
     int ok = client && show_price(client, "AAPL", &err) == 0 && show_price(client, "XYZ", &err) == 0 &&
              set_price(client, "AAPL", 250.0, confirmed, &err) == 0 && show_prices(client, symbols, 3, &err) == 0 &&

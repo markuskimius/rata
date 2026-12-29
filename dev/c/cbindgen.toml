@@ -7,8 +7,8 @@ style = "type"
 usize_is_size_t = true
 header = """/*
  * rata.h: librata, the C interface to rata (part of rata-dev): a rata
- * install and its services, the monitor and jobs, REX, the rata datetime
- * format, and RMP, the rata messaging protocol.
+ * install and its services, the monitor and jobs, the node in a cluster,
+ * REX, the rata datetime format, and RMP, the rata messaging protocol.
  * Generated from dev/c/src by cbindgen; don't edit by hand.
  * The book's C chapters (docs/develop/c/) describe it.
  */"""

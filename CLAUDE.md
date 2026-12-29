@@ -318,13 +318,32 @@ to `BOOK` in `tests/docs.rs`, with glossary and index entries.
 - Every RMP server, after its close frame, reads and discards input until
   the client closes (at most 2 s): closing a socket with unread input
   resets the connection, and on Windows the client then loses the close.
-- `src/cluster/` (being built on the `cluster` branch; design:
+- `src/cluster/` (on the `cluster` branch until 0.13.0; design:
   `docs/design/cluster.md`): `config.rs` (`cluster.toml`; `this_node`
   names the install's `[[node]]`), `state.rs` (`Role`, the 13 `State`s,
   `NodeState`, the state document), `machine.rs` (feature `cluster`: the
   node's state machine as pure code, events in and actions out) and its
   simulation tests in `sim.rs` (random partitions, crashes, lost
   messages; the safety check is that no two nodes ever run as primary).
+  `map.rs` (`work/cfg/cluster.json`: every node's host, ports, and
+  services, written by `rata install`), `topics.rs` (`PEER_TOPICS`,
+  `CONTROL_TOPICS`, `READ_TOPICS`; `tests/reference.rs` checks Part V's
+  monitor-topics and cluster-messages pages list them), `runtime.rs` (the
+  machine in the monitor: the cluster port, a worker thread per peer,
+  services started with `service::start_in_role` under the rata lock,
+  `node_wait`/`node_ack`, `on_state` hooks, `work/cluster/state.json`,
+  `node_YYYYMMDD.csv`), `follow.rs` (a server's `rmp::node::NodeView` fed
+  by `node_wait` on the local monitor; `setup::follow_node`), and
+  `node.rs` (`rata::cluster::node`, a program's API, which every
+  binding wraps and the CLI's `rata node`/`failover`/`promote` use;
+  errors `Error::Cluster`). A document's `seq` starts at 1, so
+  `node_wait` with `after` 0 means "now". `src/rmp/node.rs`: `Rmp-Node`,
+  `Rmp-Node-Want`, 421 refusals, `NodeView`; a following `SharedClient`
+  (`reconnect_timeout`) swaps in a new connection (a new `Inner` and I/O
+  thread) when one ends. `tests/cluster.rs` runs real clusters on
+  localhost (random base ports, `cert = false`), including the `node`
+  example. Every dev/ binding enables rata's `cluster` feature; dev/c has
+  `src/node.rs` (`rata_node_*`).
 - `src/glob.rs` (feature `archive` or `rex`): extended globs (`[a-z]`,
   `{a,b}`, `\` escapes), used by `archive.toml` and rex's `glob()`; the
   monitor keeps its simpler matcher because Windows mount points contain

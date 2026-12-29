@@ -1,7 +1,8 @@
 """rata-dev for Python: rata's library, on the same code as rata itself.
 
 - `rata.Install`: a rata install, its services, their status, starting and
-  stopping them, and the monitor's and the scheduler's documents and jobs.
+  stopping them, the monitor's and the scheduler's documents and jobs, and
+  the node in a cluster.
 - `rata.rex`: REX, the rata expression language.
 - `rata.datetime`: the rata datetime format.
 - `rata.rmp`: RMP, the rata messaging protocol (clients and servers).
@@ -21,8 +22,10 @@ from ._install import (
     Remote,
     Report,
     ReportEntry,
+    Role,
     Service,
     ServiceState,
+    State,
 )
 from ._rata import version
 
@@ -40,8 +43,10 @@ __all__ = [
     "Report",
     "ReportEntry",
     "RmpError",
+    "Role",
     "Service",
     "ServiceState",
+    "State",
     "datetime",
     "rex",
     "rmp",

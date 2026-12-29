@@ -1,7 +1,7 @@
-# 42. Getting started with C++
+# 50. Getting started with C++
 
 <!-- nav -->
-[← 41. RMP in C](../c/rmp.md) · [Contents](../../README.md) · [43. The install and its services →](install-and-services.md)
+[← 49. RMP in C](../c/rmp.md) · [Contents](../../README.md) · [51. The install and its services →](install-and-services.md)
 <!-- /nav -->
 
 C++ programs use rata through `rata.hpp`, a header-only C++17 wrapper
@@ -24,6 +24,9 @@ programs:
 - **The monitor and jobs**: the documents `rata mon --json` and `rata
   job --json` print, and starting and stopping jobs ([The monitor and
   jobs](monitor-and-jobs.md)).
+- **The node in a cluster**: its state, waiting for it to change,
+  reporting a failure, and the node's commands ([The node in a
+  cluster](cluster.md)).
 - **REX** (`rata::rex::Env`): expressions and TOML templates, and the
   rata datetime format (`rata::datetime`) ([Evaluating REX](rex.md)).
 - **[RMP](../../rmp/what-is-rmp.md)** (`rata::rmp`), the rata messaging
@@ -249,9 +252,11 @@ built with 0.12.0, running 0.12.0
   install's configuration, and its services' state.
 - [The monitor and jobs](monitor-and-jobs.md): the system's health, and
   running jobs.
+- [The node in a cluster](cluster.md): the node's state, failures, and
+  failovers.
 - [Evaluating REX](rex.md): expressions and templates in a program.
 - [RMP in C++](rmp.md): writing a service and its client, step by step.
 
 <!-- nav -->
-[← 41. RMP in C](../c/rmp.md) · [Contents](../../README.md) · [43. The install and its services →](install-and-services.md)
+[← 49. RMP in C](../c/rmp.md) · [Contents](../../README.md) · [51. The install and its services →](install-and-services.md)
 <!-- /nav -->

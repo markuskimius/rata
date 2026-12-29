@@ -11,12 +11,18 @@
 //! `respond`, so the network thread never waits for JavaScript; each
 //! counts toward `max_inflight` until answered, which bounds what waits
 //! for the event loop.
+//!
+//! In a cluster, a client says which node's copy it wants (`want`), where
+//! else the service is (`alternates`), and how long new requests wait
+//! while it reconnects to the primary (`reconnectTimeout`); by name, these
+//! come from the install. A server started by name follows its node, and
+//! answers its primary-only topics only while the node is PRIMARY.
 
 use napi::Status;
 use napi::bindgen_prelude::{AsyncTask, Unknown};
 use napi::threadsafe_function::{ThreadsafeFunction, ThreadsafeFunctionCallMode};
 use napi_derive::napi;
-use rata_rs::config::{CertSetting, Config};
+use rata_rs::config::{CertSetting, Config, Want};
 use rata_rs::env::Rata;
 use rata_rs::rmp::client::{self, ClientOptions, Outgoing};
 use rata_rs::rmp::id::{DefaultIdPrefix, IdGen, IdPrefix, PREFIX_LEN};
@@ -248,8 +254,8 @@ fn tuning_from(v: &Value) -> Result<Tuning, Fail> {
 
 /// A service's client settings from an install's configuration, as JSON:
 /// {host, port, tls, ownCaDir, secret, connectTimeout, requestTimeout,
-/// maxMessage, nodelay, tuning}, times in milliseconds; `tls` as
-/// `ClientOptions.tls` takes it.
+/// maxMessage, nodelay, want, alternates, reconnectTimeout, tuning}, times
+/// in milliseconds; `tls` as `ClientOptions.tls` takes it.
 #[napi]
 pub fn client_settings(root: Option<String>, name: String) -> napi::Result<String> {
     Ok(client_settings_json(root, &name)?.to_string())
@@ -275,6 +281,9 @@ fn client_settings_json(root: Option<String>, name: &str) -> Result<Value, Fail>
         "requestTimeout": o.request_timeout.as_millis() as u64,
         "maxMessage": o.max_message,
         "nodelay": o.tuning.nodelay,
+        "want": o.want.map(Want::as_str),
+        "alternates": o.alternates.iter().map(|(h, p)| json!({"host": h, "port": p})).collect::<Vec<_>>(),
+        "reconnectTimeout": o.reconnect_timeout.map(|d| d.as_millis() as u64),
         "tuning": tuning_json(&o.tuning),
     }))
 }
@@ -341,7 +350,9 @@ pub struct ReplyData {
 
 /// What a client's I/O thread hands to JavaScript: the reply to the
 /// request with id `request`, a reply no request waits for (`request`
-/// null), or the error that ended the connection (`code` and `message`).
+/// null), the error that ended the connection (`code` and `message`,
+/// `request` null), or, for a client that follows the primary, the
+/// failure of the request with id `request` (`code` and `message`).
 #[napi(object)]
 pub struct ClientEvent {
     pub request: Option<String>,
@@ -382,7 +393,8 @@ type OnEvent = ThreadsafeFunction<ClientEvent, Unknown<'static>, ClientEvent, St
 
 /// Client options from JavaScript's (JSON): {host, port, tls, ownCaDir,
 /// secret, connectTimeout, requestTimeout, maxMessage, partition, nodelay,
-/// tuning}, times in milliseconds.
+/// want, alternates ([{host, port}]), reconnectTimeout, tuning}, times in
+/// milliseconds.
 fn client_options(v: &Value) -> Result<ClientOptions, Fail> {
     let host = v["host"]
         .as_str()
@@ -419,6 +431,32 @@ fn client_options(v: &Value) -> Result<ClientOptions, Fail> {
     if let Some(b) = v["nodelay"].as_bool() {
         o.tuning.nodelay = b;
     }
+    o.want = match &v["want"] {
+        Value::Null => None,
+        w => Some(w.as_str().and_then(Want::parse).ok_or_else(|| {
+            invalid(format!(
+                "want must be \"primary\", \"local\", \"any\", or null, not {w}"
+            ))
+        })?),
+    };
+    o.alternates = match &v["alternates"] {
+        Value::Null => Vec::new(),
+        Value::Array(list) => list
+            .iter()
+            .map(|a| {
+                let host = a["host"].as_str();
+                let port = a["port"].as_u64().and_then(|n| u16::try_from(n).ok());
+                match (host, port) {
+                    (Some(h), Some(p)) => Ok((h.to_string(), p)),
+                    _ => Err(invalid(format!(
+                        "alternates are {{host, port}} objects, not {a}"
+                    ))),
+                }
+            })
+            .collect::<Result<_, _>>()?,
+        other => return Err(invalid(format!("alternates must be a list, not {other}"))),
+    };
+    o.reconnect_timeout = ms("reconnectTimeout", &v["reconnectTimeout"])?;
     Ok(o)
 }
 
@@ -468,7 +506,10 @@ pub fn client_connect(options: String, on_event: OnEvent) -> AsyncTask<Blocking<
 #[napi]
 impl NativeClient {
     /// Send a request with a generated id; its reply goes to `on_event`
-    /// with `request` set to the id, which this returns.
+    /// with `request` set to the id, which this returns. A client that
+    /// follows the primary also hands `on_event` each request's failure
+    /// (the connection it was sent on ended, or `no_primary`), with
+    /// `request` set, since its connection's end isn't the client's.
     #[napi]
     pub fn request(
         &self,
@@ -481,20 +522,49 @@ impl NativeClient {
         let Some(f) = lock(&self.on_event).clone() else {
             return Err(rmp_fail(client::CLOSED, "the connection is closed").into());
         };
+        // The id, once known, and a failure that came before it was.
+        let slot: Arc<Mutex<(Option<String>, Option<client::Error>)>> = Arc::default();
+        let follows = self.c.follows();
+        let (f2, slot2) = (f.clone(), slot.clone());
         let id = self
             .c
-            .request_then(&topic, &ignore, content.as_deref(), move |r| {
-                // The error that ends the connection goes to on_event once,
-                // as unclaimed.
-                if let Ok(reply) = r {
+            .request_then(&topic, &ignore, content.as_deref(), move |r| match r {
+                Ok(reply) => {
                     let id = reply.id.clone();
-                    f.call(
+                    f2.call(
                         event(id, Ok(reply)),
                         ThreadsafeFunctionCallMode::NonBlocking,
                     );
                 }
+                // Otherwise the error that ends the connection goes to
+                // on_event once, as unclaimed.
+                Err(e) if follows => {
+                    let mut s = lock(&slot2);
+                    match s.0.clone() {
+                        Some(id) => {
+                            drop(s);
+                            f2.call(
+                                event(Some(id), Err(e)),
+                                ThreadsafeFunctionCallMode::NonBlocking,
+                            );
+                        }
+                        None => s.1 = Some(e),
+                    }
+                }
+                Err(_) => {}
             })
             .map_err(Fail::from)?;
+        let early = {
+            let mut s = lock(&slot);
+            s.0 = Some(id.clone());
+            s.1.take()
+        };
+        if let Some(e) = early {
+            f.call(
+                event(Some(id.clone()), Err(e)),
+                ThreadsafeFunctionCallMode::NonBlocking,
+            );
+        }
         Ok(id)
     }
 
@@ -530,6 +600,28 @@ impl NativeClient {
     #[napi(getter)]
     pub fn challenged(&self) -> bool {
         self.c.challenged()
+    }
+
+    /// The node of the server connected to, as JSON: {cluster, node,
+    /// state, epoch, primary}; null outside a cluster.
+    #[napi]
+    pub fn node(&self) -> Option<String> {
+        self.c.node().map(|n| {
+            json!({
+                "cluster": n.cluster,
+                "node": n.node,
+                "state": n.state,
+                "epoch": n.epoch,
+                "primary": n.primary,
+            })
+            .to_string()
+        })
+    }
+
+    /// Whether the client follows the primary, reconnecting as needed.
+    #[napi(getter)]
+    pub fn follows(&self) -> bool {
+        self.c.follows()
     }
 
     /// Close the connection (waiting requests get `closed`), and let go
@@ -706,13 +798,16 @@ impl NativeServer {
 
     /// Serve `topics` with these options (JSON) on top of `base`'s;
     /// `on_request` gets every request on them, to answer with `respond`
-    /// or `respond_issues`.
+    /// or `respond_issues`. In a cluster, the topics in `primary_only` are
+    /// answered only while the server's node is PRIMARY (elsewhere,
+    /// `not_primary`, without `on_request` hearing of them).
     #[napi]
     pub fn start(
         &self,
         options: String,
         base: Option<&NativeServerBase>,
         topics: Vec<String>,
+        primary_only: Vec<String>,
         on_request: OnRequest,
     ) -> napi::Result<()> {
         if self.started.swap(true, Ordering::SeqCst) {
@@ -742,6 +837,9 @@ impl NativeServer {
                 }
             })
             .map_err(invalid)?;
+        }
+        for name in &primary_only {
+            t.primary_only(name).map_err(invalid)?;
         }
         let h = server::start(o, t)
             .map_err(|e| rmp_fail(code::CONNECT_FAILED, format!("cannot serve: {e}")))?;

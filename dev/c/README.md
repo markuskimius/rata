@@ -8,6 +8,8 @@ crate, so C and C++ programs get the same code as rata's own commands:
   running, and starting, stopping, and restarting them;
 - the monitor's and the scheduler's documents (`rata mon --json`, `rata
   job --json`), and starting and stopping jobs;
+- the node in a cluster: its state, waiting for it to change, reporting
+  a failure, and the node's commands (`rata node`, `rata failover`);
 - REX, the rata expression language: expressions and TOML templates;
 - the rata datetime format;
 - RMP, the rata messaging protocol
@@ -106,7 +108,9 @@ with `cc` and `c++`, or `CC` and `CXX`):
 
 - the C interface from Rust (`tests/api.rs`): every `rata_*` function
   against scratch installs (services run from the `testsvc` example,
-  jobs, REX, datetimes), and RMP's `info` and stopping a server;
+  jobs, the node outside a cluster, REX, datetimes), and RMP: `info`,
+  stopping a server, client options and node info for a cluster, and
+  primary-only topics;
 - a C server for the conformance topics, checked with the conformance suite
   (`dev/conformance/`), a C client against it, and a C++ server and
   client (`tests/programs.rs`);

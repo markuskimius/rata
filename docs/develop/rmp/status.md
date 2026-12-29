@@ -1,7 +1,7 @@
-# 68. Reporting status
+# 80. Reporting status
 
 <!-- nav -->
-[← 67. Slow work](slow-work.md) · [Contents](../../README.md) · [69. Testing a service →](testing.md)
+[← 79. Slow work](slow-work.md) · [Contents](../../README.md) · [81. Testing a service →](testing.md)
 <!-- /nav -->
 
 A service can answer the topic `status` with how it judges its own
@@ -39,5 +39,5 @@ the other fields. It fails with `unknown_topic` when the service has no
 <!-- /in-code -->
 
 <!-- nav -->
-[← 67. Slow work](slow-work.md) · [Contents](../../README.md) · [69. Testing a service →](testing.md)
+[← 79. Slow work](slow-work.md) · [Contents](../../README.md) · [81. Testing a service →](testing.md)
 <!-- /nav -->

@@ -1,7 +1,7 @@
-# 37. Getting started with C
+# 44. Getting started with C
 
 <!-- nav -->
-[← 36. RMP in Rust](../rust/rmp.md) · [Contents](../../README.md) · [38. The install and its services →](install-and-services.md)
+[← 43. RMP in Rust](../rust/rmp.md) · [Contents](../../README.md) · [45. The install and its services →](install-and-services.md)
 <!-- /nav -->
 
 `librata` is rata's library for C, part of rata-dev, rata's libraries
@@ -23,6 +23,9 @@ programs:
 - **The monitor and jobs**: the documents `rata mon --json` and `rata
   job --json` print, and starting and stopping jobs, as `rata job` does
   ([The monitor and jobs](monitor-and-jobs.md)).
+- **The node in a cluster**: its state, waiting for it to change,
+  reporting a failure, and the node's commands, as `rata node`, `rata
+  failover`, and `rata promote` do ([The node in a cluster](cluster.md)).
 - **REX**: evaluating an expression, and rendering a TOML template, as
   `rata install` does ([Evaluating REX](rex.md)). The [rata datetime
   format](../../intro/conventions.md#the-rata-datetime-format) too.
@@ -338,11 +341,13 @@ version.
   install's configuration, and its services' state.
 - [The monitor and jobs](monitor-and-jobs.md): the system's health, and
   running jobs.
+- [The node in a cluster](cluster.md): the node's state, failures, and
+  failovers.
 - [Evaluating REX](rex.md): expressions and templates in a program.
 - [RMP in C](rmp.md): writing a service and its client, step by step.
 - [Getting started with C++](../cpp/getting-started.md): the same
   library, through `rata.hpp`.
 
 <!-- nav -->
-[← 36. RMP in Rust](../rust/rmp.md) · [Contents](../../README.md) · [38. The install and its services →](install-and-services.md)
+[← 43. RMP in Rust](../rust/rmp.md) · [Contents](../../README.md) · [45. The install and its services →](install-and-services.md)
 <!-- /nav -->

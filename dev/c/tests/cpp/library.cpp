@@ -73,6 +73,33 @@ static void install() {
     CHECK(code_of([&] { install.job_stop("NOPE"); }) == "unknown_job");
 }
 
+static void node() {
+    rata::Install install = rata::Install::open();
+    std::string st = install.node_state();
+    CHECK(contains(st, "\"state\":\"PRIMARY\"") && contains(st, "\"epoch\":0"));
+    CHECK(contains(install.node_document(), "\"nodes\":[]"));
+    std::string w = install.node_wait(0, "WEB", 100);
+    CHECK(contains(w, "\"ack\":false") && contains(w, "\"deadline_ms\":0"));
+    CHECK(contains(install.node_wait(0), "\"state\":\"PRIMARY\""));
+    CHECK(!install.node_service_on("NY1", "WEB").has_value());
+    CHECK(code_of([&] { install.node_ack("WEB", 1, {{"replication_lag", "4 s behind"}}); }) == "not_in_cluster");
+    CHECK(code_of([&] { install.node_report_failure("WEB", "disk gone"); }) == "not_in_cluster");
+    CHECK(code_of([&] { install.node_start("primary", true); }) == "not_in_cluster");
+    CHECK(code_of([&] { install.node_start("boss"); }) == "invalid_argument");
+    CHECK(code_of([&] { install.node_stop(true); }) == "not_in_cluster");
+    CHECK(code_of([&] { install.node_promote(); }) == "not_in_cluster");
+    try {
+        install.node_failover(true, "test");
+        CHECK(false);
+    } catch (const rata::Error& e) {
+        CHECK(e.code() == "not_in_cluster" && !e.warning());
+    }
+    // Every state a status reports.
+    for (rata::State s : {rata::State::Stopped, rata::State::Running, rata::State::Held, rata::State::Crashed}) {
+        CHECK(static_cast<int>(s) >= RATA_STATE_STOPPED && static_cast<int>(s) <= RATA_STATE_CRASHED);
+    }
+}
+
 static void rex() {
     rata::rex::Env env;
     env.set("xs", "[1, 2, 3]").define("const total = reduce(xs, 0, fn(a, x) { a + x });");
@@ -103,6 +130,7 @@ int main() {
     CHECK(rata::abi_version() == RATA_ABI_VERSION);
     try {
         install();
+        node();
         rex();
         datetimes();
     } catch (const rata::Error& e) {

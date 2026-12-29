@@ -45,6 +45,7 @@ public final class Server implements AutoCloseable {
 
     private final ServerOptions opts;
     private final Map<String, Topic> topics = new LinkedHashMap<>();
+    private final List<String> primaryOnly = new ArrayList<>();
     private volatile long id;
     private volatile boolean stopped;
     private List<String> addrs = List.of();
@@ -90,6 +91,21 @@ public final class Server implements AutoCloseable {
         return add(ServiceStatus.TOPIC, statusTopic(handler), true);
     }
 
+    /** In a cluster, answer {@code name} (added already) only while the
+     * server's node is PRIMARY: on any other node the server answers
+     * {@code not_primary} itself, and the handler isn't called; a client
+     * that follows the primary then connects to it. Outside a cluster (a
+     * server that follows no node, such as one with options written out),
+     * this changes nothing. Throws {@link IllegalArgumentException} if
+     * there is no such topic, and {@link IllegalStateException} once the
+     * server has started. */
+    public synchronized Server primaryOnly(String name) {
+        if (id != 0 || stopped) throw new IllegalStateException("the server was already started; mark topics before start()");
+        if (!topics.containsKey(name)) throw new IllegalArgumentException("no topic '" + name + "' to make primary-only");
+        if (!primaryOnly.contains(name)) primaryOnly.add(name);
+        return this;
+    }
+
     private static Handler statusTopic(StatusHandler handler) {
         return req -> {
             ServiceStatus st = handler.status();
@@ -113,7 +129,7 @@ public final class Server implements AutoCloseable {
         if (id != 0 || stopped) throw new IllegalStateException("the server was already started");
         long base = opts.base == null ? 0 : opts.base.id();
         try {
-            id = Native.serverStart(opts.toJson(), base, topics.keySet().toArray(new String[0]));
+            id = Native.serverStart(opts.toJson(), base, topics.keySet().toArray(new String[0]), primaryOnly.toArray(new String[0]));
         } catch (RmpException e) {
             if (e.code().equals("io_error")) throw new IOException(e.detail(), e);
             throw e;

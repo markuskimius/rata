@@ -4,6 +4,7 @@
 
 use rata_rs::rmp::client::{self, Client, ClientOptions, Outgoing};
 use rata_rs::rmp::msg::{self, Issue, Level, Status};
+use rata_rs::rmp::node::Want;
 use rata_rs::rmp::server::{self, Reply, ServerHandle, ServerOptions, Topics};
 use rata_rs::rmp::status::{self, Level as StatusLevel, ServiceStatus};
 use rata_rs::rmp::{auth, setup};
@@ -302,6 +303,50 @@ pub unsafe extern "C" fn rmp_client_options_partition(
     }
 }
 
+/// In a cluster: which node's copy of the service to connect to, sent to
+/// the server: "primary" (the copy on the PRIMARY node: a server that
+/// says its node isn't PRIMARY is refused), "local" (the copy here,
+/// whatever its node's state), "any", or NULL to say nothing. Options
+/// for a service by name set it from the install. Returns 0, or -1 if
+/// `want` isn't one of those.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn rmp_client_options_want(
+    o: *mut rmp_client_options,
+    want: *const c_char,
+    err: *mut rmp_error,
+) -> c_int {
+    unsafe {
+        guard(err, -1, || {
+            let o = o.as_mut().ok_or_else(|| bad_arg("options"))?;
+            if want.is_null() {
+                o.inner.want = None;
+                return Ok(0);
+            }
+            let w = text(want).ok_or_else(|| bad_arg("want"))?;
+            o.inner.want = Some(Want::parse(w).ok_or_else(|| {
+                fail(
+                    "invalid_argument",
+                    format!("'{w}' is not a want (primary, local, or any)"),
+                )
+            })?);
+            Ok(0)
+        })
+    }
+}
+
+/// Follow the primary: when the connection ends, or a request gets
+/// `not_primary`, the client connects again at its next request, to
+/// whichever place serves as the primary, waiting up to `ms`
+/// milliseconds (then `no_primary`). Requests in flight when it ended
+/// fail, and are never sent again. 0: no reconnecting (the default for
+/// options made by hand).
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn rmp_client_options_reconnect_timeout(o: *mut rmp_client_options, ms: u32) {
+    if let Some(o) = unsafe { o.as_mut() } {
+        o.inner.reconnect_timeout = (ms > 0).then(|| Duration::from_millis(u64::from(ms)));
+    }
+}
+
 /// Release client options.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn rmp_client_options_free(o: *mut rmp_client_options) {
@@ -313,6 +358,14 @@ pub unsafe extern "C" fn rmp_client_options_free(o: *mut rmp_client_options) {
 /// A connection to an RMP service.
 pub struct rmp_client {
     inner: Client,
+    /// The server's node, as rmp_client_node last gave it.
+    node: Option<[CString; 3]>,
+}
+
+impl rmp_client {
+    fn new(inner: Client) -> rmp_client {
+        rmp_client { inner, node: None }
+    }
 }
 
 /// Connect. NULL on failure.
@@ -325,7 +378,7 @@ pub unsafe extern "C" fn rmp_client_connect(
         guard(err, std::ptr::null_mut(), || {
             let o = o.as_ref().ok_or_else(|| bad_arg("options"))?;
             let c = Client::connect(o.inner.clone()).map_err(client_error)?;
-            Ok(Box::into_raw(Box::new(rmp_client { inner: c })))
+            Ok(Box::into_raw(Box::new(rmp_client::new(c))))
         })
     }
 }
@@ -347,7 +400,7 @@ pub unsafe extern "C" fn rmp_client_connect_service(
             let o =
                 setup::client_options(&r, &cfg, name).map_err(|e| fail("invalid_argument", e))?;
             let c = Client::connect(o).map_err(client_error)?;
-            Ok(Box::into_raw(Box::new(rmp_client { inner: c })))
+            Ok(Box::into_raw(Box::new(rmp_client::new(c))))
         })
     }
 }
@@ -445,6 +498,45 @@ pub unsafe extern "C" fn rmp_client_challenged(c: *const rmp_client) -> c_int {
     unsafe { c.as_ref() }.map_or(0, |c| c_int::from(c.inner.challenged()))
 }
 
+/// The node of the server a client is connected to, in a cluster. The
+/// strings belong to the client, and stay valid until its next call.
+#[repr(C)]
+pub struct rmp_node_info {
+    /// The cluster's name.
+    pub cluster: *const c_char,
+    /// The node's name, such as "NY1".
+    pub node: *const c_char,
+    /// The node's state, such as "PRIMARY".
+    pub state: *const c_char,
+    /// The node's epoch.
+    pub epoch: u64,
+}
+
+/// The node of the server the client is connected to, into `out`: 1 if
+/// the server said (it is in a cluster), 0 if not, or -1 if `c` or `out`
+/// is NULL. After a reconnect (see rmp_client_options_reconnect_timeout)
+/// it is the new server's.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn rmp_client_node(c: *mut rmp_client, out: *mut rmp_node_info) -> c_int {
+    let (Some(c), Some(out)) = (unsafe { c.as_mut() }, unsafe { out.as_mut() }) else {
+        return -1;
+    };
+    let Some(n) = c.inner.node() else {
+        c.node = None;
+        return 0;
+    };
+    let strings = c
+        .node
+        .insert([cstring(&n.cluster), cstring(&n.node), cstring(&n.state)]);
+    *out = rmp_node_info {
+        cluster: strings[0].as_ptr(),
+        node: strings[1].as_ptr(),
+        state: strings[2].as_ptr(),
+        epoch: n.epoch,
+    };
+    1
+}
+
 /// Close the connection and release the client.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn rmp_client_close(c: *mut rmp_client) {
@@ -485,7 +577,11 @@ pub unsafe extern "C" fn rmp_server_options_new(service: *const c_char) -> *mut 
 }
 
 /// Options for `service` from the rata install `$RATA` (its port, listen
-/// addresses, TLS, secrets, and other settings). NULL on failure.
+/// addresses, TLS, secrets, and other settings). In a cluster, the server
+/// follows its node's state: it reports it to clients, refuses those
+/// that want the primary while its node isn't PRIMARY, and answers
+/// `not_primary` on topics marked with rmp_server_primary_only. NULL on
+/// failure.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn rmp_server_options_for_service(
     service: *const c_char,
@@ -501,8 +597,11 @@ pub unsafe extern "C" fn rmp_server_options_for_service(
             let svc = cfg
                 .lookup(name)
                 .map_err(|e| fail("invalid_argument", e.to_string()))?;
-            let inner = setup::server_options(&r, &cfg, svc, DEFAULT_PROGRAM)
+            let mut inner = setup::server_options(&r, &cfg, svc, DEFAULT_PROGRAM)
                 .map_err(|e| fail("invalid_argument", e))?;
+            // In a cluster, follow the node's state, as Rust's
+            // ServerOptions::for_service does.
+            setup::follow_node(&r, &mut inner);
             Ok(Box::into_raw(Box::new(rmp_server_options {
                 inner,
                 listen_set: true,
@@ -891,6 +990,32 @@ pub unsafe extern "C" fn rmp_server_topic(
                 s.topics.add(topic, f)
             };
             r.map_err(|e| fail("invalid_argument", e))?;
+            Ok(0)
+        })
+    }
+}
+
+/// In a cluster, answer `topic` (added already) only while the server's
+/// node is PRIMARY: on any other node it gets `not_primary`, and its
+/// handler isn't called; a client that follows the primary then
+/// reconnects. Outside a cluster (a server whose options didn't come from
+/// rmp_server_options_for_service in a cluster install), this changes
+/// nothing. Call it before rmp_server_start. Returns 0, or -1 on failure
+/// (invalid_argument: no such topic, or the server was started).
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn rmp_server_primary_only(
+    s: *mut rmp_server,
+    topic: *const c_char,
+    err: *mut rmp_error,
+) -> c_int {
+    unsafe {
+        guard(err, -1, || {
+            let s = s.as_mut().ok_or_else(|| bad_arg("server"))?;
+            not_started(s)?;
+            let topic = text(topic).ok_or_else(|| bad_arg("topic"))?;
+            s.topics
+                .primary_only(topic)
+                .map_err(|e| fail("invalid_argument", e))?;
             Ok(0)
         })
     }

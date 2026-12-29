@@ -62,6 +62,32 @@ pub enum StartOutcome {
         /// The log file, if one was created.
         log: Option<PathBuf>,
     },
+    /// Not started: in a cluster, its `run_in` leaves out the node's role.
+    /// Not an error.
+    Held {
+        /// The roles it runs in.
+        run_in: Vec<crate::cluster::Role>,
+        /// The node's state, as saved (`None`: never started).
+        node: Option<crate::cluster::State>,
+    },
+}
+
+impl StartOutcome {
+    /// For [`StartOutcome::Held`]: `runs in primary; the node is SECONDARY`.
+    pub fn held_reason(&self) -> Option<String> {
+        match self {
+            StartOutcome::Held { run_in, node } => Some(format!(
+                "runs in {}; the node is {}",
+                run_in
+                    .iter()
+                    .map(|r| r.as_str())
+                    .collect::<Vec<_>>()
+                    .join(", "),
+                node.map_or("STOPPED", |s| s.as_str())
+            )),
+            _ => None,
+        }
+    }
 }
 
 /// The result of starting one service.
@@ -78,7 +104,9 @@ impl StartReport {
     pub fn ok(&self) -> bool {
         matches!(
             self.outcome,
-            StartOutcome::Started { .. } | StartOutcome::AlreadyRunning { .. }
+            StartOutcome::Started { .. }
+                | StartOutcome::AlreadyRunning { .. }
+                | StartOutcome::Held { .. }
         )
     }
 }
@@ -88,7 +116,50 @@ impl StartReport {
 /// All services are launched first; then rata waits [`START_CHECK_DELAY`]
 /// once and checks every new process, so starting many services takes about
 /// half a second in total.
+///
+/// In a cluster, a service whose `run_in` leaves out the node's role (as
+/// saved in `work/cluster/state.json`) isn't started: its outcome is
+/// [`StartOutcome::Held`], unless it is already running.
 pub fn start(rata: &Rata, services: &[&Service]) -> Result<Vec<StartReport>> {
+    let role = crate::cluster::current_role(rata);
+    let node = crate::cluster::saved_state(rata);
+    type Indexed<'a> = Vec<(usize, &'a Service)>;
+    let (run, held): (Indexed<'_>, Indexed<'_>) = services
+        .iter()
+        .copied()
+        .enumerate()
+        .partition(|(_, s)| s.run_in.is_none() || s.runs_in(role));
+    let table = process::scan();
+    let mut out: Vec<(usize, StartReport)> = Vec::new();
+    let mut to_start = Vec::new();
+    for (i, s) in held {
+        if table.find(&s.match_command(rata)).is_empty() {
+            out.push((
+                i,
+                StartReport {
+                    name: s.name.clone(),
+                    outcome: StartOutcome::Held {
+                        run_in: s.run_in.clone().unwrap_or_default(),
+                        node,
+                    },
+                },
+            ));
+        } else {
+            to_start.push((i, s));
+        }
+    }
+    to_start.extend(run);
+    to_start.sort_by_key(|(i, _)| *i);
+    let list: Vec<&Service> = to_start.iter().map(|(_, s)| *s).collect();
+    let reports = start_in_role(rata, &list)?;
+    out.extend(to_start.iter().map(|(i, _)| *i).zip(reports));
+    out.sort_by_key(|(i, _)| *i);
+    Ok(out.into_iter().map(|(_, r)| r).collect())
+}
+
+/// [`start`] without holding any service: for the monitor, which starts
+/// the services of the role the node is taking before it saves it.
+pub fn start_in_role(rata: &Rata, services: &[&Service]) -> Result<Vec<StartReport>> {
     rata.ensure_runtime_dirs()?;
     let table = process::scan();
     let mut outcomes: Vec<Option<StartOutcome>> = vec![None; services.len()];
@@ -647,6 +718,15 @@ pub fn check_with(rata: &Rata, config: &Config, table: &ProcessTable) -> Vec<Che
             if matches.len() > 1 {
                 let what = if svc.psline.is_some() { "psline" } else { "start" };
                 warnings.push(format!("{what} matches {} processes", matches.len()));
+            }
+            #[cfg(feature = "cluster")]
+            if !svc.explicit_stop
+                && crate::monitor::is_monitor(rata, svc)
+                && crate::cluster::in_cluster(rata)
+            {
+                warnings.push(
+                    "in a cluster, the monitor runs the node and must keep running when the node stops: set explicit_stop = true".to_string(),
+                );
             }
             if let Some(d) = &svc.description
                 && d.chars().count() > LONG_DESCRIPTION {

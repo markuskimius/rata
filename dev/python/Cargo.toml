@@ -18,7 +18,7 @@ crate-type = ["cdylib"]
 
 [dependencies]
 # The rata crate, under another name, as dev/c does.
-rata_rs = { package = "rata", path = "../..", default-features = false, features = ["service", "monitor", "cron", "rex", "rmp"] }
+rata_rs = { package = "rata", path = "../..", default-features = false, features = ["service", "monitor", "cron", "rex", "rmp", "cluster"] }
 # abi3-py310: one wheel per platform for Python 3.10 and later. (maturin
 # says it builds an extension module, which pyo3's old extension-module
 # feature used to.)

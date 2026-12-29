@@ -1,7 +1,7 @@
-# 80. REX built-in functions
+# 93. REX built-in functions
 
 <!-- nav -->
-[← 79. Exit codes](exit-codes.md) · [Contents](../README.md) · [81. REX error codes →](rex-errors.md)
+[← 92. Exit codes](exit-codes.md) · [Contents](../README.md) · [94. REX error codes →](rex-errors.md)
 <!-- /nav -->
 
 Every function [REX](../rex/README.md) has without defining it, by topic.
@@ -385,5 +385,5 @@ env("NO_SUCH_VARIABLE", null) ?? error("set DB first") → rex.user.error
 ```
 
 <!-- nav -->
-[← 79. Exit codes](exit-codes.md) · [Contents](../README.md) · [81. REX error codes →](rex-errors.md)
+[← 92. Exit codes](exit-codes.md) · [Contents](../README.md) · [94. REX error codes →](rex-errors.md)
 <!-- /nav -->

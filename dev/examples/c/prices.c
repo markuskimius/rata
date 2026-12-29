@@ -167,6 +167,15 @@ rmp_server *make_server(rmp_server_options *options, struct prices *p, rmp_error
         rmp_server_free(server);
         return NULL;
     }
+    // [doc: primary-only]
+    /* In a cluster, only the primary's copy changes prices: on any other
+     * node, `set` answers `not_primary`, and a client that follows the
+     * primary connects to it. Outside a cluster, this changes nothing. */
+    if (rmp_server_primary_only(server, "set", err) != 0) {
+        rmp_server_free(server);
+        return NULL;
+    }
+    // [/doc]
     return server;
 }
 // [/doc]

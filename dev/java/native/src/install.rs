@@ -2,11 +2,16 @@
 //! status, starting, stopping, and restarting them, as `rata status`,
 //! `rata start`, `rata stop`, and `rata restart` do; and the monitor's and
 //! the scheduler's documents and jobs, as `rata mon --json`, `rata job
-//! --json`, `rata job start`, and `rata job stop` do. Lists and documents
-//! cross as JSON text. Every call runs on the calling Java thread.
+//! --json`, `rata job start`, and `rata job stop` do; and the node in a
+//! cluster (`rata_rs::cluster::node`), as `rata node --json`, `rata start`,
+//! `rata stop`, `rata failover`, and `rata promote` do. Lists and
+//! documents cross as JSON text. Every call runs on the calling Java
+//! thread.
 
 use jni::objects::{JClass, JObjectArray, JString};
 use jni::{Env, EnvUnowned};
+use rata_rs::cluster::node;
+use rata_rs::cluster::state::Role;
 use rata_rs::config::{Action, Config};
 use rata_rs::cron::CronConfig;
 use rata_rs::cron::control;
@@ -214,7 +219,8 @@ pub extern "system" fn Java_io_github_markuskimius_rata_internal_Native_installR
 }
 
 /// Which services are running, from the processes, as JSON:
-/// [{name, running, pids, uptime, log}].
+/// [{name, running, state, pids, uptime, log}]; `state` is `running`,
+/// `stopped`, `held`, or `crashed`.
 #[unsafe(no_mangle)]
 pub extern "system" fn Java_io_github_markuskimius_rata_internal_Native_installStatus<'l>(
     mut env: EnvUnowned<'l>,
@@ -247,6 +253,7 @@ fn status_json(l: &Loaded, names: &[String]) -> Result<String, Fail> {
             json!({
                 "name": r.name,
                 "running": r.state == State::Running,
+                "state": r.state.as_str(),
                 "pids": r.processes.iter().map(|p| p.pid).collect::<Vec<_>>(),
                 "uptime": r.processes
                     .first()
@@ -422,6 +429,213 @@ pub extern "system" fn Java_io_github_markuskimius_rata_internal_Native_installJ
     })
 }
 
+// ---------------------------------------------------------------- the node
+
+/// The install's `Rata`, out of the lock: a node call may wait (for the
+/// monitor, or a change of state), and `reload` must not wait for it.
+fn rata_of(id: i64) -> Result<Rata, Fail> {
+    let i = get(id)?;
+    let rata = read(&i).rata.clone();
+    Ok(rata)
+}
+
+/// The node's state document, as JSON text: from the monitor in a
+/// cluster, or the standalone node's.
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_io_github_markuskimius_rata_internal_Native_installNodeState<'l>(
+    mut env: EnvUnowned<'l>,
+    _class: JClass<'l>,
+    id: i64,
+) -> JString<'l> {
+    run(&mut env, |env| {
+        let out = node::state(&rata_of(id)?)?.to_json().to_string();
+        jstring(env, Some(&out))
+    })
+}
+
+/// What `rata node --json` prints, as JSON text.
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_io_github_markuskimius_rata_internal_Native_installNodeDocument<'l>(
+    mut env: EnvUnowned<'l>,
+    _class: JClass<'l>,
+    id: i64,
+) -> JString<'l> {
+    run(&mut env, |env| {
+        let out = node::document(&rata_of(id)?)?.to_string();
+        jstring(env, Some(&out))
+    })
+}
+
+/// Wait for the node's state to change past `after`, up to `timeout`
+/// seconds: {state, ack, deadline_ms} as JSON text.
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_io_github_markuskimius_rata_internal_Native_installNodeWait<'l>(
+    mut env: EnvUnowned<'l>,
+    _class: JClass<'l>,
+    id: i64,
+    after: i64,
+    service: JString<'l>,
+    timeout: f64,
+) -> JString<'l> {
+    run(&mut env, |env| {
+        let service = crate::opt_string(env, &service)?;
+        let after = u64::try_from(after)
+            .map_err(|_| fail("invalid_argument", "after must be 0 or more"))?;
+        let timeout = if timeout.is_finite() && timeout > 0.0 {
+            Duration::try_from_secs_f64(timeout)
+                .map_err(|_| fail("invalid_argument", "the timeout is too long"))?
+        } else {
+            Duration::ZERO
+        };
+        let c = node::wait(&rata_of(id)?, after, service.as_deref(), timeout)?;
+        let out = json!({
+            "state": c.state.to_json(),
+            "ack": c.ack,
+            "deadline_ms": u64::try_from(c.deadline.as_millis()).unwrap_or(u64::MAX),
+        })
+        .to_string();
+        jstring(env, Some(&out))
+    })
+}
+
+/// Acknowledge the state `seq` for `service`, with warnings as code and
+/// message, one after the other.
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_io_github_markuskimius_rata_internal_Native_installNodeAck<'l>(
+    mut env: EnvUnowned<'l>,
+    _class: JClass<'l>,
+    id: i64,
+    service: JString<'l>,
+    seq: i64,
+    warnings: JObjectArray<'l, JString<'l>>,
+) {
+    run(&mut env, |env| {
+        let service = string(env, &service, "the service")?;
+        let seq =
+            u64::try_from(seq).map_err(|_| fail("invalid_argument", "seq must be 0 or more"))?;
+        let flat = strings(env, &warnings)?;
+        if flat.len() % 2 != 0 {
+            return Err(fail(
+                "invalid_argument",
+                "warnings are pairs of a code and a message",
+            ));
+        }
+        let pairs: Vec<(String, String)> = flat
+            .chunks(2)
+            .map(|p| (p[0].clone(), p[1].clone()))
+            .collect();
+        node::ack(&rata_of(id)?, &service, seq, &pairs)?;
+        Ok(())
+    })
+}
+
+/// Report a failure only a failover fixes: the answer's document (with
+/// `action`) as JSON text.
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_io_github_markuskimius_rata_internal_Native_installReportFailure<'l>(
+    mut env: EnvUnowned<'l>,
+    _class: JClass<'l>,
+    id: i64,
+    service: JString<'l>,
+    reason: JString<'l>,
+) -> JString<'l> {
+    run(&mut env, |env| {
+        let service = string(env, &service, "the service")?;
+        let reason = string(env, &reason, "the reason")?;
+        let out = node::report_failure(&rata_of(id)?, &service, &reason)?.to_string();
+        jstring(env, Some(&out))
+    })
+}
+
+/// Start the node, as `rata start` does in a cluster: `role` null,
+/// `primary`, `secondary`, or `tertiary`. The node's state document as
+/// JSON text.
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_io_github_markuskimius_rata_internal_Native_installStartNode<'l>(
+    mut env: EnvUnowned<'l>,
+    _class: JClass<'l>,
+    id: i64,
+    role: JString<'l>,
+    force: bool,
+) -> JString<'l> {
+    run(&mut env, |env| {
+        let role = match crate::opt_string(env, &role)? {
+            None => None,
+            Some(r) => Some(Role::parse(&r.to_ascii_lowercase()).ok_or_else(|| {
+                fail(
+                    "invalid_argument",
+                    format!("no role {r:?} (primary, secondary, or tertiary)"),
+                )
+            })?),
+        };
+        let out = node::start(&rata_of(id)?, role, force)?.to_string();
+        jstring(env, Some(&out))
+    })
+}
+
+/// Stop the node, as `rata stop [--failover]` does in a cluster.
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_io_github_markuskimius_rata_internal_Native_installStopNode<'l>(
+    mut env: EnvUnowned<'l>,
+    _class: JClass<'l>,
+    id: i64,
+    failover: bool,
+) -> JString<'l> {
+    run(&mut env, |env| {
+        ctrl_break_helper();
+        let out = node::stop(&rata_of(id)?, failover)?.to_string();
+        jstring(env, Some(&out))
+    })
+}
+
+/// Fail over, as `rata failover [--force] [--reason TEXT]` does.
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_io_github_markuskimius_rata_internal_Native_installFailover<'l>(
+    mut env: EnvUnowned<'l>,
+    _class: JClass<'l>,
+    id: i64,
+    force: bool,
+    reason: JString<'l>,
+) -> JString<'l> {
+    run(&mut env, |env| {
+        let reason = crate::opt_string(env, &reason)?;
+        let out = node::failover(&rata_of(id)?, force, reason.as_deref())?.to_string();
+        jstring(env, Some(&out))
+    })
+}
+
+/// Make this TERTIARY the SECONDARY, as `rata promote [--force]` does.
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_io_github_markuskimius_rata_internal_Native_installPromote<'l>(
+    mut env: EnvUnowned<'l>,
+    _class: JClass<'l>,
+    id: i64,
+    force: bool,
+) -> JString<'l> {
+    run(&mut env, |env| {
+        let out = node::promote(&rata_of(id)?, force)?.to_string();
+        jstring(env, Some(&out))
+    })
+}
+
+/// Where `service` runs on `node`: {host, port} as JSON text, or null.
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_io_github_markuskimius_rata_internal_Native_installServiceOn<'l>(
+    mut env: EnvUnowned<'l>,
+    _class: JClass<'l>,
+    id: i64,
+    node_name: JString<'l>,
+    service: JString<'l>,
+) -> JString<'l> {
+    run(&mut env, |env| {
+        let node_name = string(env, &node_name, "the node")?;
+        let service = string(env, &service, "the service")?;
+        let out = node::service_on(&rata_of(id)?, &node_name, &service)
+            .map(|(host, port)| json!({"host": host, "port": port}).to_string());
+        jstring(env, out.as_deref())
+    })
+}
+
 fn service_json(rata: &Rata, s: &Service) -> Value {
     json!({
         "name": s.name,
@@ -502,6 +716,14 @@ fn start_entry(r: &service::StartReport) -> Value {
             reason.clone(),
             &[],
             log.as_deref(),
+        ),
+        StartOutcome::Held { .. } => entry(
+            "start",
+            &r.name,
+            "held",
+            format!("held ({})", r.outcome.held_reason().unwrap_or_default()),
+            &[],
+            None,
         ),
     }
 }

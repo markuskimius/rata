@@ -4,7 +4,8 @@
 // service run by rata in a scratch install, with the clients and the first
 // program (monitor_status.mjs) run against it as programs, and the programs
 // of the chapters on the install and its services, the monitor and jobs,
-// and REX, against a scratch install of their own. Some need rata's
+// the node in a cluster (without one), and REX, against a scratch install
+// of their own. Some need rata's
 // binaries: set RATA_BIN, RMP_BIN, and so on, or build them (cargo build
 // --bin rata --bin rmp --bin rata-cron --bin rata-monitor --example testsvc).
 
@@ -150,6 +151,7 @@ describe('under rata', { skip: !(binary('rata') && binary('rmp')) && 'needs the 
   test('the client', () => {
     // First: it reads AAPL before the next test changes it.
     const out = runClient();
+    assert.match(out, /^PRICES isn't in a cluster\nAAPL: 187\.5$/m); // first, after connecting
     assert.match(out, /^AAPL: 187\.5$/m);
     assert.match(out, /^XYZ: error: no price for XYZ \(unknown_symbol\)$/m);
     assert.match(out, /^AAPL: warn: AAPL moves 33%, from 187\.5 to 250 \(big_move\)$/m);
@@ -202,10 +204,10 @@ describe('under rata', { skip: !(binary('rata') && binary('rmp')) && 'needs the 
 });
 
 describe('the library chapters', { skip: needs() }, () => {
-  // services.mjs, jobs.mjs, and rex.mjs, against a scratch install with
-  // WEB, IDLE (only started by name), RATA_MONITOR (a copy of rata-monitor
-  // in $RATA/bin, sampling every 5 seconds), a remote service FAR, and jobs
-  // OK, FAIL (exit 3), and SLOW.
+  // services.mjs, jobs.mjs, node.mjs, and rex.mjs, against a scratch
+  // install with WEB, IDLE (only started by name), RATA_MONITOR (a copy of
+  // rata-monitor in $RATA/bin, sampling every 5 seconds), a remote service
+  // FAR, and jobs OK, FAIL (exit 3), and SLOW; no cluster.
   let sc, env;
 
   before(() => {
@@ -269,6 +271,16 @@ describe('the library chapters', { skip: needs() }, () => {
     assert.match(run(['jobs.mjs']).stdout, /jobs: error {2}job FAIL failed \(exit 3\)/);
     assert.equal(run(['jobs.mjs', 'stop', 'SLOW']).stdout, 'SLOW: not running\n');
     assert.match(run(['jobs.mjs', 'run', 'NOPE'], 1).stderr, /\(unknown_job\)\n$/);
+  });
+
+  test('node.mjs', () => {
+    // Without a cluster, as tests/cluster.rs runs Rust's: the node is the
+    // primary, and the node's commands fail.
+    assert.match(run(['node.mjs']).stdout, /^\S+ is PRIMARY \(epoch 0, settled\)\n$/);
+    assert.equal(run(['node.mjs', 'where', 'PRICES']).stdout, 'not in a cluster\n');
+    assert.match(run(['node.mjs', 'failover'], 1).stderr, /\(not_in_cluster\)\n$/);
+    assert.match(run(['node.mjs', 'fail', 'WEB', 'the feed is gone'], 1).stderr, /\(not_in_cluster\)\n$/);
+    assert.match(run(['node.mjs', 'nonsense']).stderr, /^usage: node /);
   });
 
   test('rex.mjs', () => {

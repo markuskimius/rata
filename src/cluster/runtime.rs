@@ -840,7 +840,7 @@ impl Rt {
                 service,
             } => {
                 let seq = self.machine.state().seq;
-                if seq > after {
+                if after == 0 || seq > after {
                     let doc = self.wait_doc(&service);
                     deferred.reply(Reply::json(&doc));
                 } else {
@@ -1325,7 +1325,7 @@ fn run_services(rata: &Rata, op: Op) -> (bool, String) {
         }
         log(&format!("{}: {:?}", r.name, r.outcome));
     }
-    match crate::service::start(rata, &start) {
+    match crate::service::start_in_role(rata, &start) {
         Ok(reports) => {
             for r in reports {
                 if !r.ok() {
@@ -1383,8 +1383,13 @@ pub fn save(rata: &Rata, saved: &Saved, doc: &NodeState) {
     }
 }
 
-/// The history: `work/monitor/node_YYYYMMDD.csv`, a row per change of
-/// state.
+/// The columns of the history, `work/monitor/node_YYYYMMDD.csv`, a row
+/// per change of state.
+pub const HISTORY_HEADER: &[&str] = &[
+    "time", "node", "state", "previous", "role", "epoch", "reason",
+];
+
+/// Add a row to the node's history, `work/monitor/node_YYYYMMDD.csv`.
 pub fn history(rata: &Rata, doc: &NodeState) {
     let now = crate::datetime::RataTime::now();
     let date = now.datetime().date();
@@ -1408,7 +1413,7 @@ pub fn history(rata: &Rata, doc: &NodeState) {
         }
     };
     if new {
-        let _ = writeln!(f, "time,node,state,previous,role,epoch,reason");
+        let _ = writeln!(f, "{}", HISTORY_HEADER.join(","));
     }
     let _ = writeln!(
         f,
@@ -1463,7 +1468,7 @@ fn standalone_loop(rata: &Rata, shared: &Arc<Shared>, rx: &Receiver<Ev>) {
         let now = Instant::now();
         let ws = std::mem::take(&mut waits);
         for w in ws {
-            if doc.seq > w.after || now >= w.until {
+            if w.after == 0 || doc.seq > w.after || now >= w.until {
                 let _ = &w.service;
                 w.deferred.reply(Reply::json(&doc.to_json()));
             } else {

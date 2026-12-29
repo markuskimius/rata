@@ -27,6 +27,8 @@ WORKER        running  3010  Background Job Worker
 CACHE         stopped  -     Cache Server
 
 $ rata mon WEB_API WORKER
+mbp.local  PRIMARY     since 09:30:02  this node · no cluster
+
 System: WARN   (0 errors, 1 warning; showing 2 of 4 services)
 
 Sampled 2026-11-26 14:30:00.000000000 -0500   12s ago, every 30s

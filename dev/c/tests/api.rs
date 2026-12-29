@@ -772,3 +772,308 @@ fn datetimes_round_trip() {
         assert_eq!(code(&err), "invalid_datetime");
     }
 }
+
+// ---------------------------------------------------------------- the node
+
+#[test]
+fn the_node_without_a_cluster() {
+    let sc = Scratch::new("node");
+    sc.write("service.toml", "");
+    unsafe {
+        let i = open(&sc.root);
+        let mut err = blank();
+
+        // The standalone node is the primary, and the only node.
+        let st: serde_json::Value =
+            serde_json::from_str(&take(rata_node_state(i, &mut err)).unwrap()).unwrap();
+        assert_eq!(st["state"], "PRIMARY");
+        assert_eq!(st["role"], "primary");
+        assert_eq!(st["phase"], "settled");
+        assert_eq!(
+            (st["epoch"].as_u64(), st["cluster"].as_str()),
+            (Some(0), Some(""))
+        );
+        let doc: serde_json::Value =
+            serde_json::from_str(&take(rata_node_document(i, &mut err)).unwrap()).unwrap();
+        assert_eq!(doc["node"]["state"], "PRIMARY");
+        assert_eq!(doc["nodes"], serde_json::json!([]));
+
+        // Nothing saved: seq 1. A wait after 0 answers at once; one after
+        // the current seq lasts its timeout.
+        let t = std::time::Instant::now();
+        let w: serde_json::Value =
+            serde_json::from_str(&take(rata_node_wait(i, 0, null(), 30_000, &mut err)).unwrap())
+                .unwrap();
+        assert!(t.elapsed() < std::time::Duration::from_secs(5));
+        assert_eq!(
+            (w["seq"].as_u64(), w["ack"].as_bool()),
+            (Some(1), Some(false))
+        );
+        assert_eq!(w["deadline_ms"], 0);
+        assert_eq!(w["state"], "PRIMARY");
+        let t = std::time::Instant::now();
+        let w: serde_json::Value =
+            serde_json::from_str(&take(rata_node_wait(i, 5, null(), 200, &mut err)).unwrap())
+                .unwrap();
+        assert!(t.elapsed() >= std::time::Duration::from_millis(200));
+        assert_eq!(w["seq"].as_u64(), Some(1));
+        // As `rata start` leaves it: seq 2, so a wait after 0 answers at once.
+        let dir = sc.root.join("work/cluster");
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(
+            dir.join("state.json"),
+            r#"{"state": "PRIMARY", "seq": 2, "reason": "started", "since": ""}"#,
+        )
+        .unwrap();
+        let svc = cs("PRICES");
+        let t = std::time::Instant::now();
+        let w: serde_json::Value = serde_json::from_str(
+            &take(rata_node_wait(i, 0, svc.as_ptr(), 30_000, &mut err)).unwrap(),
+        )
+        .unwrap();
+        assert!(t.elapsed() < std::time::Duration::from_secs(5));
+        assert_eq!(
+            (w["seq"].as_u64(), w["ack"].as_bool()),
+            (Some(2), Some(false))
+        );
+        assert_eq!(
+            (w["state"].as_str(), w["reason"].as_str()),
+            (Some("PRIMARY"), Some("started"))
+        );
+
+        // Where a service runs: nowhere, without a cluster.
+        let node = cs("NY1");
+        let mut host: *mut c_char = null_mut();
+        let mut port = 7u16;
+        let rc = rata_node_service_on(
+            i,
+            node.as_ptr(),
+            svc.as_ptr(),
+            &mut host,
+            &mut port,
+            &mut err,
+        );
+        assert_eq!((rc, host.is_null(), port), (0, true, 7));
+        assert_eq!(
+            rata_node_service_on(i, null(), svc.as_ptr(), &mut host, &mut port, &mut err),
+            -1
+        );
+        assert_eq!(code(&err), "invalid_argument");
+
+        // The node's commands need a cluster.
+        let not_in_cluster = |p: *mut c_char, err: &rata_error| {
+            assert!(p.is_null());
+            assert_eq!(code(err), "not_in_cluster", "{}", message(err));
+            assert!(message(err).contains("cluster.toml"), "{}", message(err));
+        };
+        let code_ = cs("replication_lag");
+        let msg = cs("4 s behind");
+        let warnings = [rata_warning {
+            code: code_.as_ptr(),
+            message: msg.as_ptr(),
+        }];
+        assert_eq!(
+            rata_node_ack(i, svc.as_ptr(), 2, warnings.as_ptr(), 1, &mut err),
+            -1
+        );
+        assert_eq!(code(&err), "not_in_cluster");
+        assert_eq!(rata_node_ack(i, svc.as_ptr(), 2, null(), 0, &mut err), -1);
+        assert_eq!(code(&err), "not_in_cluster");
+        assert_eq!(rata_node_ack(i, svc.as_ptr(), 2, null(), 1, &mut err), -1);
+        assert_eq!(code(&err), "invalid_argument");
+        let reason = cs("disk gone");
+        not_in_cluster(
+            rata_node_report_failure(i, svc.as_ptr(), reason.as_ptr(), &mut err),
+            &err,
+        );
+        let mut warning: c_int = 7;
+        let primary = cs("primary");
+        not_in_cluster(
+            rata_node_start(i, primary.as_ptr(), 1, &mut warning, &mut err),
+            &err,
+        );
+        assert_eq!(warning, 0);
+        warning = 7;
+        not_in_cluster(rata_node_start(i, null(), 0, &mut warning, &mut err), &err);
+        assert_eq!(warning, 0);
+        let boss = cs("boss");
+        assert!(rata_node_start(i, boss.as_ptr(), 0, null_mut(), &mut err).is_null());
+        assert_eq!(code(&err), "invalid_argument");
+        warning = 7;
+        not_in_cluster(rata_node_stop(i, 1, &mut warning, &mut err), &err);
+        assert_eq!(warning, 0);
+        warning = 7;
+        not_in_cluster(
+            rata_node_failover(i, 0, reason.as_ptr(), &mut warning, &mut err),
+            &err,
+        );
+        assert_eq!(warning, 0);
+        not_in_cluster(rata_node_failover(i, 1, null(), null_mut(), &mut err), &err);
+        warning = 7;
+        not_in_cluster(rata_node_promote(i, 0, &mut warning, &mut err), &err);
+        assert_eq!(warning, 0);
+
+        // No install.
+        assert!(rata_node_state(null(), &mut err).is_null());
+        assert_eq!(code(&err), "invalid_argument");
+        assert!(rata_node_document(null(), &mut err).is_null());
+        assert!(rata_node_wait(null(), 0, null(), 0, &mut err).is_null());
+        assert_eq!(code(&err), "invalid_argument");
+        rata_install_free(i);
+    }
+}
+
+#[test]
+fn services_can_be_held_or_crashed() {
+    // The states a status reports besides running and stopped.
+    assert_eq!(rata_state::Held as c_int, 2);
+    assert_eq!(rata_state::Crashed as c_int, 3);
+    unsafe {
+        assert_eq!(rata_status_state(null(), 0), rata_state::Stopped);
+    }
+}
+
+// ---------------------------------------------------------------- RMP in a cluster
+
+#[test]
+fn client_options_for_a_cluster() {
+    unsafe {
+        let s = serve(None);
+        let port = rmp_server_port(s, 0);
+        let host = cs("127.0.0.1");
+        let o = rmp_client_options_new(host.as_ptr(), port);
+        let mut err = blank();
+        for w in ["primary", "LOCAL", "any"] {
+            let w = cs(w);
+            assert_eq!(rmp_client_options_want(o, w.as_ptr(), &mut err), 0);
+        }
+        let w = cs("boss");
+        assert_eq!(rmp_client_options_want(o, w.as_ptr(), &mut err), -1);
+        assert_eq!(code(&err), "invalid_argument");
+        assert!(message(&err).contains("boss"), "{}", message(&err));
+        assert_eq!(rmp_client_options_want(o, null(), &mut err), 0);
+        assert_eq!(rmp_client_options_want(null_mut(), null(), &mut err), -1);
+        rmp_client_options_reconnect_timeout(o, 2000);
+        rmp_client_options_reconnect_timeout(o, 0);
+        rmp_client_options_reconnect_timeout(null_mut(), 5);
+
+        // A server outside a cluster says nothing of its node.
+        let local = cs("local");
+        assert_eq!(rmp_client_options_want(o, local.as_ptr(), &mut err), 0);
+        rmp_client_options_reconnect_timeout(o, 1000);
+        let c = rmp_client_connect(o, &mut err);
+        assert!(!c.is_null(), "{}", message(&err));
+        let mut info = rmp_node_info {
+            cluster: null(),
+            node: null(),
+            state: null(),
+            epoch: 9,
+        };
+        assert_eq!(rmp_client_node(c, &mut info), 0);
+        assert!(info.node.is_null() && info.epoch == 9);
+        assert_eq!(rmp_client_node(c, null_mut()), -1);
+        assert_eq!(rmp_client_node(null_mut(), &mut info), -1);
+        rmp_client_close(c);
+        rmp_client_options_free(o);
+        rmp_server_free(s);
+    }
+}
+
+#[test]
+fn the_client_reports_its_servers_node() {
+    // A Rust server that follows a node, as one by name in a cluster does.
+    use rata_rs::rmp::node::{NodeInfo, NodeView};
+    use rata_rs::rmp::server::{self, ServerOptions, Topics};
+    let view = NodeView::new();
+    view.set(Some(NodeInfo {
+        cluster: "PRICES".into(),
+        node: "NY1".into(),
+        state: "PRIMARY".into(),
+        epoch: 7,
+        primary: None,
+    }));
+    let opts = ServerOptions {
+        service: "PRICES".into(),
+        listen: vec!["127.0.0.1:0".parse().unwrap()],
+        node: Some(view.clone()),
+        ..ServerOptions::default()
+    };
+    let h = server::start(opts, Topics::new()).unwrap();
+    let port = h.local_addrs()[0].port();
+    unsafe {
+        let host = cs("127.0.0.1");
+        let o = rmp_client_options_new(host.as_ptr(), port);
+        let want = cs("primary");
+        let mut err = blank();
+        assert_eq!(rmp_client_options_want(o, want.as_ptr(), &mut err), 0);
+        let c = rmp_client_connect(o, &mut err);
+        assert!(!c.is_null(), "{}", message(&err));
+        let mut info: rmp_node_info = std::mem::zeroed();
+        assert_eq!(rmp_client_node(c, &mut info), 1);
+        assert_eq!(s(info.cluster).as_deref(), Some("PRICES"));
+        assert_eq!(s(info.node).as_deref(), Some("NY1"));
+        assert_eq!(s(info.state).as_deref(), Some("PRIMARY"));
+        assert_eq!(info.epoch, 7);
+        rmp_client_close(c);
+
+        // Once the node isn't PRIMARY, a client that wants the primary is
+        // refused.
+        view.set(Some(NodeInfo {
+            cluster: "PRICES".into(),
+            node: "NY1".into(),
+            state: "SECONDARY".into(),
+            epoch: 8,
+            primary: Some("NY2".into()),
+        }));
+        assert!(rmp_client_connect(o, &mut err).is_null());
+        assert!(message(&err).contains("not PRIMARY"), "{}", message(&err));
+        rmp_client_options_free(o);
+    }
+    h.stop();
+}
+
+#[test]
+fn primary_only_topics() {
+    unsafe extern "C" fn answer(
+        _: *const rmp_request,
+        res: *mut rmp_response,
+        _: *mut std::ffi::c_void,
+    ) {
+        unsafe { rmp_response_ok(res, c"1".as_ptr()) };
+    }
+    unsafe {
+        let o = rmp_server_options_new(c"TEST".as_ptr());
+        assert_eq!(
+            rmp_server_options_listen(o, c"127.0.0.1:0".as_ptr(), null_mut()),
+            0
+        );
+        let s = rmp_server_new(o);
+        let mut err = blank();
+        assert_eq!(rmp_server_primary_only(s, c"set".as_ptr(), &mut err), -1);
+        assert_eq!(code(&err), "invalid_argument");
+        assert!(message(&err).contains("set"), "{}", message(&err));
+        assert_eq!(
+            rmp_server_topic(s, c"set".as_ptr(), Some(answer), null_mut(), 0, &mut err),
+            0
+        );
+        assert_eq!(rmp_server_primary_only(s, c"set".as_ptr(), &mut err), 0);
+        assert_eq!(rmp_server_primary_only(s, null(), &mut err), -1);
+        assert_eq!(
+            rmp_server_primary_only(null_mut(), c"set".as_ptr(), &mut err),
+            -1
+        );
+        assert_eq!(rmp_server_start(s, &mut err), 0);
+        assert_eq!(rmp_server_primary_only(s, c"set".as_ptr(), &mut err), -1);
+        assert!(
+            message(&err).contains("already started"),
+            "{}",
+            message(&err)
+        );
+        // Outside a cluster, it changes nothing.
+        let mut c =
+            Client::connect(ClientOptions::new("127.0.0.1", rmp_server_port(s, 0))).unwrap();
+        let r = c.request("set", None::<&()>).unwrap();
+        assert_eq!(r.content::<i32>().unwrap(), 1);
+        rmp_server_free(s);
+    }
+}

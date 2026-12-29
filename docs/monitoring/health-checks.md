@@ -63,6 +63,7 @@ The metrics come in groups, by what their items are:
   (% of one core), `service.rss` (bytes), and `service.status` (what the
   service says about itself over RMP).
 - **Jobs:** `job.failed`, `job.runtime`, and `job.skipped`.
+- **Clusters:** `cluster.peer`, `cluster.primary`, and `node.state`.
 
 Each metric has a natural direction. Higher is worse for most; lower is
 worse for `mem.avail_pct`, `mem.avail`, and `disk.avail`. The full list,
@@ -268,6 +269,32 @@ warn   = true
 in `cron.toml`. `rata job` shows each job's levels by the built-in rules
 only; a `[[check]]` like the one above changes what the monitor reports
 (and `rata mon` shows), not what `rata job` shows.
+
+
+## Clusters
+
+In a [cluster](../clusters/README.md), the monitor checks the cluster at
+every sample, with three built-in checks that need no configuration:
+
+- `cluster.peer` is `warn` for each other node whose monitor this node
+  can't reach.
+- `cluster.primary` is `error` when no node is PRIMARY, or two are, and
+  `warn` when no node this node can reach is PRIMARY and some can't be
+  reached.
+- `node.state` is `error` when this node is FAILED, and `warn` when it
+  has been starting for over twice the cluster's `transition_timeout`.
+
+Any `[[check]]` can also set `failover = true`: in a cluster, when one of
+its items reaches `error`, the node fails, and a primary fails over to
+the secondary ([Failing over](../clusters/failover.md#failing-over-automatically)):
+
+```toml
+[[check]]
+metric   = "disk.avail"
+match    = "/data"
+error    = "1GB"
+failover = true
+```
 
 ## The system status
 

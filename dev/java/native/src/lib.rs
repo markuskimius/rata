@@ -1,7 +1,7 @@
 //! The native part of rata-dev for Java: JNI functions over the `rata`
 //! crate, so Java programs get the same code as rata's own commands: a
 //! rata install and its services, the monitor's and the scheduler's
-//! documents and jobs, REX, the rata datetime format, and RMP.
+//! documents and jobs, the node in a cluster, REX, the rata datetime format, and RMP.
 //!
 //! Every function here is a `native` method of
 //! `io.github.markuskimius.rata.internal.Native`, which the Java library
@@ -44,6 +44,9 @@ pub(crate) struct Fail {
     pub(crate) column: u32,
     /// An `RmpException` rather than a `RataException`.
     pub(crate) rmp: bool,
+    /// The cluster's monitor only warned: nothing changed, and the same
+    /// request with `force` would go ahead (`RataException.warning()`).
+    pub(crate) warning: bool,
     /// A Java exception is already pending (a JNI call failed): throw
     /// nothing more.
     pub(crate) pending: bool,
@@ -57,6 +60,7 @@ pub(crate) fn fail(code: &str, message: impl Into<String>) -> Fail {
         line: 0,
         column: 0,
         rmp: false,
+        warning: false,
         pending: false,
     }
 }
@@ -90,6 +94,9 @@ impl From<rata_rs::Error> for Fail {
         }
         if let rata_rs::Error::ConfigInvalid { path, .. } = &e {
             f.source = Some(path.display().to_string());
+        }
+        if let rata_rs::Error::Cluster { warning, .. } = &e {
+            f.warning = *warning;
         }
         f
     }
@@ -132,17 +139,34 @@ fn throw(env: &mut Env<'_>, f: &Fail) -> jni::errors::Result<()> {
         Some(s) => JString::from_str(env, s)?,
         None => JString::null(),
     };
-    let obj = env.new_object(
-        &class,
-        jni_sig!("(Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;II)V"),
-        &[
-            JValue::Object(&code),
-            JValue::Object(&message),
-            JValue::Object(&source),
-            JValue::Int(i32::try_from(f.line).unwrap_or(i32::MAX)),
-            JValue::Int(i32::try_from(f.column).unwrap_or(i32::MAX)),
-        ],
-    )?;
+    let line = JValue::Int(i32::try_from(f.line).unwrap_or(i32::MAX));
+    let column = JValue::Int(i32::try_from(f.column).unwrap_or(i32::MAX));
+    let obj = if f.rmp {
+        env.new_object(
+            &class,
+            jni_sig!("(Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;II)V"),
+            &[
+                JValue::Object(&code),
+                JValue::Object(&message),
+                JValue::Object(&source),
+                line,
+                column,
+            ],
+        )?
+    } else {
+        env.new_object(
+            &class,
+            jni_sig!("(Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;IIZ)V"),
+            &[
+                JValue::Object(&code),
+                JValue::Object(&message),
+                JValue::Object(&source),
+                line,
+                column,
+                JValue::Bool(f.warning),
+            ],
+        )?
+    };
     let throwable = env.cast_local::<jni::objects::JThrowable>(obj)?;
     env.throw(&throwable)
 }

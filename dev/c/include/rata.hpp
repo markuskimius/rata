@@ -1,7 +1,7 @@
 // rata.hpp: a C++17 wrapper over rata.h, librata's C interface to rata
 // (part of rata-dev): a rata install and its services, the monitor and
-// jobs, REX, the rata datetime format, and RMP, the rata messaging
-// protocol.
+// jobs, the node in a cluster, REX, the rata datetime format, and RMP, the
+// rata messaging protocol.
 //
 //   rata::Install install = rata::Install::open();   // $RATA
 //   for (const rata::ServiceState& s : install.status())
@@ -40,9 +40,9 @@ class Error : public std::runtime_error {
 public:
     Error(std::string code, const std::string& message)
         : std::runtime_error(message + " (" + code + ")"), code_(std::move(code)), message_(message) {}
-    explicit Error(const rata_error& e)
+    explicit Error(const rata_error& e, bool warning = false)
         : std::runtime_error(describe(e)), code_(e.code), message_(e.message), source_(e.source), line_(e.line),
-          column_(e.column) {}
+          column_(e.column), warning_(warning) {}
     const std::string& code() const noexcept { return code_; }
     const std::string& message() const noexcept { return message_; }
     /// The name of the source the error is in, or "" if none.
@@ -51,6 +51,9 @@ public:
     uint32_t line() const noexcept { return line_; }
     /// The column (1-based), or 0 if none.
     uint32_t column() const noexcept { return column_; }
+    /// A node command's refusal was only a warning: nothing changed, and
+    /// the command with `force` would go ahead.
+    bool warning() const noexcept { return warning_; }
 
 private:
     static std::string describe(const rata_error& e) {
@@ -65,6 +68,7 @@ private:
     std::string source_;
     uint32_t line_ = 0;
     uint32_t column_ = 0;
+    bool warning_ = false;
 };
 
 /// A value or an error, for the try_ functions.
@@ -192,7 +196,14 @@ struct Remote {
 };
 
 /// Whether a service is running.
-enum class State { Stopped = RATA_STATE_STOPPED, Running = RATA_STATE_RUNNING };
+enum class State {
+    Stopped = RATA_STATE_STOPPED,
+    Running = RATA_STATE_RUNNING,
+    /// Not running because the node's role keeps it stopped (its run_in).
+    Held = RATA_STATE_HELD,
+    /// Not running, and rata started it and didn't stop it.
+    Crashed = RATA_STATE_CRASHED,
+};
 
 /// One service's status: its state, its processes, and its newest log.
 struct ServiceState {
@@ -214,6 +225,7 @@ enum class Outcome {
     NotRunning = RATA_OUTCOME_NOT_RUNNING,
     StopFailed = RATA_OUTCOME_STOP_FAILED,
     Skipped = RATA_OUTCOME_SKIPPED,
+    Held = RATA_OUTCOME_HELD,
 };
 
 /// One entry of a Report.
@@ -237,8 +249,22 @@ struct Report {
     bool ok = false;
 };
 
+/// Where a service runs on a node: its host and port.
+struct Place {
+    std::string host;
+    uint16_t port = 0;
+};
+
+/// A warning a service gives when it acknowledges a state: a code and a
+/// message.
+struct Warning {
+    std::string code;
+    std::string message;
+};
+
 /// A rata install: its folders and its service configuration (read when
-/// it is opened and by reload()), its services, the monitor, and jobs.
+/// it is opened and by reload()), its services, the monitor, jobs, and the
+/// node in a cluster.
 class Install {
 public:
     /// The install at `root` (an absolute path), or $RATA's.
@@ -373,10 +399,93 @@ public:
         return rc == 1;
     }
 
+    /// The node's state document, as JSON text: `node`, `state` (such as
+    /// "PRIMARY"), `role`, `phase`, `epoch`, `seq`, `reason`, and more.
+    std::string node_state() const {
+        auto e = detail::blank();
+        return detail::take(rata_node_state(i_.get(), &e), e);
+    }
+    /// What `rata node --json` prints, as JSON text: `node`, this node's
+    /// state document, and `nodes`, a row per node (none without a
+    /// cluster).
+    std::string node_document() const {
+        auto e = detail::blank();
+        return detail::take(rata_node_document(i_.get(), &e), e);
+    }
+    /// Wait for the state document to change past `after` (its `seq`; 0
+    /// answers at once), up to `timeout_ms`: the document, as JSON text,
+    /// with `ack` (whether `service` must acknowledge it with node_ack)
+    /// and `deadline_ms`.
+    std::string node_wait(uint64_t after, const std::optional<std::string>& service = std::nullopt,
+                          uint64_t timeout_ms = 60000) const {
+        auto e = detail::blank();
+        return detail::take(rata_node_wait(i_.get(), after, detail::c_str_or_null(service), timeout_ms, &e), e);
+    }
+    /// Acknowledge the state `seq` for `service` (one with state = "ack"),
+    /// with warnings that say why a secondary shouldn't take over now.
+    void node_ack(const std::string& service, uint64_t seq, const std::vector<Warning>& warnings = {}) {
+        auto e = detail::blank();
+        std::vector<rata_warning> list;
+        list.reserve(warnings.size());
+        for (const auto& w : warnings) list.push_back(rata_warning{w.code.c_str(), w.message.c_str()});
+        detail::check(rata_node_ack(i_.get(), service.c_str(), seq, list.data(), list.size(), &e), e);
+    }
+    /// Report a failure of `service` that only a failover fixes: the
+    /// monitor's answer, as JSON text, whose `action` says what it did.
+    std::string node_report_failure(const std::string& service, const std::string& reason) {
+        auto e = detail::blank();
+        return detail::take(rata_node_report_failure(i_.get(), service.c_str(), reason.c_str(), &e), e);
+    }
+    /// Start the node, as `rata start` does in a cluster: in `role`
+    /// ("primary", "secondary", or "tertiary"), with `force`. The node's
+    /// state document, as JSON text. A refusal throws rata::Error with
+    /// the monitor's code, and warning() set if it only warned.
+    std::string node_start(const std::optional<std::string>& role = std::nullopt, bool force = false) {
+        auto e = detail::blank();
+        int warning = 0;
+        return node_answer(rata_node_start(i_.get(), detail::c_str_or_null(role), force ? 1 : 0, &warning, &e), e,
+                           warning);
+    }
+    /// Stop the node, as `rata stop` does in a cluster (`--failover` with
+    /// `failover`).
+    std::string node_stop(bool failover = false) {
+        auto e = detail::blank();
+        int warning = 0;
+        return node_answer(rata_node_stop(i_.get(), failover ? 1 : 0, &warning, &e), e, warning);
+    }
+    /// Fail over, as `rata failover [--force] [--reason TEXT]` does.
+    std::string node_failover(bool force = false, const std::optional<std::string>& reason = std::nullopt) {
+        auto e = detail::blank();
+        int warning = 0;
+        return node_answer(
+            rata_node_failover(i_.get(), force ? 1 : 0, detail::c_str_or_null(reason), &warning, &e), e, warning);
+    }
+    /// Make this TERTIARY the SECONDARY, as `rata promote [--force]` does.
+    std::string node_promote(bool force = false) {
+        auto e = detail::blank();
+        int warning = 0;
+        return node_answer(rata_node_promote(i_.get(), force ? 1 : 0, &warning, &e), e, warning);
+    }
+    /// Where `service` runs on the node `node`; nothing if it isn't there
+    /// (or the install isn't in a cluster).
+    std::optional<Place> node_service_on(const std::string& node, const std::string& service) const {
+        auto e = detail::blank();
+        char* host = nullptr;
+        uint16_t port = 0;
+        int rc = rata_node_service_on(i_.get(), node.c_str(), service.c_str(), &host, &port, &e);
+        if (rc < 0) throw Error(e);
+        if (rc == 0) return std::nullopt;
+        return Place{detail::take(host, e), port};
+    }
+
     const rata_install* get() const noexcept { return i_.get(); }
 
 private:
     explicit Install(rata_install* i) : i_(i) {}
+    static std::string node_answer(char* p, const rata_error& e, int warning) {
+        if (!p) throw Error(e, warning != 0);
+        return detail::take(p, e);
+    }
     static Service service_of(const rata_service* s) {
         Service out;
         out.name = rata_service_name(s);
@@ -610,6 +719,19 @@ public:
         rmp_client_options_partition(o_.get(), p);
         return *this;
     }
+    /// In a cluster: which node's copy to connect to, "primary", "local",
+    /// or "any" (nothing: say nothing).
+    ClientOptions& want(const std::optional<std::string>& w) {
+        auto e = detail::blank();
+        detail::check(rmp_client_options_want(o_.get(), detail::c_str_or_null(w), &e), e);
+        return *this;
+    }
+    /// Follow the primary: reconnect at the next request, waiting up to
+    /// `ms` (0: no reconnecting).
+    ClientOptions& reconnect_timeout(uint32_t ms) {
+        rmp_client_options_reconnect_timeout(o_.get(), ms);
+        return *this;
+    }
     const rmp_client_options* get() const noexcept { return o_.get(); }
 
 private:
@@ -623,6 +745,16 @@ struct ServiceStatus {
     Status level;
     std::string summary;
     std::string fields_json;
+};
+
+/// The node of the server a client is connected to, in a cluster.
+struct NodeInfo {
+    std::string cluster;
+    /// Its name, such as "NY1".
+    std::string node;
+    /// Its state, such as "PRIMARY".
+    std::string state;
+    uint64_t epoch = 0;
 };
 
 /// A connection to an RMP service.
@@ -696,6 +828,12 @@ public:
         return {std::move(out), std::nullopt};
     }
     bool challenged() const noexcept { return rmp_client_challenged(c_.get()) != 0; }
+    /// The server's node, if it is in a cluster.
+    std::optional<NodeInfo> node() const {
+        rmp_node_info n{};
+        if (rmp_client_node(c_.get(), &n) != 1) return std::nullopt;
+        return NodeInfo{n.cluster, n.node, n.state, n.epoch};
+    }
 
 private:
     explicit Client(rmp_client* c) : c_(c) {}
@@ -851,6 +989,13 @@ public:
         auto e = detail::blank();
         detail::check(
             rmp_server_status(s_.get(), &status_trampoline, status_handlers_.back().get(), slow ? 1 : 0, &e), e);
+        return *this;
+    }
+    /// In a cluster, answer `topic` (added already) only while the node is
+    /// PRIMARY; elsewhere it gets `not_primary`.
+    Server& primary_only(const std::string& topic) {
+        auto e = detail::blank();
+        detail::check(rmp_server_primary_only(s_.get(), topic.c_str(), &e), e);
         return *this;
     }
     void start() {

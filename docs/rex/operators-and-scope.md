@@ -1,7 +1,7 @@
-# 22. Operators, names, and scope
+# 29. Operators, names, and scope
 
 <!-- nav -->
-[← 21. Values and syntax](values-and-syntax.md) · [Contents](../README.md) · [23. Functions →](functions.md)
+[← 28. Values and syntax](values-and-syntax.md) · [Contents](../README.md) · [30. Functions →](functions.md)
 <!-- /nav -->
 
 ## Operators
@@ -195,5 +195,5 @@ null?.cache.size          → null
 ```
 
 <!-- nav -->
-[← 21. Values and syntax](values-and-syntax.md) · [Contents](../README.md) · [23. Functions →](functions.md)
+[← 28. Values and syntax](values-and-syntax.md) · [Contents](../README.md) · [30. Functions →](functions.md)
 <!-- /nav -->

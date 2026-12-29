@@ -1,7 +1,7 @@
-# 26. What RMP is
+# 33. What RMP is
 
 <!-- nav -->
-[← Part III. The Rata Messaging Protocol (RMP)](README.md) · [Contents](../README.md) · [27. RMP services in a rata install →](services.md)
+[← Part III. The Rata Messaging Protocol (RMP)](README.md) · [Contents](../README.md) · [34. RMP services in a rata install →](services.md)
 <!-- /nav -->
 
 **RMP**, the rata messaging protocol, lets programs ask each other for
@@ -131,5 +131,5 @@ debugging a library, is in [The RMP protocol](../reference/rmp-protocol.md),
 and the reasons behind it are in [Design: RMP](../design/rmp.md).
 
 <!-- nav -->
-[← Part III. The Rata Messaging Protocol (RMP)](README.md) · [Contents](../README.md) · [27. RMP services in a rata install →](services.md)
+[← Part III. The Rata Messaging Protocol (RMP)](README.md) · [Contents](../README.md) · [34. RMP services in a rata install →](services.md)
 <!-- /nav -->

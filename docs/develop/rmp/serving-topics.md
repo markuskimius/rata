@@ -1,7 +1,7 @@
-# 65. Serving topics
+# 77. Serving topics
 
 <!-- nav -->
-[← 64. Sending requests](sending-requests.md) · [Contents](../../README.md) · [66. Warnings and errors →](warnings-and-errors.md)
+[← 76. Sending requests](sending-requests.md) · [Contents](../../README.md) · [78. Warnings and errors →](warnings-and-errors.md)
 <!-- /nav -->
 
 A service registers a **handler** for each topic. A handler gets the
@@ -34,5 +34,5 @@ Windows), `closed` or `connect_failed`. Either way, connect again.
 <!-- /in-code -->
 
 <!-- nav -->
-[← 64. Sending requests](sending-requests.md) · [Contents](../../README.md) · [66. Warnings and errors →](warnings-and-errors.md)
+[← 76. Sending requests](sending-requests.md) · [Contents](../../README.md) · [78. Warnings and errors →](warnings-and-errors.md)
 <!-- /nav -->

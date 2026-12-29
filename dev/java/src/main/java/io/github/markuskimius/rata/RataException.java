@@ -8,6 +8,8 @@ package io.github.markuskimius.rata;
  * {@link #column}). {@link #getMessage} has them all:
  * {@code source:line:column: text (code)}, with the location only when there
  * is one. Codes don't change; messages may be reworded, so test the code.
+ * A cluster's monitor that only warned (nothing changed, and the request
+ * with {@code force} would go ahead) sets {@link #warning}.
  *
  * <p>RMP's failures are {@link io.github.markuskimius.rata.rmp.RmpException},
  * a subclass. Like it, this is unchecked.
@@ -19,6 +21,7 @@ public class RataException extends RuntimeException {
     private final String source;
     private final int line;
     private final int column;
+    private final boolean warning;
 
     public RataException(String code, String message) {
         this(code, message, null, 0, 0);
@@ -27,21 +30,28 @@ public class RataException extends RuntimeException {
     /** A failure at {@code source}, {@code line}, {@code column} (1-based;
      * {@code source} null and the others 0 when it isn't in a text). */
     public RataException(String code, String message, String source, int line, int column) {
-        this(code, message, source, line, column, null);
+        this(code, message, source, line, column, false, null);
+    }
+
+    /** The same; {@code warning} when it is a cluster's warning
+     * ({@link #warning}). */
+    public RataException(String code, String message, String source, int line, int column, boolean warning) {
+        this(code, message, source, line, column, warning, null);
     }
 
     /** The same, with a cause. */
     public RataException(String code, String message, Throwable cause) {
-        this(code, message, null, 0, 0, cause);
+        this(code, message, null, 0, 0, false, cause);
     }
 
-    private RataException(String code, String message, String source, int line, int column, Throwable cause) {
+    private RataException(String code, String message, String source, int line, int column, boolean warning, Throwable cause) {
         super(where(source, line, column) + message + " (" + code + ")", cause);
         this.code = code;
         this.detail = message;
         this.source = source;
         this.line = line;
         this.column = column;
+        this.warning = warning;
     }
 
     private static String where(String source, int line, int column) {
@@ -72,5 +82,12 @@ public class RataException extends RuntimeException {
     /** The column, from 1; 0 when unknown. */
     public int column() {
         return column;
+    }
+
+    /** Whether a cluster's monitor only warned: nothing changed, and the
+     * same request with {@code force} would go ahead (such as
+     * {@code rata failover} to a secondary that isn't ready). */
+    public boolean warning() {
+        return warning;
     }
 }

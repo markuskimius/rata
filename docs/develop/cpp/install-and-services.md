@@ -1,7 +1,7 @@
-# 43. The install and its services
+# 51. The install and its services
 
 <!-- nav -->
-[← 42. Getting started with C++](getting-started.md) · [Contents](../../README.md) · [44. The monitor and jobs →](monitor-and-jobs.md)
+[← 50. Getting started with C++](getting-started.md) · [Contents](../../README.md) · [52. The monitor and jobs →](monitor-and-jobs.md)
 <!-- /nav -->
 
 A C++ program can work with a rata install as rata's own commands do:
@@ -102,7 +102,10 @@ void status(const rata::Install& install) {
 ```
 
 Each `rata::ServiceState` has the service's `name`, `state`
-(`rata::State::Running` or `Stopped`), the `pids` that match it,
+(`rata::State::Running` or `Stopped`; or `Held`, not running because
+its `run_in` leaves out the node's [role](cluster.md), which isn't an
+error; or `Crashed`, started by rata and ended without a clean stop),
+the `pids` that match it,
 `uptime_secs` (while running), and its newest `log`. `status({"WEB"})`
 asks about some services only. `status_document()` returns, as JSON
 text, what `rata status --json` prints: the same, plus what each running
@@ -142,7 +145,8 @@ They throw only when they did nothing (an unknown name, or `lock_busy`).
 Otherwise the `rata::Report` has an entry per service and action, with
 `action` (`"start"` or `"stop"`), `outcome` (`rata::Outcome::Started`,
 `AlreadyRunning`, `Unmatched`, `StartFailed`, `Stopped`, `NotRunning`,
-`StopFailed`, or `Skipped`), a `message` in the commands' words, a
+`StopFailed`, `Skipped`, or `Held`: in a cluster, its `run_in` leaves
+out the node's role), a `message` in the commands' words, a
 `pid`, and a start's new `log`; `ok` is true when no service failed.
 
 ## The program
@@ -185,5 +189,5 @@ unknown service "nope" (configured: RATA_MONITOR, WEB_API, WORKER, CACHE) (unkno
 | `rata::Error` (`code()`, `message()`, `source()`, `line()`, `column()`) | Every failure |
 
 <!-- nav -->
-[← 42. Getting started with C++](getting-started.md) · [Contents](../../README.md) · [44. The monitor and jobs →](monitor-and-jobs.md)
+[← 50. Getting started with C++](getting-started.md) · [Contents](../../README.md) · [52. The monitor and jobs →](monitor-and-jobs.md)
 <!-- /nav -->

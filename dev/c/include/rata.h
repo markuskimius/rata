@@ -1,7 +1,7 @@
 /*
  * rata.h: librata, the C interface to rata (part of rata-dev): a rata
- * install and its services, the monitor and jobs, REX, the rata datetime
- * format, and RMP, the rata messaging protocol.
+ * install and its services, the monitor and jobs, the node in a cluster,
+ * REX, the rata datetime format, and RMP, the rata messaging protocol.
  * Generated from dev/c/src by cbindgen; don't edit by hand.
  * The book's C chapters (docs/develop/c/) describe it.
  */
@@ -62,6 +62,9 @@ typedef enum {
   RATA_OUTCOME_STOP_FAILED = 6,
   // Without names, its explicit_start or explicit_stop left it out.
   RATA_OUTCOME_SKIPPED = 7,
+  // Not started: in a cluster, its run_in leaves out the node's role.
+  // Not an error.
+  RATA_OUTCOME_HELD = 8,
 } rata_outcome;
 
 // A level: how rata (or a service) judges health.
@@ -230,6 +233,15 @@ typedef struct {
   uint32_t column;
 } rata_error;
 
+// A warning a service gives when it acknowledges a state
+// (rata_node_ack): a code and a message. The strings are the caller's.
+typedef struct {
+  // The code, such as "replication_lag".
+  const char *code;
+  // The message, for people.
+  const char *message;
+} rata_warning;
+
 // One issue of a reply. The strings belong to the reply.
 typedef struct {
   // `RMP_LEVEL_WARN` or `RMP_LEVEL_ERROR`.
@@ -244,6 +256,19 @@ typedef struct {
 
 // RMP's name for `rata_error`.
 typedef rata_error rmp_error;
+
+// The node of the server a client is connected to, in a cluster. The
+// strings belong to the client, and stay valid until its next call.
+typedef struct {
+  // The cluster's name.
+  const char *cluster;
+  // The node's name, such as "NY1".
+  const char *node;
+  // The node's state, such as "PRIMARY".
+  const char *state;
+  // The node's epoch.
+  uint64_t epoch;
+} rmp_node_info;
 
 // A topic handler. It may run on several threads at once.
 typedef void (*rmp_handler)(const rmp_request *req, rmp_response *res, void *user_data);
@@ -538,6 +563,112 @@ int rata_job_start(const rata_install *i,
 // or `job_stop_failed`).
 int rata_job_stop(const rata_install *i, const char *name, rata_error *err);
 
+// The node's state document, as JSON text: `node`, `state` (such as
+// "PRIMARY"), `role` (null when STOPPED or FAILED), `phase`, `epoch`,
+// `seq`, `since`, `reason`, `peers`, and more. From the node's monitor
+// in a cluster (`monitor_down` if it can't be reached); the standalone
+// node's otherwise. NULL on failure; release the result with
+// rata_string_free.
+char *rata_node_state(const rata_install *i, rata_error *err);
+
+// The document `rata node --json` prints, as JSON text: `node`, this
+// node's state document, and `nodes`, a row per node (none without a
+// cluster) with `node`, `host`, `port`, `state`, `default_role`,
+// `this_node`, `reachable`, and `last_answer`. NULL on failure; release
+// the result with rata_string_free.
+char *rata_node_document(const rata_install *i, rata_error *err);
+
+// Wait for the node's state document to change past `after` (a
+// document's `seq`; 0 answers at once), up to `timeout_ms` milliseconds;
+// then the document, changed or not, as JSON text, with two more fields:
+// `ack`, true when `service` (which may be NULL) has `state = "ack"` and
+// must acknowledge this state with rata_node_ack, and `deadline_ms`, how
+// long the monitor waits for that. NULL on failure; release the result
+// with rata_string_free.
+char *rata_node_wait(const rata_install *i,
+                     uint64_t after,
+                     const char *service,
+                     uint64_t timeout_ms,
+                     rata_error *err);
+
+// Acknowledge the state `seq` for `service` (one with `state = "ack"`):
+// the service is ready in it. `warnings` (`n_warnings` of them, a code
+// and a message each), on a secondary, say why it shouldn't take over
+// now (such as replication lag): a `rata failover` without `--force`
+// then stops with them. Returns 0, or -1 on failure (`not_in_cluster`,
+// `stale_seq`, `monitor_down`, ...).
+int rata_node_ack(const rata_install *i,
+                  const char *service,
+                  uint64_t seq,
+                  const rata_warning *warnings,
+                  size_t n_warnings,
+                  rata_error *err);
+
+// Report that `service` failed in a way only a failover fixes. The
+// monitor's answer, as JSON text: its `action` says what it did:
+// "failover" (the primary hands over to the secondary), "alert" (a
+// primary with no secondary to hand over to stays PRIMARY and alerts),
+// "failed" (any other node goes to FAILED), or "none" (the node is
+// already stopped or failed). NULL on failure (such as
+// `not_in_cluster`); release the result with rata_string_free.
+char *rata_node_report_failure(const rata_install *i,
+                               const char *service,
+                               const char *reason,
+                               rata_error *err);
+
+// Start the node, as `rata start` without names does in a cluster: in
+// `role` ("primary", "secondary", or "tertiary", as `--primary` and the
+// like; NULL for the node's own choice), with `force` nonzero as
+// `--force`. It starts RATA_MONITOR first if it isn't running. The
+// node's state document once it has started, as JSON text. NULL on
+// failure: the monitor's code (such as `role_taken` or
+// `peer_unreachable`), `monitor_down`, or `not_in_cluster`; `warning`,
+// if not NULL, is set to 1 when the monitor only warned (nothing
+// changed; `force` would go ahead), else 0. Release the result with
+// rata_string_free.
+char *rata_node_start(const rata_install *i,
+                      const char *role,
+                      int force,
+                      int *warning,
+                      rata_error *err);
+
+// Stop the node, as `rata stop` without names does in a cluster; with
+// `failover` nonzero, as `rata stop --failover`. The monitor's answer,
+// as JSON text. NULL on failure, as for rata_node_start (`warning` too).
+// Release the result with rata_string_free.
+char *rata_node_stop(const rata_install *i, int failover, int *warning, rata_error *err);
+
+// Fail over, as `rata failover [--force] [--reason TEXT]` does: with
+// `force` nonzero, past the monitor's warnings; `reason` may be NULL.
+// The monitor's answer, as JSON text (`primary` names the new primary).
+// NULL on failure, as for rata_node_start: a warning (such as a
+// secondary that isn't ready) sets `warning` to 1. Release the result
+// with rata_string_free.
+char *rata_node_failover(const rata_install *i,
+                         int force,
+                         const char *reason,
+                         int *warning,
+                         rata_error *err);
+
+// Make this TERTIARY the SECONDARY, as `rata promote [--force]` does.
+// The monitor's answer, as JSON text. NULL on failure, as for
+// rata_node_start (such as `not_tertiary`). Release the result with
+// rata_string_free.
+char *rata_node_promote(const rata_install *i, int force, int *warning, rata_error *err);
+
+// Where `service` runs on the node `node` (by name, as in
+// `cluster.toml`), from `work/cfg/cluster.json`: its host into `host`
+// (if not NULL; release it with rata_string_free) and its port into
+// `port` (if not NULL). Returns 1 if found, 0 if the node or the service
+// (with a port) isn't there or the install isn't in a cluster, or -1 on
+// failure.
+int rata_node_service_on(const rata_install *i,
+                         const char *node,
+                         const char *service,
+                         char **host,
+                         uint16_t *port,
+                         rata_error *err);
+
 // A new environment, with the built-in functions (and the system
 // functions `env`, `os`, `arch`, `hostname`, and `cpus`) and the default
 // limits. Release it with rata_rex_free.
@@ -643,6 +774,22 @@ void rmp_client_options_timeouts(rmp_client_options *o, uint32_t connect_ms, uin
 // The partition letter (A to Z) for generated ids.
 void rmp_client_options_partition(rmp_client_options *o, char partition);
 
+// In a cluster: which node's copy of the service to connect to, sent to
+// the server: "primary" (the copy on the PRIMARY node: a server that
+// says its node isn't PRIMARY is refused), "local" (the copy here,
+// whatever its node's state), "any", or NULL to say nothing. Options
+// for a service by name set it from the install. Returns 0, or -1 if
+// `want` isn't one of those.
+int rmp_client_options_want(rmp_client_options *o, const char *want, rmp_error *err);
+
+// Follow the primary: when the connection ends, or a request gets
+// `not_primary`, the client connects again at its next request, to
+// whichever place serves as the primary, waiting up to `ms`
+// milliseconds (then `no_primary`). Requests in flight when it ended
+// fail, and are never sent again. 0: no reconnecting (the default for
+// options made by hand).
+void rmp_client_options_reconnect_timeout(rmp_client_options *o, uint32_t ms);
+
 // Release client options.
 void rmp_client_options_free(rmp_client_options *o);
 
@@ -679,6 +826,12 @@ rmp_reply *rmp_client_recv(rmp_client *c, rmp_error *err);
 // Whether the service asked for a secret (1) or not (0).
 int rmp_client_challenged(const rmp_client *c);
 
+// The node of the server the client is connected to, into `out`: 1 if
+// the server said (it is in a cluster), 0 if not, or -1 if `c` or `out`
+// is NULL. After a reconnect (see rmp_client_options_reconnect_timeout)
+// it is the new server's.
+int rmp_client_node(rmp_client *c, rmp_node_info *out);
+
 // Close the connection and release the client.
 void rmp_client_close(rmp_client *c);
 
@@ -687,7 +840,11 @@ void rmp_client_close(rmp_client *c);
 rmp_server_options *rmp_server_options_new(const char *service);
 
 // Options for `service` from the rata install `$RATA` (its port, listen
-// addresses, TLS, secrets, and other settings). NULL on failure.
+// addresses, TLS, secrets, and other settings). In a cluster, the server
+// follows its node's state: it reports it to clients, refuses those
+// that want the primary while its node isn't PRIMARY, and answers
+// `not_primary` on topics marked with rmp_server_primary_only. NULL on
+// failure.
 rmp_server_options *rmp_server_options_for_service(const char *service, rmp_error *err);
 
 // Listen on `addr`, such as "0.0.0.0:7767" or "[::1]:7767". The first call
@@ -778,6 +935,15 @@ int rmp_server_topic(rmp_server *s,
                      void *user_data,
                      int slow,
                      rmp_error *err);
+
+// In a cluster, answer `topic` (added already) only while the server's
+// node is PRIMARY: on any other node it gets `not_primary`, and its
+// handler isn't called; a client that follows the primary then
+// reconnects. Outside a cluster (a server whose options didn't come from
+// rmp_server_options_for_service in a cluster install), this changes
+// nothing. Call it before rmp_server_start. Returns 0, or -1 on failure
+// (invalid_argument: no such topic, or the server was started).
+int rmp_server_primary_only(rmp_server *s, const char *topic, rmp_error *err);
 
 // Start serving on a network thread of its own.
 int rmp_server_start(rmp_server *s, rmp_error *err);

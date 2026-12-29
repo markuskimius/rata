@@ -45,7 +45,7 @@ export function fromNative(e) {
     return e;
   }
   const Cls = f.rmp ? RmpError : RataError;
-  return new Cls(f.code, f.message, { source: f.source ?? null, line: f.line ?? null, column: f.column ?? null });
+  return new Cls(f.code, f.message, { source: f.source ?? null, line: f.line ?? null, column: f.column ?? null, warning: f.warning === true });
 }
 
 /** Call `f`, throwing its native errors as RataError. */

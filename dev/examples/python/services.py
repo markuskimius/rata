@@ -36,7 +36,7 @@ def status(inst: rata.Install) -> int:
         if st.running:
             print(f"{st.name:<14} running  pid {st.pids[0]}, up {st.uptime}s")
         else:
-            print(f"{st.name:<14} stopped")
+            print(f"{st.name:<14} {st.state}")  # stopped, held, or crashed
     return 0
 # [/doc]
 

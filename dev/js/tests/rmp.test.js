@@ -248,6 +248,50 @@ describe('server', () => {
   });
 });
 
+describe('in a cluster', () => {
+  test('outside one: no node, and primary-only topics answer', async () => {
+    const s = new Server({ listen: ['127.0.0.1:0'] });
+    s.topic('set', (req) => req.content).primaryOnly('set');
+    assert.throws(() => s.primaryOnly('nope'), { code: 'invalid_argument', message: /no topic 'nope'/ });
+    await s.start();
+    assert.throws(() => s.primaryOnly('set'), { code: 'invalid_argument' });
+    const c = await Client.connect({ host: '127.0.0.1', port: s.port(), want: 'primary' });
+    try {
+      assert.deepEqual([c.node, c.follows], [null, false]);
+      assert.equal((await c.request('set', 1)).content, 1); // a server that follows no node serves every topic
+    } finally {
+      c.close();
+      await s.stop();
+    }
+    await assert.rejects(Client.connect({ host: '127.0.0.1', port: 1, want: 'boss' }), { code: 'invalid_argument', message: /want must be/ });
+    await assert.rejects(Client.connect({ host: '127.0.0.1', port: 1, alternates: [{ host: 'x' }] }), { code: 'invalid_argument' });
+  });
+
+  test('a client that follows: requests wait for a primary, then fail', async () => {
+    const s = new Server({ listen: ['127.0.0.1:0'] });
+    s.topic('echo', (req) => req.content);
+    await s.start();
+    const c = await Client.connect({
+      host: '127.0.0.1', port: s.port(), alternates: [{ host: '127.0.0.1', port: 1 }], reconnectTimeout: 300, requestTimeout: 10000,
+    });
+    try {
+      assert.equal(c.follows, true);
+      assert.equal((await c.request('echo', 'hi')).content, 'hi');
+      await s.stop();
+      await new Promise((r) => setTimeout(r, 200));
+      // Held while it looks for a primary, then no_primary (not the
+      // client's own timeout), and the client stays usable.
+      const t = Date.now();
+      await assert.rejects(c.request('echo', 'again'), { code: 'no_primary' });
+      assert.ok(Date.now() - t < 5000);
+      await assert.rejects(c.request('echo', 'more'), { code: 'no_primary' });
+    } finally {
+      c.close();
+    }
+    await assert.rejects(c.request('echo'), { code: 'closed' });
+  });
+});
+
 describe('handlers', () => {
   test('requests count toward maxInflight per connection until answered', async () => {
     let release;
@@ -445,7 +489,7 @@ describe('install', { skip: !binary('rata') && 'needs the rata binary' }, () => 
       const root = join(tmp, name);
       execFileSync(binary('rata'), ['init', root], { stdio: 'ignore' });
       const cfg = join(root, 'core', 'cfg', 'service.toml');
-      writeFileSync(cfg, readFileSync(cfg, 'utf8').replace('port          = 7767', `port          = ${port}`));
+      writeFileSync(cfg, readFileSync(cfg, 'utf8').replace('port          = "+67"', `port          = ${port}`));
       const r = spawnSync(binary('rata'), ['install'], { env: { ...process.env, RATA: root }, encoding: 'utf8' });
       assert.equal(r.status, 0, r.stdout + r.stderr);
       return root;
@@ -458,6 +502,8 @@ describe('install', { skip: !binary('rata') && 'needs the rata binary' }, () => 
     assert.ok(opts.listen.includes(`127.0.0.1:${port}`), opts.listen);
     const copts = clientOptionsForService('rata_monitor', root);
     assert.deepEqual([copts.host, copts.port, copts.tls, copts.ownCaDir], ['localhost', port, 'default', join(root, 'work', 'public')]);
+    // Outside a cluster: no node to want, nowhere else, no reconnecting.
+    assert.deepEqual(['want', 'alternates', 'reconnectTimeout'].filter((k) => k in copts), []);
     assert.throws(() => clientOptionsForService('NOPE', root), { code: 'invalid_argument', message: /unknown service "NOPE"/ });
     const server = new Server({ ...opts, server: 'spread 1.0' }); // a copy keeps the install's TLS
     server.topic('echo', (req) => req.content);

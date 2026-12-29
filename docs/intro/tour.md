@@ -234,6 +234,8 @@ one, starting with the system status, the worst level of every check:
 
 ```console
 $ rata mon
+mbp.local  PRIMARY     since 09:30:02  this node · no cluster
+
 System: ERROR  (1 error, 0 warnings)
   ERROR  CACHE not running   since 14:30:00
 

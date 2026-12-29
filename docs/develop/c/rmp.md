@@ -1,7 +1,7 @@
-# 41. RMP in C
+# 49. RMP in C
 
 <!-- nav -->
-[← 40. Evaluating REX](rex.md) · [Contents](../../README.md) · [42. Getting started with C++ →](../cpp/getting-started.md)
+[← 48. Evaluating REX](rex.md) · [Contents](../../README.md) · [50. Getting started with C++ →](../cpp/getting-started.md)
 <!-- /nav -->
 
 RMP, the rata messaging protocol, is one of librata's features: a
@@ -281,6 +281,7 @@ int main(int argc, char **argv) {
     static const char *const symbols[] = {"AAPL", "MSFT", "NVDA"};
     rmp_error err;
     rmp_client *client = direct ? connect_direct((unsigned short)direct, &err) : connect_by_name(&err);
+    if (client) show_node(client);
     rmp_reply *report = NULL;
     int ok = client && show_price(client, "AAPL", &err) == 0 && show_price(client, "XYZ", &err) == 0 &&
              set_price(client, "AAPL", 250.0, confirmed, &err) == 0 && show_prices(client, symbols, 3, &err) == 0 &&
@@ -340,6 +341,13 @@ rmp_server *make_server(rmp_server_options *options, struct prices *p, rmp_error
         rmp_server_topic(server, "set", set_price, p, 0, err) != 0 ||
         rmp_server_topic(server, "report", report, p, 1, err) != 0 || /* slow */
         rmp_server_status(server, status, p, 0, err) != 0) {
+        rmp_server_free(server);
+        return NULL;
+    }
+    /* In a cluster, only the primary's copy changes prices: on any other
+     * node, `set` answers `not_primary`, and a client that follows the
+     * primary connects to it. Outside a cluster, this changes nothing. */
+    if (rmp_server_primary_only(server, "set", err) != 0) {
         rmp_server_free(server);
         return NULL;
     }
@@ -768,6 +776,54 @@ PRICES  running  20125
 - **The shared library** must be found without your shell's environment;
   see [Getting started with C](getting-started.md).
 
+## In a cluster
+
+In a [cluster](../rmp/following-the-primary.md), a client connected by
+name to a service with a `run_in`, such as PRICES with `run_in =
+["primary"]`, follows the primary: `rmp_client_connect_service` wants
+the copy on the PRIMARY node and tries each node the service is on
+until one says it is PRIMARY. `rmp_client_node` says which answered:
+
+<!-- example: dev/examples/c/prices_client.c#node -->
+```c
+/* Which node's copy of PRICES answers, in a cluster. */
+static void show_node(rmp_client *client) {
+    rmp_node_info node;
+    if (rmp_client_node(client, &node) == 1)
+        printf("PRICES on %s (%s, epoch %llu)\n", node.node, node.state, (unsigned long long)node.epoch);
+    else
+        printf("PRICES isn't in a cluster\n");
+}
+```
+
+It returns 1 and fills in an `rmp_node_info` (`cluster`, `node`, `state`,
+and `epoch`; the strings are the client's, until its next call), or 0
+when the server isn't in a cluster. When the connection ends, or a
+request gets `not_primary`, the client connects again at its next
+request: requests in flight fail and are never sent again, and the next
+one waits up to the service's `reconnect_timeout` (then `no_primary`).
+With options built by hand, `rmp_client_options_want(o, want, err)` says
+which copy to connect to (`"primary"`, `"local"`, the copy on this
+node whatever its state, or `"any"`), and
+`rmp_client_options_reconnect_timeout(o, ms)` turns reconnecting on.
+
+A server whose options come from `rmp_server_options_for_service` in a
+cluster install follows its node's state, reports it to clients, and
+refuses those that want the primary while its node isn't. A topic that
+only the primary may serve says so with `rmp_server_primary_only`, once
+the topic is added and before the server starts:
+
+<!-- example: dev/examples/c/prices.c#primary-only -->
+```c
+/* In a cluster, only the primary's copy changes prices: on any other
+ * node, `set` answers `not_primary`, and a client that follows the
+ * primary connects to it. Outside a cluster, this changes nothing. */
+if (rmp_server_primary_only(server, "set", err) != 0) {
+    rmp_server_free(server);
+    return NULL;
+}
+```
+
 ## API summary
 
 | | |
@@ -777,11 +833,14 @@ PRICES  running  20125
 | `rmp_client_send(c, topic, id, json, ignore, n, err)`, `rmp_client_recv(c, err)` | Several in flight; replies in any order |
 | `rmp_client_status(c, err)` | The service's `rmp_service_status *` |
 | `rmp_client_close(c)` | Close and free |
+| `rmp_client_node(c, &info)` | In a cluster: the server's node, an `rmp_node_info` (`cluster`, `node`, `state`, `epoch`); 1, or 0 outside a cluster |
 | `rmp_reply_status`, `_content`, `_issue_count`, `_issue`, `_id`, `_topic`, `rmp_reply_free` | A reply |
 | `rmp_client_options_new(host, port)`, `_trust_default`, `_trust_file`, `_plain`, `_secret`, `_timeouts`, `_partition`, `_free` | How to connect |
+| `rmp_client_options_want(o, want, err)`, `_reconnect_timeout(o, ms)` | In a cluster: which node's copy; follow the primary |
 | `rmp_server_new(opts)`, `rmp_server_start(s, err)`, `rmp_server_port(s, i)`, `rmp_server_stop(s, err)`, `rmp_server_free(s)` | Run a server; stop, or free, stops it |
 | `rmp_server_topic(s, name, handler, user_data, slow, err)` | Register a handler: `(req, res, user_data)` |
 | `rmp_server_status(s, handler, user_data, slow, err)` | Register the status handler: `(st, user_data)` |
+| `rmp_server_primary_only(s, topic, err)` | In a cluster: a topic only the primary serves |
 | `rmp_server_options_new(service)`, `_for_service(name, err)`, `_listen`, `_program`, `_tls_files`, `_secret`, `_limits`, `_workers`, `_busy_poll`, `_handshake_timeout`, `_free` | How to serve |
 | `rmp_request_content`, `_id`, `_topic`, `_secret`, `_ignored(req, code)` | The request, in a handler |
 | `rmp_response_warn(res, code, msg, detail)`, `_error(…)`, `_proceed(res)`, `_ok(res, json)` | Collect problems; answer |
@@ -794,5 +853,5 @@ PRICES  running  20125
 | `rata_abi_version()`, `RATA_ABI_VERSION` | Check the library matches the header |
 
 <!-- nav -->
-[← 40. Evaluating REX](rex.md) · [Contents](../../README.md) · [42. Getting started with C++ →](../cpp/getting-started.md)
+[← 48. Evaluating REX](rex.md) · [Contents](../../README.md) · [50. Getting started with C++ →](../cpp/getting-started.md)
 <!-- /nav -->

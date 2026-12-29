@@ -1,5 +1,5 @@
-// json_lite.hpp: just enough JSON for the PRICES examples, so they need no
-// other library. rata.hpp passes content as JSON text; a real program
+// json_lite.hpp: just enough JSON for the examples, so they need no other
+// library. rata.hpp passes content as JSON text; a real program
 // would read and write it with a JSON library of its choice (such as
 // nlohmann/json, RapidJSON, or simdjson).
 //
@@ -127,6 +127,22 @@ inline std::optional<std::string_view> field(std::optional<std::string_view> jso
         if (s.empty() || s[0] != ',') return std::nullopt;
     }
     return std::nullopt;
+}
+
+// Element number n (from 0) of the array the JSON is; nothing if it isn't
+// an array or has no such element.
+inline std::optional<std::string_view> item(std::optional<std::string_view> json, size_t n) {
+    if (!json) return std::nullopt;
+    std::string_view s = ws(*json);
+    if (s.empty() || s[0] != '[') return std::nullopt;
+    s = ws(s.substr(1));
+    if (s.empty() || s[0] == ']') return std::nullopt;
+    for (size_t k = 0; k < n; k++) {
+        s = ws(s.substr(skip(s)));
+        if (s.empty() || s[0] != ',') return std::nullopt;
+        s = ws(s.substr(1));
+    }
+    return s.substr(0, skip(s));
 }
 
 // s as a JSON string, with its quotes.

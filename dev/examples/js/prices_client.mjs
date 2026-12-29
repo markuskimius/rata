@@ -101,12 +101,22 @@ async function showStatus(client) {
 }
 // [/doc]
 
+// [doc: node]
+/** Which node's copy of PRICES answers, in a cluster. */
+function showNode(client) {
+  const n = client.node;
+  if (n) console.log(`PRICES on ${n.node} (${n.state}, epoch ${n.epoch})`);
+  else console.log("PRICES isn't in a cluster");
+}
+// [/doc]
+
 // [doc: main]
 async function main(args) {
   let client;
   try {
     const direct = args.indexOf('--direct');
     client = direct >= 0 ? await connectDirect(Number(args[direct + 1])) : await connect();
+    showNode(client);
     await showPrice(client, 'AAPL');
     await showPrice(client, 'XYZ');
     await setPrice(client, 'AAPL', 250, args.includes('--yes'));

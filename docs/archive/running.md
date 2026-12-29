@@ -1,7 +1,7 @@
 # 19. Running rata archive
 
 <!-- nav -->
-[← 18. Archive rules](rules.md) · [Contents](../README.md) · [Part II. The Rata Expression Language (REX) →](../rex/README.md)
+[← 18. Archive rules](rules.md) · [Contents](../README.md) · [Clusters →](../clusters/README.md)
 <!-- /nav -->
 
 `rata archive` applies the rules in `archive.toml` once and exits:
@@ -108,5 +108,5 @@ On Windows, a job that runs `rata archive` keeps `rata.exe` in use while
 it runs, so upgrade rata when the ARCHIVE job is not running.
 
 <!-- nav -->
-[← 18. Archive rules](rules.md) · [Contents](../README.md) · [Part II. The Rata Expression Language (REX) →](../rex/README.md)
+[← 18. Archive rules](rules.md) · [Contents](../README.md) · [Clusters →](../clusters/README.md)
 <!-- /nav -->

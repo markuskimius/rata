@@ -53,12 +53,23 @@ const CODES: &[&str] = &[
     "handler_failed",
 ];
 
+/// A code as `&'static str`: the monitor's own, or one a service gave
+/// (such as a readiness warning's), kept once per distinct code.
 fn code_of(c: &str) -> &'static str {
-    CODES
-        .iter()
-        .find(|k| **k == c)
-        .copied()
-        .unwrap_or("cluster_failed")
+    if let Some(k) = CODES.iter().find(|k| **k == c) {
+        return k;
+    }
+    if c.is_empty() || c.len() > 64 || !c.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_') {
+        return "cluster_failed";
+    }
+    static OTHERS: std::sync::Mutex<Vec<&'static str>> = std::sync::Mutex::new(Vec::new());
+    let mut others = OTHERS.lock().unwrap_or_else(|e| e.into_inner());
+    if let Some(k) = others.iter().find(|k| **k == c) {
+        return k;
+    }
+    let k: &'static str = Box::leak(c.to_string().into_boxed_str());
+    others.push(k);
+    k
 }
 
 fn cluster_error(code: &'static str, message: impl Into<String>) -> Error {
@@ -224,7 +235,9 @@ pub fn wait(rata: &Rata, after: u64, service: Option<&str>, timeout: Duration) -
         // Standalone: the state changes only with rata start and stop.
         loop {
             let doc = super::standalone_doc(rata);
-            if doc.seq > after || Instant::now() >= deadline {
+            // 0 asks for the state now, whatever its `seq` (a standalone
+            // install that never started has 0).
+            if after == 0 || doc.seq > after || Instant::now() >= deadline {
                 return Ok(Change {
                     state: doc,
                     ack: false,
@@ -251,7 +264,7 @@ pub fn wait(rata: &Rata, after: u64, service: Option<&str>, timeout: Duration) -
         let ack = v["ack"].as_bool().unwrap_or(false);
         let ms = v["deadline_ms"].as_u64().unwrap_or(0);
         let doc = parse_state(v)?;
-        if doc.seq > after || left < WAIT_LIMIT {
+        if after == 0 || doc.seq > after || left < WAIT_LIMIT {
             return Ok(Change {
                 state: doc,
                 ack,
@@ -474,10 +487,17 @@ mod tests {
             }
             other => panic!("{other:?}"),
         }
+        // A service's own code is kept; one that isn't a code isn't.
+        let a = Answer {
+            status: Status::Warn,
+            content: Value::Null,
+            issues: vec![Issue::warn("replication_lag", "4 s behind")],
+        };
+        assert_eq!(a.into_result().unwrap_err().code(), "replication_lag");
         let a = Answer {
             status: Status::Error,
             content: Value::Null,
-            issues: vec![Issue::error("made_up", "x")],
+            issues: vec![Issue::error("not a code!", "x")],
         };
         assert_eq!(a.into_result().unwrap_err().code(), "cluster_failed");
         let a = Answer {

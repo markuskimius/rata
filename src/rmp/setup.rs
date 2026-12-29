@@ -435,8 +435,18 @@ pub fn client_settings(
     if let Some(w) = eff.want {
         o.want = Some(w);
     }
-    if cfg.remote(name).is_none() {
-        in_cluster(rata, cfg, name, &eff, &mut o);
+    match cfg.remote(name) {
+        None => in_cluster(rata, cfg, name, &eff, &mut o),
+        // A remote service with several hosts is a cluster's: its clients
+        // follow the primary among them.
+        Some(r) if r.places.len() > 1 => {
+            o.alternates = r.places[1..].to_vec();
+            let want = *o.want.get_or_insert(crate::config::Want::Primary);
+            if want == crate::config::Want::Primary {
+                o.reconnect_timeout = Some(eff.reconnect_timeout.unwrap_or(DEFAULT_RECONNECT));
+            }
+        }
+        Some(_) => {}
     }
     Ok((o, eff.cert))
 }
@@ -601,6 +611,8 @@ pub fn compile(rata: &Rata, cfg: &Config, secrets: &[String]) -> Result<serde_js
                     "connect_timeout_ms": ms(eff.connect_timeout).unwrap_or(client_d.connect_timeout.as_millis() as u64),
                     "request_timeout_ms": ms(eff.request_timeout).unwrap_or(client_d.request_timeout.as_millis() as u64),
                     "max_message": eff.max_message.unwrap_or(client_d.max_message as u64),
+                    "alternates": r.places[1..].iter().map(|(h, p)| json!([h, p])).collect::<Vec<_>>(),
+                    "want": eff.want.map(|w| w.as_str()).or((r.places.len() > 1).then_some("primary")),
                 },
                 "tuning": tuning_json(&eff),
             }),

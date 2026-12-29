@@ -2,7 +2,8 @@
 book show (docs/develop/python): their own tests, the PRICES service run by
 rata in a scratch install with the clients run against it as programs, and
 the programs of the chapters on the install and its services, the monitor
-and jobs, and REX, against a scratch install of their own."""
+and jobs, the node in a cluster, and REX, against a scratch install of
+their own."""
 
 from __future__ import annotations
 
@@ -106,7 +107,7 @@ class UnderRataTests(unittest.TestCase):
         # Run first and alone in this class's order (test_client < test_client_*):
         # it changes AAPL, which the other tests then read as 250.
         out = self.run_example("prices_client.py")
-        self.assertIn("AAPL: 187.5", out)
+        self.assertTrue(out.startswith("PRICES isn't in a cluster\nAAPL: 187.5\n"), out)
         self.assertIn("XYZ: error: no price for XYZ (unknown_symbol)", out)
         self.assertIn("AAPL: warn: AAPL moves 33%, from 187.5 to 250.0 (big_move)", out)
         self.assertNotIn("set to", out)  # not confirmed
@@ -241,6 +242,43 @@ class LibraryExampleTests(unittest.TestCase):
             self.run_example(["rex.py", "1 +"], 1).stdout,
             "expr:1:4: expected an expression, found the end (rex.syntax.token)\n",
         )
+
+
+@unittest.skipIf(needs(), needs())
+class NodeExampleTests(unittest.TestCase):
+    """node.py (the program of docs/develop/python/cluster.md) in an install
+    without a cluster, where the node is always the primary. tests/cluster.rs
+    runs the Rust program in a real cluster."""
+
+    def test_node(self) -> None:
+        sc = Scratch("node-example")
+        try:
+            sc.write("service.toml", f'[[service]]\nname = "WEB"\nstart = {sc.svc("WEB")}\n')
+            sc.started = ["WEB"]
+            env = {**os.environ, "RATA": str(sc.root), "PYTHONPATH": str(SRC)}
+
+            def node(*args: str, code: int = 0) -> subprocess.CompletedProcess[str]:
+                r = subprocess.run([sys.executable, "node.py", *args], cwd=EXAMPLES, env=env, capture_output=True, text=True, timeout=60)
+                self.assertEqual(r.returncode, code, f"{args}: {r.stdout}{r.stderr}")
+                return r
+
+            r = node()
+            self.assertRegex(r.stdout, r"^\S+ is PRIMARY \(epoch 0, settled\)\n$")
+            self.assertEqual(node("where", "PRICES").stdout, "not in a cluster\n")
+            for args in (["failover"], ["failover", "--force"], ["fail", "PRICES", "disk gone"]):
+                r = node(*args, code=1)
+                self.assertEqual(r.stdout, "")
+                self.assertTrue(r.stderr.endswith("(not_in_cluster)\n"), r.stderr)
+            self.assertIn("usage: node [where SERVICE", node("nope").stderr)
+
+            # After rata start, the standalone node's document has changed:
+            # a watcher sees its state at once.
+            r = subprocess.run([str(binary("rata")), "start"], env=env, capture_output=True, text=True, timeout=60)
+            self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+            out = node("watch", "WEB", "1").stdout
+            self.assertRegex(out, r"^\S+ is PRIMARY \(role primary\): started \(rata start by [^)]*\)\n$")
+        finally:
+            sc.close()
 
 
 if __name__ == "__main__":

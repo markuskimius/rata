@@ -1,7 +1,7 @@
-# 52. Getting started with JavaScript
+# 62. Getting started with JavaScript
 
 <!-- nav -->
-[← 51. RMP in Python](../python/rmp.md) · [Contents](../../README.md) · [53. The install and its services →](install-and-services.md)
+[← 61. RMP in Python](../python/rmp.md) · [Contents](../../README.md) · [63. The install and its services →](install-and-services.md)
 <!-- /nav -->
 
 rata-dev for JavaScript is rata's library for Node, part of rata-dev,
@@ -24,6 +24,10 @@ offers Rust programs, as `librata` does for C:
 - **The monitor and jobs**: the documents `rata mon --json` and `rata job
   --json` print, and starting and stopping jobs, as `rata job` does ([The
   monitor and jobs](monitor-and-jobs.md)).
+- **The node in a cluster**: its state, waiting for it to change,
+  acknowledging it, reporting a failure, and the node's commands, as
+  `rata node`, `rata failover`, and `rata promote` do ([The node in a
+  cluster](cluster.md)).
 - **REX** (`rex`): evaluating an expression, and rendering a TOML
   template, as `rata install` does ([Evaluating REX](rex.md)). The [rata
   datetime format](../../intro/conventions.md#the-rata-datetime-format)
@@ -384,6 +388,8 @@ The library's own tests do this for the examples, in
   install's configuration, and its services' state.
 - [The monitor and jobs](monitor-and-jobs.md): the system's health, and
   running jobs.
+- [The node in a cluster](cluster.md): the node's state, and following
+  it.
 - [Evaluating REX](rex.md): expressions and templates in a program.
 - [RMP in JavaScript](rmp.md): a first service, then a complete one,
   PRICES, with its clients and tests.
@@ -391,5 +397,5 @@ The library's own tests do this for the examples, in
   every language.
 
 <!-- nav -->
-[← 51. RMP in Python](../python/rmp.md) · [Contents](../../README.md) · [53. The install and its services →](install-and-services.md)
+[← 61. RMP in Python](../python/rmp.md) · [Contents](../../README.md) · [63. The install and its services →](install-and-services.md)
 <!-- /nav -->

@@ -5,7 +5,9 @@ import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
+import java.util.ArrayList;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 
@@ -25,6 +27,13 @@ public final class ClientOptions {
     boolean nodelay = true;
     /** TCP settings from a rata install's configuration (JSON), or null. */
     Object tuning;
+    /** In a cluster: "primary", "local", "any", or null. */
+    String want;
+    /** In a cluster: the service's other places, as [host, port] lists. */
+    List<Object> alternates = new ArrayList<>();
+    long minEpoch;
+    /** Follow the primary, waiting this long for one; null: don't. */
+    Duration reconnectTimeout;
 
     public ClientOptions(String host, int port) {
         this.host = Objects.requireNonNull(host, "host");
@@ -33,7 +42,10 @@ public final class ClientOptions {
 
     /** Options for a service in a rata install: a remote service's host, or
      * localhost for a local one; its port, TLS, the secret to prove,
-     * timeouts, and TCP settings. {@code rata} null means {@code $RATA}.
+     * timeouts, and TCP settings; in a cluster, which node's copy it wants,
+     * where else the service is, and its {@link #reconnectTimeout} (a
+     * service with a {@code run_in} is followed on the primary). {@code rata}
+     * null means {@code $RATA}.
      * Throws {@link RmpException} {@code invalid_argument} if there is no
      * such service, or it doesn't serve RMP. */
     public static ClientOptions forService(String name, String rata) {
@@ -48,6 +60,10 @@ public final class ClientOptions {
         o.maxMessage = ((Number) c.get("maxMessage")).longValue();
         o.nodelay = Boolean.TRUE.equals(c.get("nodelay"));
         o.tuning = c.get("tuning");
+        if (c.get("want") instanceof String w) o.want = w;
+        if (c.get("alternates") instanceof List<?> l) o.alternates.addAll(l);
+        if (c.get("minEpoch") instanceof Number n) o.minEpoch = n.longValue();
+        if (c.get("reconnectTimeout") instanceof Number n) o.reconnectTimeout = Duration.ofMillis(n.longValue());
         return o;
     }
 
@@ -124,6 +140,39 @@ public final class ClientOptions {
         return this;
     }
 
+    /** In a cluster, which node's copy of the service to connect to:
+     * {@code "primary"} (a server that says its node isn't PRIMARY is
+     * refused), {@code "local"} (the one connected to, whatever its
+     * node's state), {@code "any"}, or null (say nothing). Throws
+     * {@link IllegalArgumentException} for another value. */
+    public ClientOptions want(String want) {
+        if (want != null && !List.of("primary", "local", "any").contains(want)) {
+            throw new IllegalArgumentException("want must be primary, local, any, or null, not '" + want + "'");
+        }
+        this.want = want;
+        return this;
+    }
+
+    /** Follow the primary: when the connection ends, or a reply says
+     * {@code not_primary}, the client connects again to whichever place
+     * serves as the primary, and new requests wait up to {@code d}
+     * meanwhile (then fail with {@code no_primary}). Requests in flight
+     * when it ended fail, and are never sent again. Null: no reconnecting
+     * (the default; by name in a cluster, the service's setting). */
+    public ClientOptions reconnectTimeout(Duration d) {
+        this.reconnectTimeout = d;
+        return this;
+    }
+
+    /** Only this place's copy of the service, whatever its node's state:
+     * {@code want("local")}, no other places, no reconnecting. */
+    public ClientOptions localOnly() {
+        this.want = "local";
+        this.alternates.clear();
+        this.reconnectTimeout = null;
+        return this;
+    }
+
     String toJson() {
         Map<String, Object> m = new LinkedHashMap<>();
         m.put("host", host);
@@ -137,6 +186,10 @@ public final class ClientOptions {
         m.put("partition", partition == null ? null : String.valueOf(partition));
         m.put("nodelay", nodelay);
         m.put("tuning", tuning);
+        m.put("want", want);
+        m.put("alternates", alternates);
+        m.put("minEpoch", minEpoch);
+        m.put("reconnectTimeout", reconnectTimeout == null ? null : reconnectTimeout.toMillis());
         return Json.write(m);
     }
 }

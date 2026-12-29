@@ -98,7 +98,9 @@ pub fn standalone_doc(rata: &Rata) -> NodeState {
         role,
         writable: state.writable(),
         epoch: 0,
-        seq: saved["seq"].as_u64().unwrap_or(0),
+        // At least 1, so `node_wait` with `after` 0 always means "the
+        // state now".
+        seq: saved["seq"].as_u64().unwrap_or(0).max(1),
         since: saved["since"].as_str().unwrap_or("").to_string(),
         reason: saved["reason"].as_str().unwrap_or("").to_string(),
         services: match state.phase() {

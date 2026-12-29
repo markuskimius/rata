@@ -18,12 +18,19 @@ export interface Issue {
  * (`source`, `line`, `column`, 1-based; else null). `message` has them all:
  * "source:line:column: text (code)". */
 export declare class RataError extends Error {
-  constructor(code: string, message: string, where?: { source?: string | null; line?: number | null; column?: number | null });
+  constructor(
+    code: string,
+    message: string,
+    where?: { source?: string | null; line?: number | null; column?: number | null; warning?: boolean },
+  );
   readonly code: string;
   readonly detail: string;
   readonly source: string | null;
   readonly line: number | null;
   readonly column: number | null;
+  /** In a cluster: the node's monitor only warned, and nothing changed
+   * (the same call with `force` goes ahead). */
+  readonly warning: boolean;
 }
 
 /** An RMP failure, with a code from docs/reference/rmp-errors.md, such as

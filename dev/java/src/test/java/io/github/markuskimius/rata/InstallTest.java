@@ -27,7 +27,7 @@ import java.util.OptionalLong;
 
 /**
  * Tests for everything outside RMP: Install (an install, its services, the
- * monitor's and the scheduler's documents, and jobs) against scratch
+ * monitor's and the scheduler's documents, jobs, and the node) against scratch
  * installs running testsvc services and jobs, REX, RataTime, Json, the
  * errors, and the native library's loading. The install tests need the
  * rata, rata-cron, rata-monitor, and testsvc binaries ({@link Scratch}),
@@ -66,11 +66,15 @@ public final class InstallTest {
         String needs = Scratch.needs();
         basics();
         opening();
+        node();
         if (needs != null) {
-            for (String t : new String[] {"configuration", "services", "monitor", "jobs", "locking"}) TestKit.skip("install: " + t, needs);
+            for (String t : new String[] {"configuration", "services", "held and crashed services", "monitor", "jobs", "locking"}) {
+                TestKit.skip("install: " + t, needs);
+            }
         } else {
             configuration();
             services();
+            heldAndCrashed();
             monitorAndJobs();
             locking();
         }
@@ -328,6 +332,103 @@ public final class InstallTest {
                     eq("WEB", inst.start(List.of(), true).entries().get(0).name());
                     inst.stop(List.of(), true, null);
                     eq("unknown_service", code(() -> inst.start("nope")));
+                }
+            }
+        });
+    }
+
+    /** The node in an install without a cluster: the standalone node,
+     * always the primary; the cluster's commands refuse. (A real cluster
+     * is tested in Rust, tests/cluster.rs.) */
+    static void node() {
+        test("install: the node, without a cluster", () -> {
+            try (Scratch sc = new Scratch("node")) {
+                sc.write("service.toml", "");
+                try (Install inst = Install.open(sc.root)) {
+                    Map<String, Object> st = inst.nodeState();
+                    eq(List.of("PRIMARY", "primary", "settled", 0L, ""), List.of(st.get("state"), st.get("role"), st.get("phase"),
+                            st.get("epoch"), st.get("cluster")));
+                    check(st.get("node") instanceof String n && !n.isEmpty(), "a node name: " + st);
+                    check(inst.nodeStateJson().startsWith("{"), "JSON text");
+                    Map<String, Object> doc = inst.nodeDocument();
+                    eq(List.of(), doc.get("nodes"));
+                    eq("PRIMARY", Json.object(doc.get("node")).get("state"));
+                    check(inst.nodeDocumentJson().startsWith("{"), "JSON text");
+                    eq(Optional.empty(), inst.serviceOn(String.valueOf(st.get("node")), "PRICES"));
+
+                    // A node nothing started yet: seq 1; a wait from 0 answers at once.
+                    eq(1L, st.get("seq"));
+                    NodeChange c = inst.nodeWait(0, "PRICES", Duration.ofMillis(100));
+                    eq(List.of(false, Duration.ZERO, "PRIMARY", 1L), List.of(c.ack(), c.deadline(), c.state().get("state"), c.seq()));
+                    // Once `rata start` saved the state, a wait from 0 answers at once;
+                    // from the current seq, at the timeout.
+                    Path saved = Files.createDirectories(sc.root.resolve("work").resolve("cluster")).resolve("state.json");
+                    Files.writeString(saved, "{\"state\": \"PRIMARY\", \"seq\": 3, \"reason\": \"started (a test)\"}");
+                    long t0 = System.nanoTime();
+                    c = inst.nodeWait(0, "PRICES", Duration.ofSeconds(30));
+                    check(System.nanoTime() - t0 < Duration.ofSeconds(5).toNanos(), "waited");
+                    eq(List.of(false, Duration.ZERO, "PRIMARY", 3L, "started (a test)"),
+                            List.of(c.ack(), c.deadline(), c.state().get("state"), c.seq(), c.state().get("reason")));
+                    t0 = System.nanoTime();
+                    c = inst.nodeWait(c.seq(), null, Duration.ofMillis(300));
+                    check(System.nanoTime() - t0 >= Duration.ofMillis(250).toNanos(), "did not wait");
+                    eq(3L, c.seq());
+
+                    // The cluster's commands: not in a cluster.
+                    RataException e = thrown(() -> inst.failover(false, "a test"));
+                    eq(List.of("not_in_cluster", false), List.of(e.code(), e.warning()));
+                    check(e.getMessage().endsWith("(not_in_cluster)"), e.getMessage());
+                    eq("not_in_cluster", code(() -> inst.failover(true, null)));
+                    eq("not_in_cluster", code(() -> inst.promote(false)));
+                    eq("not_in_cluster", code(() -> inst.startNode()));
+                    eq("not_in_cluster", code(() -> inst.startNode("secondary", true)));
+                    eq("invalid_argument", code(() -> inst.startNode("boss", false)));
+                    eq("not_in_cluster", code(() -> inst.stopNode(true)));
+                    eq("not_in_cluster", code(() -> inst.reportFailure("PRICES", "a test")));
+                    eq("not_in_cluster", code(() -> inst.nodeAck("PRICES", 1)));
+                    eq("not_in_cluster", code(() -> inst.nodeAck("PRICES", 1, Map.of("replication_lag", "4 s behind"))));
+                }
+            }
+        });
+        test("install: service states", () -> {
+            eq("running", new ServiceState("A", true, List.of(1L), Optional.empty(), Optional.empty()).state());
+            eq("stopped", new ServiceState("A", false, List.of(), Optional.empty(), Optional.empty()).state());
+            for (String state : ServiceState.STATES) {
+                ServiceState st = new ServiceState("A", state, List.of(), Optional.empty(), Optional.empty());
+                eq(List.of(state.equals("running"), state.equals("running") || state.equals("held")), List.of(st.running(), st.ok()));
+            }
+            eq(List.of("running", "stopped", "held", "crashed"), ServiceState.STATES);
+            check(TestKit.throwsA(IllegalArgumentException.class,
+                    () -> new ServiceState("A", "gone", List.of(), Optional.empty(), Optional.empty())), "an unknown state");
+        });
+    }
+
+    static void heldAndCrashed() {
+        test("install: held and crashed services", () -> {
+            try (Scratch sc = new Scratch("crashed")) {
+                sc.write("service.toml", "[[service]]\nname = \"WEB\"\nstart = " + sc.svc("WEB") + "\n\n"
+                        + "[[service]]\nname = \"VIP\"\nstart = " + sc.svc("VIP") + "\nrun_in = [\"primary\"]\n");
+                sc.started.add("WEB");
+                try (Install inst = Install.open(sc.root)) {
+                    eq("started", inst.start("WEB").entries().get(0).outcome());
+                    // Killed from outside rata: crashed.
+                    long pid = inst.status("WEB").get(0).pids().get(0);
+                    ProcessHandle.of(pid).orElseThrow().destroyForcibly();
+                    long end = System.nanoTime() + Duration.ofSeconds(10).toNanos();
+                    while (inst.status("WEB").get(0).running() && System.nanoTime() < end) Thread.sleep(100);
+                    ServiceState web = inst.status("WEB").get(0);
+                    eq(List.of("crashed", false, false), List.of(web.state(), web.running(), web.ok()));
+                    // A clean stop clears it.
+                    inst.stop("WEB");
+                    eq("stopped", inst.status("WEB").get(0).state());
+
+                    // VIP runs only as the primary: on a secondary it is held, not an error.
+                    eq("stopped", inst.status("VIP").get(0).state());
+                    Path cluster = Files.createDirectories(sc.root.resolve("work").resolve("cluster"));
+                    Files.writeString(cluster.resolve("state.json"), "{\"state\": \"SECONDARY\"}");
+                    ServiceState vip = inst.status("VIP").get(0);
+                    eq(List.of("held", false, true), List.of(vip.state(), vip.running(), vip.ok()));
+                    eq("SECONDARY", inst.nodeState().get("state"));
                 }
             }
         });

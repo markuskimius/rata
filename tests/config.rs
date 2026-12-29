@@ -429,8 +429,8 @@ fn rmp_errors() {
             "also needs port",
         ),
         (
-            err("[[service]]\nname = \"R\"\nhost = [\"a\", \"b\"]\nport = 1\n"),
-            "one host",
+            err("[[service]]\nname = \"R\"\nhost = [\"a\", \"b:x\"]\nport = 1\n"),
+            "the port must be 1 to 65535",
         ),
         (err("host = \"\"\n"), "host can't be empty"),
         (err("bogus = 1\n"), "unknown field `bogus`"),
@@ -513,4 +513,35 @@ fn cluster_keys() {
     assert!(e.contains("only for services rata runs"), "{e}");
     let e = err("[[service]]\nname = \"L\"\nstart = \"l\"\nnode = \"NY1\"\n");
     assert!(e.contains("only for remote services"), "{e}");
+}
+
+#[test]
+fn a_remote_service_can_have_several_hosts() {
+    let cfg = parse(
+        r#"
+[[service]]
+name = "PRICES"
+host = ["ny1.example.com", "ny2.example.com:7870", "[::1]:7871", "::1"]
+port = 7770
+"#,
+    )
+    .unwrap();
+    let r = &cfg.remotes[0];
+    assert_eq!((r.host.as_str(), r.port), ("ny1.example.com", 7770));
+    assert_eq!(
+        r.places,
+        vec![
+            ("ny1.example.com".to_string(), 7770),
+            ("ny2.example.com".to_string(), 7870),
+            ("::1".to_string(), 7871),
+            ("::1".to_string(), 7770),
+        ]
+    );
+    let e = err(r#"
+[[service]]
+name = "PRICES"
+host = ["ny1:0"]
+port = 7770
+"#);
+    assert!(e.contains("the port must be 1 to 65535"), "{e}");
 }

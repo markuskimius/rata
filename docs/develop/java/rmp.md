@@ -1,7 +1,7 @@
-# 61. RMP in Java
+# 73. RMP in Java
 
 <!-- nav -->
-[← 60. Evaluating REX](rex.md) · [Contents](../../README.md) · [62. The PRICES example →](../rmp/prices.md)
+[← 72. Evaluating REX](rex.md) · [Contents](../../README.md) · [74. The PRICES example →](../rmp/prices.md)
 <!-- /nav -->
 
 RMP is one feature of rata's Java library, rata-dev, for Java 17 and
@@ -196,6 +196,7 @@ public static void main(String[] args) throws IOException {
     List<String> argv = List.of(args);
     boolean direct = argv.contains("--direct");
     try (Client client = direct ? connectDirect(Integer.parseInt(argv.get(argv.indexOf("--direct") + 1))) : connect()) {
+        showNode(client);
         showPrice(client, "AAPL");
         showPrice(client, "XYZ");
         setPrice(client, "AAPL", new BigDecimal("250.0"), argv.contains("--yes"));
@@ -594,6 +595,57 @@ Then `rata secret $RATA/core/private/prices.secret`, `rata install`, and
 `rata start PRICES`. `rmp test PRICES status` and `rata status -v PRICES`
 show its status.
 
+## In a cluster
+
+In a [cluster](../rmp/following-the-primary.md), a client connected by
+name to a service with a `run_in`, such as PRICES with `run_in =
+["primary"]`, follows the primary: `ClientOptions.forService` sets
+`want("primary")`, lists the service's other nodes as places to try, and
+sets `reconnectTimeout`. `Client.connect` tries each place until one says
+it is PRIMARY, and `client.node()` says which answered: a `NodeInfo`
+(`cluster()`, `node()`, `state()`, `epoch()`, `primary()`), or empty when
+the service isn't in a cluster:
+
+<!-- example: dev/examples/java/PricesClient.java#node -->
+```java
+/** Which node's copy of PRICES answers, in a cluster. */
+static void showNode(Client client) {
+    Optional<NodeInfo> node = client.node();
+    if (node.isPresent()) {
+        NodeInfo n = node.get();
+        System.out.println("PRICES on " + n.node() + " (" + n.state() + ", epoch " + n.epoch() + ")");
+    } else {
+        System.out.println("PRICES isn't in a cluster");
+    }
+}
+```
+
+A client that follows the primary (`client.follows()`) does so across
+failovers: when its connection ends, or a reply says `not_primary`, it
+connects again on a thread of its own; requests in flight fail and are
+never sent again, and new ones wait up to the reconnect timeout (then
+`no_primary`). Options written out choose for themselves:
+`want("primary")`, `want("local")` (the copy connected to, whatever its
+node's state), `want("any")`, or `want(null)` (say nothing, the
+default); `reconnectTimeout(d)` to follow the primary, or null not to;
+and `localOnly()`, this node's copy only, with no other places and no
+reconnecting.
+
+A server started with `ServerOptions.forService` in a cluster install
+follows its node's state, reports it to clients, and refuses those that
+want the primary while its node isn't. A topic that only the primary may
+serve says so with `server.primaryOnly(name)`, after it is added and
+before `start()`; on any other node, the network thread answers
+`not_primary` itself, and the handler isn't called:
+
+<!-- example: dev/examples/java/PricesServer.java#primary-only -->
+```java
+// In a cluster, only the primary's copy changes prices: on any other
+// node, `set` answers `not_primary`, and a client that follows the
+// primary connects to it. Outside a cluster, this changes nothing.
+server.primaryOnly("set");
+```
+
 ## API summary
 
 | | |
@@ -605,9 +657,11 @@ show its status.
 | `client.status()`, `client.statusAsync()` | The service's `ServiceStatus` |
 | `client.challenged()`, `client.close()` | Whether it proved a secret; close (or use try-with-resources) |
 | `new ClientOptions(host, port)` `.trustDefault(dir)` `.trust(ca)` `.plain()` `.secret(s)` `.requestTimeout(d)` …, `ClientOptions.forService(name[, rata])` | How to connect |
+| `opts.want(w)`, `opts.reconnectTimeout(d)`, `opts.localOnly()`; `client.node()`, `client.follows()` | In a cluster: which node's copy, following the primary; which node answered (a `NodeInfo`) |
 | `new Server(options)`, `server.start()`, `server.close()`, `server.port(i)`, `server.addresses()` | Run a server |
 | `server.topic(name, handler)`, `server.slowTopic(name, handler)` | Register a handler: `Request` → value or `Reply` |
 | `server.status(handler)`, `server.slowStatus(handler)` | Register the status handler: `() → ServiceStatus` |
+| `server.primaryOnly(name)` | In a cluster: a topic only the primary serves |
 | `new ServerOptions()` `.service(n)` `.server(program)` `.listen(addr…)` `.tls(cert, key)` `.secret(name, s)` `.workers(n)` `.maxInflight(n)` `.busyPoll(on)` …, `ServerOptions.forService(name[, rata])` | How to serve |
 | `req.content()`, `req.contentJson()`, `req.ignore()`, `req.secret()`, `req.peer()`, `req.connection()`, `req.checks()` | The request, in a handler |
 | `checks.warn(code, msg[, detail])`, `checks.error(code, msg[, detail])`, `checks.add(issue)`, `checks.finish()` | Collect problems; null or the reply |
@@ -621,5 +675,5 @@ show its status.
 | `Rata.VERSION` (also `Rmp.VERSION`) | This library's version |
 
 <!-- nav -->
-[← 60. Evaluating REX](rex.md) · [Contents](../../README.md) · [62. The PRICES example →](../rmp/prices.md)
+[← 72. Evaluating REX](rex.md) · [Contents](../../README.md) · [74. The PRICES example →](../rmp/prices.md)
 <!-- /nav -->

@@ -93,12 +93,15 @@ export class IdGen {
 
 /** Client options for a service in a rata install (default: $RATA): a
  * remote service's host, or localhost for a local one; its port, TLS, the
- * secret to prove, and timeouts. Throws RmpError invalid_argument if there
+ * secret to prove, and timeouts; in a cluster, also which node's copy it
+ * wants (`want`), where else it is (`alternates`), and, following the
+ * primary, `reconnectTimeout`. Throws RmpError invalid_argument if there
  * is no such service, or it doesn't serve RMP. */
 export function clientOptionsForService(name, rata) {
   const o = JSON.parse(call(() => native.clientSettings(rata == null ? null : String(rata), String(name))));
   const { tuning, ...shown } = o;
-  if (shown.secret == null) delete shown.secret;
+  for (const k of ['secret', 'want', 'reconnectTimeout']) if (shown[k] == null) delete shown[k];
+  if (!shown.alternates?.length) delete shown.alternates;
   return Object.defineProperty(shown, BASE, { value: tuning, enumerable: true });
 }
 
@@ -126,7 +129,9 @@ export class Client {
     const settings = {
       host: opts.host, port: opts.port, tls: opts.tls, ownCaDir: opts.ownCaDir ?? null, secret: opts.secret ?? null,
       connectTimeout: opts.connectTimeout, requestTimeout: opts.requestTimeout, maxMessage: opts.maxMessage,
-      partition: opts.partition ?? null, nodelay: opts.nodelay !== false, tuning: opts[BASE] ?? null,
+      partition: opts.partition ?? null, nodelay: opts.nodelay !== false, want: opts.want ?? null,
+      alternates: opts.alternates == null ? null : [...opts.alternates].map((a) => ({ host: a.host, port: a.port })),
+      reconnectTimeout: opts.reconnectTimeout ?? null, tuning: opts[BASE] ?? null,
     };
     c.#attach(await wait(native.clientConnect(JSON.stringify(settings), (ev) => c.#event(ev))));
     return c;
@@ -160,8 +165,36 @@ export class Client {
     return this.#n ? this.#n.challenged : false;
   }
 
+  /** In a cluster, the node of the server connected to, as of its
+   * connection: {cluster, node, state (such as "PRIMARY"), epoch,
+   * primary}; null outside a cluster. */
+  get node() {
+    const n = this.#n?.node();
+    return n == null ? null : JSON.parse(n);
+  }
+
+  /** Whether the client follows the primary (in a cluster, by name, to a
+   * service with run_in; or with `reconnectTimeout`): when its connection
+   * ends, or a reply says not_primary, it connects again to whichever
+   * node is PRIMARY. Requests in flight then reject, and new ones wait for
+   * the new connection, up to `reconnectTimeout` (then no_primary). */
+  get follows() {
+    return this.#n ? this.#n.follows : false;
+  }
+
   #event(ev) {
-    if (ev.code != null) return this.#fail(new RmpError(ev.code, ev.message ?? ''));
+    if (ev.code != null) {
+      const err = new RmpError(ev.code, ev.message ?? '');
+      if (ev.request == null) return this.#fail(err);
+      // One request's failure, in a client that follows the primary.
+      const w = this.#byId.get(ev.request);
+      if (w) {
+        this.#byId.delete(ev.request);
+        clearTimeout(w.timer);
+        w.reject(err);
+      }
+      return;
+    }
     const reply = toReply(ev.reply);
     if (ev.request != null) {
       const w = this.#byId.get(ev.request);
@@ -352,6 +385,7 @@ export function defaultServerName() {
 export class Server {
   #opts;
   #topics = new Map();
+  #primaryOnly = new Set();
   #n = null;
   #addrs = [];
 
@@ -374,6 +408,19 @@ export class Server {
     if (this.#topics.has(name)) throw new RmpError('invalid_argument', `topic '${name}' is already defined`);
     if (typeof handler !== 'function') throw new RmpError('invalid_argument', `the handler of '${name}' is not a function`);
     this.#topics.set(name, handler);
+    return this;
+  }
+
+  /** In a cluster, answer the topic `name` (added already) only while
+   * the server's node is PRIMARY: on any other node it gets not_primary,
+   * and its handler isn't called; a client that follows the primary
+   * reconnects when it gets that. Outside a cluster (a server that
+   * follows no node: one whose options didn't come from
+   * `optionsForService` in a cluster install), this changes nothing. */
+  primaryOnly(name) {
+    if (this.#n) throw new RmpError('invalid_argument', 'the server was already started; mark topics before start()');
+    if (!this.#topics.has(name)) throw new RmpError('invalid_argument', `no topic '${name}' to make primary-only`);
+    this.#primaryOnly.add(name);
     return this;
   }
 
@@ -403,7 +450,8 @@ export class Server {
       busyPoll: o.busyPoll === true,
     };
     const n = new native.NativeServer();
-    call(() => n.start(JSON.stringify(settings), base ? base.native : null, [...this.#topics.keys()], (r) => this.#dispatch(r)));
+    const topics = [...this.#topics.keys()];
+    call(() => n.start(JSON.stringify(settings), base ? base.native : null, topics, [...this.#primaryOnly], (r) => this.#dispatch(r)));
     this.#n = n;
     this.#addrs = n.addrs();
     return this;

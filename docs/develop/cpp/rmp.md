@@ -1,7 +1,7 @@
-# 46. RMP in C++
+# 55. RMP in C++
 
 <!-- nav -->
-[← 45. Evaluating REX](rex.md) · [Contents](../../README.md) · [47. Getting started with Python →](../python/getting-started.md)
+[← 54. Evaluating REX](rex.md) · [Contents](../../README.md) · [56. Getting started with Python →](../python/getting-started.md)
 <!-- /nav -->
 
 RMP, the rata messaging protocol, is one of librata's features, and
@@ -202,6 +202,7 @@ int main(int argc, char** argv) {
     }
     try {
         Client client = direct ? connect_direct(static_cast<uint16_t>(direct)) : connect_by_name();
+        show_node(client);
         show_price(client, "AAPL");
         show_price(client, "XYZ");
         set_price(client, "AAPL", 250.0, confirmed);
@@ -590,6 +591,50 @@ PRICES  running  20125
 - **The shared library** must be found without your shell's environment;
   see [Getting started with C++](getting-started.md).
 
+## In a cluster
+
+In a [cluster](../rmp/following-the-primary.md), a client connected by
+name to a service with a `run_in`, such as PRICES with `run_in =
+["primary"]`, follows the primary: `Client::connect_service` wants the
+copy on the PRIMARY node and tries each node the service is on until one
+says it is PRIMARY. `client.node()` says which answered, a `NodeInfo`
+(`cluster`, `node`, `state`, `epoch`), or nothing when the server isn't
+in a cluster:
+
+<!-- example: dev/examples/cpp/prices_client.cpp#node -->
+```cpp
+// Which node's copy of PRICES answers, in a cluster.
+void show_node(const Client& client) {
+    if (auto n = client.node()) {
+        std::cout << "PRICES on " << n->node << " (" << n->state << ", epoch " << n->epoch << ")\n";
+    } else {
+        std::cout << "PRICES isn't in a cluster\n";
+    }
+}
+```
+
+When the connection ends, or a request gets `not_primary`, the client
+connects again at its next request: requests in flight fail and are
+never sent again, and the next one waits up to the service's
+`reconnect_timeout` (then `no_primary`). With options built by hand,
+`ClientOptions::want` says which copy to connect to (`"primary"`,
+`"local"`, the copy on this node whatever its state, or `"any"`), and
+`.reconnect_timeout(ms)` turns reconnecting on.
+
+A server whose options come from `ServerOptions::for_service` in a
+cluster install follows its node's state, reports it to clients, and
+refuses those that want the primary while its node isn't. A topic that
+only the primary may serve says so with `server.primary_only`, once the
+topic is added and before the server starts:
+
+<!-- example: dev/examples/cpp/prices.cpp#primary-only -->
+```cpp
+// In a cluster, only the primary's copy changes prices: on any other
+// node, `set` answers `not_primary`, and a client that follows the
+// primary connects to it. Outside a cluster, this changes nothing.
+server.primary_only("set");
+```
+
 ## API summary
 
 | | |
@@ -598,11 +643,14 @@ PRICES  running  20125
 | `client.request(topic, json, {ignore…})`, `try_request(…)` | Send and wait: a `Reply` |
 | `client.send(topic, id, json, {ignore…})`, `client.recv()` | Several in flight; replies in any order |
 | `client.status()`, `try_status()` | The service's `ServiceStatus` |
+| `client.node()` | In a cluster: the server's node, a `NodeInfo` (`cluster`, `node`, `state`, `epoch`); nothing outside a cluster |
 | `reply.status()`, `content()`, `issues()`, `id()`, `topic()` | A reply |
 | `ClientOptions(host, port)`, `.trust_default(dir)`, `.trust_file(ca)`, `.plain()`, `.secret(text)`, `.timeouts(c, r)`, `.partition(p)` | How to connect |
+| `.want("primary")`, `.reconnect_timeout(ms)` | In a cluster: which node's copy; follow the primary |
 | `Server(options)`, `server.start()`, `server.port()`, `server.stop()` | Run a server; stop, or destroying it, stops it |
 | `server.topic(name, handler, slow = false)` | Register a handler: `(const Request&, Response&)` |
 | `server.status(handler, slow = false)` | Register the status handler: `(StatusResponse&)` |
+| `server.primary_only(topic)` | In a cluster: a topic only the primary serves |
 | `ServerOptions(service)`, `ServerOptions::for_service(name)`, `.listen(addr)`, `.program(name)`, `.tls_files(cert, key)`, `.secret(name, text)`, `.limits(…)`, `.workers(n)`, `.busy_poll(on)`, `.handshake_timeout(ms)` | How to serve |
 | `req.content()`, `id()`, `topic()`, `secret()`, `ignored(code)` | The request, in a handler |
 | `res.warn(code, msg, detail)`, `res.error(…)`, `res.proceed()`, `res.ok(json)` | Collect problems; answer |
@@ -613,5 +661,5 @@ PRICES  running  20125
 | `rata::version()`, `RATA_VERSION_STRING` | The library's version, and the header's |
 
 <!-- nav -->
-[← 45. Evaluating REX](rex.md) · [Contents](../../README.md) · [47. Getting started with Python →](../python/getting-started.md)
+[← 54. Evaluating REX](rex.md) · [Contents](../../README.md) · [56. Getting started with Python →](../python/getting-started.md)
 <!-- /nav -->

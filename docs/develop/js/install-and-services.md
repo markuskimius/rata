@@ -1,7 +1,7 @@
-# 53. The install and its services
+# 63. The install and its services
 
 <!-- nav -->
-[← 52. Getting started with JavaScript](getting-started.md) · [Contents](../../README.md) · [54. The monitor and jobs →](monitor-and-jobs.md)
+[← 62. Getting started with JavaScript](getting-started.md) · [Contents](../../README.md) · [64. The monitor and jobs →](monitor-and-jobs.md)
 <!-- /nav -->
 
 A Node program can work with a rata install as rata's own commands do:
@@ -127,10 +127,13 @@ async function status(inst) {
 
 Names are given as an array (or any iterable), or one name as a string;
 none means every service, in the configuration's order. Each state has
-the service's `name`, `running` (and `state`, `'running'` or
-`'stopped'`), the `pids` of the processes that match it, `uptime`, how
-long the first has been running in seconds (null when stopped), and its
-newest `log` file.
+the service's `name`, `running`, `state` (`'running'`, `'stopped'`,
+`'crashed'`, or `'held'`, as [`rata
+status`](../../services/starting-and-stopping.md#rata-status) shows
+them: `'held'` is a service the node's role keeps stopped in a cluster),
+the `pids` of the processes that match it, `uptime`, how long the first
+has been running in seconds (null when stopped), and its newest `log`
+file.
 
 `inst.statusDocument()` resolves with the document `rata status --json`
 prints: the same, plus what each running service with a port reports on
@@ -186,7 +189,8 @@ name, or the lock). Otherwise it resolves with a `Report`: an iterable of
 entries (also `report.entries`, an array, and `report.length`), one per
 service and action, each a `ReportEntry` with the `action` (`'start'` or
 `'stop'`), an `outcome` (`started`, `already_running`, `unmatched`,
-`start_failed`, `stopped`, `not_running`, `stop_failed`, `skipped`), a
+`start_failed`, `stopped`, `not_running`, `stop_failed`, `skipped`,
+`held`: in a cluster, its `run_in` leaves out the node's role), a
 `message` in the commands' words, the `pids`, and a start's new `log`
 file. `report.ok` is true when no service failed, as the commands' exit
 status 0 is.
@@ -241,5 +245,5 @@ nope: unknown service "nope" (configured: RATA_MONITOR, WEB_API, WORKER, CACHE) 
 | `RataError` (`code`, `message`, `detail`, `source`, `line`, `column`) | Every failure |
 
 <!-- nav -->
-[← 52. Getting started with JavaScript](getting-started.md) · [Contents](../../README.md) · [54. The monitor and jobs →](monitor-and-jobs.md)
+[← 62. Getting started with JavaScript](getting-started.md) · [Contents](../../README.md) · [64. The monitor and jobs →](monitor-and-jobs.md)
 <!-- /nav -->

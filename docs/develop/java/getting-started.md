@@ -1,7 +1,7 @@
-# 57. Getting started with Java
+# 68. Getting started with Java
 
 <!-- nav -->
-[← 56. RMP in JavaScript](../js/rmp.md) · [Contents](../../README.md) · [58. The install and its services →](install-and-services.md)
+[← 67. RMP in JavaScript](../js/rmp.md) · [Contents](../../README.md) · [69. The install and its services →](install-and-services.md)
 <!-- /nav -->
 
 rata-dev for Java is rata's library for Java 17 and later, part of
@@ -344,5 +344,5 @@ examples, in
   every language.
 
 <!-- nav -->
-[← 56. RMP in JavaScript](../js/rmp.md) · [Contents](../../README.md) · [58. The install and its services →](install-and-services.md)
+[← 67. RMP in JavaScript](../js/rmp.md) · [Contents](../../README.md) · [69. The install and its services →](install-and-services.md)
 <!-- /nav -->

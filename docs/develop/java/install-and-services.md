@@ -1,7 +1,7 @@
-# 58. The install and its services
+# 69. The install and its services
 
 <!-- nav -->
-[← 57. Getting started with Java](getting-started.md) · [Contents](../../README.md) · [59. The monitor and jobs →](monitor-and-jobs.md)
+[← 68. Getting started with Java](getting-started.md) · [Contents](../../README.md) · [70. The monitor and jobs →](monitor-and-jobs.md)
 <!-- /nav -->
 
 A Java program can work with a rata install as rata's own commands do:
@@ -142,7 +142,7 @@ static int status(Install inst) {
             long up = st.uptime().orElseThrow().toSeconds();
             System.out.printf("%-14s running  pid %d, up %ds%n", st.name(), st.pids().get(0), up);
         } else {
-            System.out.printf("%-14s stopped%n", st.name());
+            System.out.printf("%-14s %s%n", st.name(), st.state()); // stopped, held, or crashed
         }
     }
     return 0;
@@ -151,10 +151,20 @@ static int status(Install inst) {
 
 Names are given as arguments, or as a `Collection`; none means every
 service, in the configuration's order. Each `ServiceState` has the
-service's `name()`, `running()` (and `state()`, `"running"` or
-`"stopped"`), the `pids()` of the processes that match it, `uptime()`, how
-long the first has been running (an `Optional<Duration>`, empty when
-stopped), and its newest `log()` file.
+service's `name()`, its `state()`, the `pids()` of the processes that
+match it, `uptime()`, how long the first has been running (an
+`Optional<Duration>`, empty when it isn't), and its newest `log()` file.
+The state is one of `ServiceState.STATES`:
+
+- **`"running"`**: a process matches it (`running()` is true).
+- **`"stopped"`**: none does.
+- **`"held"`**: none does, because the node's role keeps it stopped (its
+  `run_in` leaves the role out, in a [cluster](cluster.md)). Not an error.
+- **`"crashed"`**: none does, and rata started it and didn't stop it: it
+  ended without a clean stop. A clean stop (`inst.stop`) clears it.
+
+`ok()` is true for `"running"` and `"held"`, the states that are as they
+should be.
 
 `inst.statusDocument()` returns the document `rata status --json`
 prints, parsed (a `Map`, read by the library's [JSON reader](rmp.md#sending-requests)),
@@ -215,7 +225,8 @@ name, or the lock). Otherwise it returns a `Report`: an `Iterable` of
 `report.size()`), one per service and action, each with the `action()`
 (`"start"` or `"stop"`), an `outcome()` (`started`, `already_running`,
 `unmatched`, `start_failed`, `stopped`, `not_running`, `stop_failed`,
-`skipped`), a `message()` in the commands' words, the `pids()`, and a
+`skipped`, `held`: in a cluster, its `run_in` leaves out the node's
+role), a `message()` in the commands' words, the `pids()`, and a
 start's new `log()` file. `report.ok()` is true when no service failed,
 as the commands' exit status 0 is.
 
@@ -262,12 +273,12 @@ nope: unknown service "nope" (configured: RATA_MONITOR, WEB_API, WORKER, CACHE) 
 | `inst.root()`, `inst.path(name)` | Its folders and files (`Install.PATH_NAMES`) |
 | `inst.services()`, `inst.service(name)` | The services rata runs: `Service` (`name`, `description`, `start`, `port`, `explicitStart`, `explicitStop`) |
 | `inst.remotes()`, `inst.remote(name)` | Remote services: `Remote` (`name`, `description`, `host`, `port`) |
-| `inst.status(names…)` | Which services are running: `ServiceState` (`name`, `running`, `state`, `pids`, `uptime`, `log`) |
+| `inst.status(names…)` | Which services are running: `ServiceState` (`name`, `state`, `running`, `ok`, `pids`, `uptime`, `log`; `ServiceState.STATES`) |
 | `inst.statusDocument(names…)`, `inst.statusDocumentJson(names…)` | What `rata status --json` prints |
 | `inst.start(names…)`, `inst.start(names, all)`, `inst.stop(names, all, timeout)`, `inst.restart(…)` | Act on services, as the commands do |
 | `Report` (`entries`, `size`, `ok`; iterable), `ReportEntry` (`action`, `name`, `outcome`, `message`, `pids`, `log`, `ok`) | What they did |
 | `RataException` (`code`, `getMessage`, `detail`, `source`, `line`, `column`) | Every failure |
 
 <!-- nav -->
-[← 57. Getting started with Java](getting-started.md) · [Contents](../../README.md) · [59. The monitor and jobs →](monitor-and-jobs.md)
+[← 68. Getting started with Java](getting-started.md) · [Contents](../../README.md) · [70. The monitor and jobs →](monitor-and-jobs.md)
 <!-- /nav -->

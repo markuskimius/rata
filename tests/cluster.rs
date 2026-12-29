@@ -295,6 +295,42 @@ fn start_failover_and_promote() {
     assert_eq!(v["node"]["state"], "TERTIARY");
     assert_eq!(v["cluster"]["primary"]["node"], "NY1");
 
+    // The cluster port serves exactly the topics Part V documents.
+    let map: Value = serde_json::from_str(
+        &std::fs::read_to_string(a.root().join("work/cfg/cluster.json")).unwrap(),
+    )
+    .unwrap();
+    let port = map["nodes"]["NY1"]["port"].as_u64().unwrap();
+    let out = Command::cargo_bin("rmp")
+        .unwrap()
+        .env("RATA", a.root())
+        .args([
+            "test",
+            &format!("localhost:{port}"),
+            "info",
+            "--plain",
+            "--json",
+        ])
+        .output()
+        .unwrap();
+    let info: Value = serde_json::from_slice(&out.stdout).unwrap();
+    let mut served: Vec<String> = info["topics"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|t| t.as_str().unwrap().to_string())
+        .collect();
+    served.sort();
+    let mut want: Vec<String> = ["status", "ping", "info"]
+        .iter()
+        .chain(rata::cluster::topics::PEER_TOPICS)
+        .chain(rata::cluster::topics::CONTROL_TOPICS)
+        .chain(rata::cluster::topics::READ_TOPICS)
+        .map(|t| t.to_string())
+        .collect();
+    want.sort();
+    assert_eq!(served, want);
+
     // Promotion is refused while there is a secondary.
     let (code, _, err) = c.run(&["promote"]);
     assert_eq!(code, 3, "{err}");
@@ -485,6 +521,26 @@ fn clients_follow_the_primary() {
         "written"
     );
 
+    // A client in an install outside the cluster, with PRICES as a
+    // remote service on both nodes' hosts, follows the primary too.
+    let p1 = map["nodes"]["NY1"]["services"]["PRICES"].as_u64().unwrap();
+    let p2 = map["nodes"]["NY2"]["services"]["PRICES"].as_u64().unwrap();
+    let outside = tempfile::tempdir().unwrap();
+    std::fs::create_dir_all(outside.path().join("work/cfg")).unwrap();
+    std::fs::write(
+        outside.path().join("work/cfg/service.toml"),
+        format!(
+            "[[service]]\nname = \"PRICES\"\nhost = [\"localhost:{p2}\", \"localhost:{p1}\"]\nport = {p2}\ncert = false\n"
+        ),
+    )
+    .unwrap();
+    let rata_out = rata::env::Rata::from_path(outside.path()).unwrap();
+    let o = ClientOptions::for_service_in(&rata_out, "PRICES").unwrap();
+    assert_eq!(o.want, Some(Want::Primary));
+    assert!(o.reconnect_timeout.is_some());
+    let far = SharedClient::connect(o).unwrap();
+    assert_eq!(node_of(&far).unwrap(), "NY1");
+
     // Fail over: PRICES moves to NY2, NY1's QUOTES keeps running but
     // closes the clients that wanted the primary. Both clients end up on
     // NY2, with nothing but their requests in flight lost.
@@ -493,7 +549,11 @@ fn clients_follow_the_primary() {
     b.wait_state("PRIMARY");
     a.wait_state("FAILED");
     assert_eq!(a.service_state("QUOTES"), "running");
-    for (what, c) in [("PRICES", &prices), ("QUOTES", &quotes)] {
+    for (what, c) in [
+        ("PRICES", &prices),
+        ("QUOTES", &quotes),
+        ("far PRICES", &far),
+    ] {
         let deadline = Instant::now() + Duration::from_secs(30);
         loop {
             match node_of(c) {
@@ -519,6 +579,7 @@ fn clients_follow_the_primary() {
     );
     prices.close();
     quotes.close();
+    far.close();
 }
 
 #[test]
@@ -684,4 +745,27 @@ fn the_node_example() {
     assert_eq!(code, 0, "{err}");
     assert_eq!(out, "reported: alert\n");
     assert_eq!(b.state(), "PRIMARY");
+}
+
+#[test]
+fn check_warns_when_the_monitor_would_stop_with_the_node() {
+    let nodes = cluster(&[("NY1", "primary"), ("NY2", "secondary")]);
+    let a = &nodes[0];
+    let (code, out, err) = a.run(&["check"]);
+    assert_eq!(code, 0, "{out}{err}");
+    assert!(!out.contains("must keep running"), "{out}");
+    let cfg = a.root().join("core/cfg/service.toml");
+    let text = std::fs::read_to_string(&cfg).unwrap();
+    std::fs::write(
+        &cfg,
+        text.replacen("explicit_stop = true\nport = \"+67\"", "port = \"+67\"", 1),
+    )
+    .unwrap();
+    assert_eq!(a.run(&["install"]).0, 0);
+    let (_, out, err) = a.run(&["check"]);
+    assert!(
+        format!("{out}{err}")
+            .contains("must keep running when the node stops: set explicit_stop = true"),
+        "{out}{err}"
+    );
 }

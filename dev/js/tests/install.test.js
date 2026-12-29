@@ -187,6 +187,70 @@ describe('services', { skip }, () => {
   });
 });
 
+describe('the node', { skip }, () => {
+  // An install without a cluster: the node is always the primary, and
+  // the node's commands reject with not_in_cluster.
+  test('without a cluster', async () => {
+    const sc = new Scratch('node');
+    try {
+      sc.write('service.toml', `[[service]]\nname = "WEB"\nstart = ${sc.svc('WEB')}\nport = 7770\n`);
+      const inst = Install.open(sc.root);
+      const st = await inst.nodeState();
+      assert.deepEqual([st.cluster, st.state, st.phase, st.role, st.epoch, st.writable], ['', 'PRIMARY', 'settled', 'primary', 0, true]);
+      const doc = await inst.nodeDocument();
+      assert.deepEqual(doc.nodes, []);
+      assert.equal(doc.node.state, 'PRIMARY');
+      assert.equal(await inst.serviceOn(st.node, 'WEB'), null);
+
+      // A wait with after 0 answers at once, with the state now.
+      const t = Date.now();
+      const w = await inst.nodeWait({ after: 0, service: 'WEB', timeout: 200 });
+      assert.ok(Date.now() - t < 5000, `${Date.now() - t} ms`);
+      assert.deepEqual([w.state, w.seq, w.ack, w.deadline_ms], ['PRIMARY', st.seq, false, 0]);
+
+      const notInCluster = (e) => e instanceof RataError && e.code === 'not_in_cluster' && e.warning === false;
+      await assert.rejects(inst.failover(), notInCluster);
+      await assert.rejects(inst.failover({ force: true, reason: 'test' }), notInCluster);
+      await assert.rejects(inst.startNode({ role: 'secondary' }), notInCluster);
+      await assert.rejects(inst.stopNode({ failover: true }), notInCluster);
+      await assert.rejects(inst.promote(), notInCluster);
+      await assert.rejects(inst.nodeAck('WEB', st.seq, [{ code: 'lag', message: '4 s behind' }, ['x', 'y']]), notInCluster);
+      await assert.rejects(inst.reportFailure('WEB', 'the feed is gone'), notInCluster);
+      await assert.rejects(inst.startNode({ role: 'boss' }), { code: 'invalid_argument' });
+      await assert.rejects(inst.nodeWait({ after: -1 }), { code: 'invalid_argument' });
+    } finally {
+      sc.close();
+    }
+  });
+
+  test('services held by the role, and crashed ones', async () => {
+    const sc = new Scratch('held');
+    try {
+      sc.write(
+        'service.toml',
+        `[[service]]\nname = "SPARE"\nstart = ${sc.svc('SPARE')}\nrun_in = ["secondary"]\n\n`
+          + `[[service]]\nname = "SHORT"\nstart = ${sc.svc('SHORT', '--exit-after', '2')}\n`,
+      );
+      sc.started = ['SHORT'];
+      const inst = Install.open(sc.root);
+      // Standalone, the node is the primary: SPARE runs only on a secondary.
+      assert.deepEqual((await inst.status('SPARE')).map((s) => [s.state, s.running]), [['held', false]]);
+      // SHORT ends by itself after rata started it: crashed.
+      assert.equal((await inst.start('SHORT')).entries[0].outcome, 'started', sc.logs());
+      const deadline = Date.now() + 20000;
+      let short;
+      for (;;) {
+        [short] = await inst.status('SHORT');
+        if (short.state !== 'running' || Date.now() > deadline) break;
+        await new Promise((r) => setTimeout(r, 200));
+      }
+      assert.deepEqual([short.state, short.running, short.pids], ['crashed', false, []]);
+    } finally {
+      sc.close();
+    }
+  });
+});
+
 describe('monitor and jobs', { skip }, () => {
   test('monitor documents', async () => {
     const sc = new Scratch('mon');

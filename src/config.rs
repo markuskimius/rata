@@ -250,8 +250,35 @@ pub struct Remote {
     pub port_offset: Option<u16>,
     /// The cluster node the service runs on, if the entry names one.
     pub node: Option<String>,
+    /// Every place the service may be, `host` and `port` first: with
+    /// `host = [...]`, a service in a cluster whose clients follow its
+    /// primary among them.
+    pub places: Vec<(String, u16)>,
     /// The entry's own RMP settings.
     pub rmp: RmpSettings,
+}
+
+/// A remote `host` entry: `HOST`, or `HOST:PORT` (`[V6]:PORT` for an
+/// IPv6 address with a port; a bare IPv6 address has no port).
+fn place_of(entry: &str, port: u16) -> std::result::Result<(String, u16), String> {
+    let split = if let Some(rest) = entry.strip_prefix('[') {
+        rest.split_once("]:").map(|(h, p)| (h.to_string(), p))
+    } else if entry.matches(':').count() == 1 {
+        entry.split_once(':').map(|(h, p)| (h.to_string(), p))
+    } else {
+        None
+    };
+    match split {
+        None => Ok((entry.trim_matches(['[', ']']).to_string(), port)),
+        Some((h, p)) => {
+            let n: u16 = p
+                .parse()
+                .ok()
+                .filter(|n| *n > 0)
+                .ok_or_else(|| format!("'{entry}': the port must be 1 to 65535"))?;
+            Ok((h, n))
+        }
+    }
 }
 
 /// What a service's `cert` says.
@@ -1008,12 +1035,6 @@ impl Config {
                     ));
                 };
                 let host = svc_host.expect("parsed above");
-                if host.len() != 1 {
-                    return Err(invalid(
-                        h.span(),
-                        format!("service \"{name}\": a remote service has one host"),
-                    ));
-                }
                 let Some(port) = port else {
                     return Err(invalid(
                         s.name.span(),
@@ -1049,13 +1070,20 @@ impl Config {
                     ));
                 }
                 let rmp = parse_settings(s.settings(), Scope::Remote, name)?;
+                let places = host
+                    .iter()
+                    .map(|e| place_of(e, port))
+                    .collect::<std::result::Result<Vec<_>, _>>()
+                    .map_err(|e| invalid(h.span(), format!("service \"{name}\": host: {e}")))?;
+                let (first_host, first_port) = places[0].clone();
                 remotes.push(Remote {
                     name: name.clone(),
                     description: s.description.as_ref().map(|d| d.get_ref().clone()),
-                    host: host.into_iter().next().expect("one host"),
-                    port,
+                    host: first_host,
+                    port: first_port,
                     port_offset,
                     node,
+                    places,
                     rmp,
                 });
                 continue;

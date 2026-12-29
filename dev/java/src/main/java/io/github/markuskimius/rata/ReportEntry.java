@@ -12,7 +12,7 @@ import java.util.Optional;
  * @param name the service's name
  * @param outcome {@code started}, {@code already_running}, {@code unmatched},
  *     {@code start_failed}, {@code stopped}, {@code not_running},
- *     {@code stop_failed}, or {@code skipped}
+ *     {@code stop_failed}, {@code skipped}, or {@code held}
  * @param message what happened, in one line, as rata's commands say it
  * @param pids the processes (the started one first, for a start)
  * @param log a start's new log file

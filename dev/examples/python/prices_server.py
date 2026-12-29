@@ -75,6 +75,13 @@ def make_server(options: ServerOptions, prices: Prices | None = None) -> Server:
         return {"symbol": symbol, "price": value}
     # [/doc]
 
+    # [doc: primary-only]
+    # In a cluster, only the primary's copy changes prices: on any other
+    # node, `set` answers `not_primary`, and a client that follows the
+    # primary connects to it. Outside a cluster, this changes nothing.
+    server.primary_only("set")
+    # [/doc]
+
     # [doc: report]
     @server.topic("report", slow=True)
     def report(req: Request) -> dict[str, Any]:

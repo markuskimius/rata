@@ -45,7 +45,7 @@ public final class Services {
                 long up = st.uptime().orElseThrow().toSeconds();
                 System.out.printf("%-14s running  pid %d, up %ds%n", st.name(), st.pids().get(0), up);
             } else {
-                System.out.printf("%-14s stopped%n", st.name());
+                System.out.printf("%-14s %s%n", st.name(), st.state()); // stopped, held, or crashed
             }
         }
         return 0;

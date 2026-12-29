@@ -1,7 +1,7 @@
-# 32. Getting started with Rust
+# 39. Getting started with Rust
 
 <!-- nav -->
-[← 31. Developing with rata](../overview.md) · [Contents](../../README.md) · [33. The rata crate →](crate.md)
+[← 38. Developing with rata](../overview.md) · [Contents](../../README.md) · [40. The rata crate →](crate.md)
 <!-- /nav -->
 
 This chapter sets up a Rust project that uses rata, and ends with a
@@ -291,5 +291,5 @@ builds it for the features your project turns on, offline.
 - [RMP in Rust](rmp.md): a complete service, PRICES, and its clients.
 
 <!-- nav -->
-[← 31. Developing with rata](../overview.md) · [Contents](../../README.md) · [33. The rata crate →](crate.md)
+[← 38. Developing with rata](../overview.md) · [Contents](../../README.md) · [40. The rata crate →](crate.md)
 <!-- /nav -->

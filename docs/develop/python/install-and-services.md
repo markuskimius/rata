@@ -1,7 +1,7 @@
-# 48. The install and its services
+# 57. The install and its services
 
 <!-- nav -->
-[← 47. Getting started with Python](getting-started.md) · [Contents](../../README.md) · [49. The monitor and jobs →](monitor-and-jobs.md)
+[← 56. Getting started with Python](getting-started.md) · [Contents](../../README.md) · [58. The monitor and jobs →](monitor-and-jobs.md)
 <!-- /nav -->
 
 A Python program can work with a rata install as rata's own commands do:
@@ -109,16 +109,25 @@ def status(inst: rata.Install) -> int:
         if st.running:
             print(f"{st.name:<14} running  pid {st.pids[0]}, up {st.uptime}s")
         else:
-            print(f"{st.name:<14} stopped")
+            print(f"{st.name:<14} {st.state}")  # stopped, held, or crashed
     return 0
 ```
 
 Names are given as a list, or one name as a string; none means every
 service, in the configuration's order. Each `rata.ServiceState` has the
-service's `name`, `running` (and `state`, `"running"` or `"stopped"`),
-the `pids` of the processes that match it, `uptime`, how long the first
-has been running in seconds (None when stopped), and its newest `log`
-file.
+service's `name`, its `state`, the `pids` of the processes that match
+it, `uptime`, how long the first has been running in seconds (None when
+it isn't), and its newest `log` file. The state is one of `rata.State`:
+
+- **`"running"`**: a process matches it (`running` is True).
+- **`"stopped"`**: none does.
+- **`"held"`**: none does, because the node's role keeps it stopped (its
+  `run_in` leaves the role out, in a [cluster](cluster.md)). Not an error.
+- **`"crashed"`**: none does, and rata started it and didn't stop it: it
+  ended without a clean stop. A clean stop (`inst.stop`) clears it.
+
+`ok` is True for `"running"` and `"held"`, the states that are as they
+should be.
 
 `inst.status_document()` returns, as a dict, the document `rata status
 --json` prints: the same, plus what each running service with a port
@@ -172,7 +181,8 @@ the lock). Otherwise it returns a `rata.Report`: a list of entries, one
 per service and action, each a `rata.ReportEntry` with the `action`
 (`"start"` or `"stop"`), an `outcome` (`started`, `already_running`,
 `unmatched`, `start_failed`, `stopped`, `not_running`, `stop_failed`,
-`skipped`), a `message` in the commands' words, the `pids`, and a start's
+`skipped`, `held`: in a cluster, its `run_in` leaves out the node's
+role), a `message` in the commands' words, the `pids`, and a start's
 new `log` file. `report.ok` is true when no service failed, as the
 commands' exit status 0 is.
 
@@ -220,12 +230,12 @@ nope: unknown service "nope" (configured: RATA_MONITOR, WEB_API, WORKER, CACHE) 
 | `inst.root`, `inst.path(name)` | Its folders and files (`rata.PathName`) |
 | `inst.services()`, `inst.service(name)` | The services rata runs: `rata.Service` (`name`, `description`, `start`, `port`, `explicit_start`, `explicit_stop`) |
 | `inst.remotes()`, `inst.remote(name)` | Remote services: `rata.Remote` (`name`, `description`, `host`, `port`) |
-| `inst.status(names=None)` | Which services are running: `rata.ServiceState` (`name`, `running`, `state`, `pids`, `uptime`, `log`) |
+| `inst.status(names=None)` | Which services are running: `rata.ServiceState` (`name`, `state`, a `rata.State`, `running`, `ok`, `pids`, `uptime`, `log`) |
 | `inst.status_document(names=None)` | What `rata status --json` prints, as a dict |
 | `inst.start(names=None, all=False)`, `inst.stop(…, timeout=None)`, `inst.restart(…)` | Act on services, as the commands do |
 | `rata.Report` (`entries`, `ok`; iterable), `rata.ReportEntry` (`action`, `name`, `outcome`, `message`, `pids`, `log`, `ok`) | What they did |
-| `rata.Error` (`code`, `message` and `detail`, `source`, `line`, `column`; `str(e)` the whole line) | Every failure |
+| `rata.Error` (`code`, `message` and `detail`, `source`, `line`, `column`, `warning`; `str(e)` the whole line) | Every failure |
 
 <!-- nav -->
-[← 47. Getting started with Python](getting-started.md) · [Contents](../../README.md) · [49. The monitor and jobs →](monitor-and-jobs.md)
+[← 56. Getting started with Python](getting-started.md) · [Contents](../../README.md) · [58. The monitor and jobs →](monitor-and-jobs.md)
 <!-- /nav -->

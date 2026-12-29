@@ -66,6 +66,31 @@ public final class Native {
 
     public static native boolean installJobStop(long id, String name);
 
+    // ---------------------------------------------------------------- the node
+
+    public static native String installNodeState(long id);
+
+    public static native String installNodeDocument(long id);
+
+    /** {state, ack, deadline_ms}. */
+    public static native String installNodeWait(long id, long after, String service, double timeoutSeconds);
+
+    /** {@code warnings}: code, message, code, message, … */
+    public static native void installNodeAck(long id, String service, long seq, String[] warnings);
+
+    public static native String installReportFailure(long id, String service, String reason);
+
+    public static native String installStartNode(long id, String role, boolean force);
+
+    public static native String installStopNode(long id, boolean failover);
+
+    public static native String installFailover(long id, boolean force, String reason);
+
+    public static native String installPromote(long id, boolean force);
+
+    /** {host, port}, or null. */
+    public static native String installServiceOn(long id, String node, String service);
+
     // ---------------------------------------------------------------- rex
 
     public static native long rexNew();
@@ -151,8 +176,13 @@ public final class Native {
 
     public static native void clientClose(long id);
 
+    /** {cluster, node, state, epoch, primary}, or null outside a cluster. */
+    public static native String clientNode(long id);
+
+    public static native boolean clientFollows(long id);
+
     /** Returns the server's id. */
-    public static native long serverStart(String optionsJson, long baseId, String[] topics);
+    public static native long serverStart(String optionsJson, long baseId, String[] topics, String[] primaryOnly);
 
     /** {token, connection, topic, id, content, secret, peer, ignore...}, or null once stopped. */
     public static native String[] serverNext(long id);

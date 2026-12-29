@@ -2,8 +2,8 @@
 //!
 //! It wraps the `rata` crate, so Python programs get the same code as
 //! rata's own commands: a rata install and its services, the monitor's and
-//! the scheduler's documents and jobs, REX, the rata datetime format, and
-//! RMP. The Python package around it (`python/rata`) turns what this
+//! the scheduler's documents and jobs, the node in a cluster, REX, the rata
+//! datetime format, and RMP. The Python package around it (`python/rata`) turns what this
 //! returns (tuples and JSON text) into Python classes and values; this
 //! module is not an API of its own.
 //!
@@ -38,6 +38,8 @@ pub(crate) struct Fail {
     pub(crate) column: Option<u32>,
     /// Raised as `RmpError` rather than `Error`.
     pub(crate) rmp: bool,
+    /// In a cluster: the monitor only warned, and nothing changed.
+    pub(crate) warning: bool,
 }
 
 pub(crate) fn fail(code: &str, message: impl Into<String>) -> Fail {
@@ -48,6 +50,7 @@ pub(crate) fn fail(code: &str, message: impl Into<String>) -> Fail {
         line: None,
         column: None,
         rmp: false,
+        warning: false,
     }
 }
 
@@ -67,6 +70,9 @@ impl From<rata_rs::Error> for Fail {
         }
         if let rata_rs::Error::ConfigInvalid { path, .. } = &e {
             f.source = Some(path.display().to_string());
+        }
+        if let rata_rs::Error::Cluster { warning, .. } = &e {
+            f.warning = *warning;
         }
         f
     }
@@ -110,7 +116,14 @@ impl Fail {
     pub(crate) fn into_py(self, py: Python<'_>) -> PyErr {
         match error_class(py, self.rmp) {
             Ok(cls) => {
-                match cls.call1((self.code, self.message, self.source, self.line, self.column)) {
+                match cls.call1((
+                    self.code,
+                    self.message,
+                    self.source,
+                    self.line,
+                    self.column,
+                    self.warning,
+                )) {
                     Ok(e) => PyErr::from_value(e),
                     Err(e) => e,
                 }

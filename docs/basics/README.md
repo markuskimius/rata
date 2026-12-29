@@ -60,7 +60,7 @@ answer requests over RMP, which [Part III](../rmp/README.md) explains.
 - [11. Configuring the monitor](../monitoring/configuring.md)
   <br>[Sampling](../monitoring/configuring.md#sampling) · [What is recorded](../monitoring/configuring.md#what-is-recorded) · [Several installs on one machine](../monitoring/configuring.md#several-installs-on-one-machine) · [Checking the file](../monitoring/configuring.md#checking-the-file) · [Serving the status over RMP](../monitoring/configuring.md#serving-the-status-over-rmp) · [Where the files go, and for how long](../monitoring/configuring.md#where-the-files-go-and-for-how-long) · [Older installs and upgrades](../monitoring/configuring.md#older-installs-and-upgrades)
 - [12. Health checks](../monitoring/health-checks.md)
-  <br>[Levels](../monitoring/health-checks.md#levels) · [A first check](../monitoring/health-checks.md#a-first-check) · [Metrics](../monitoring/health-checks.md#metrics) · [Choosing items](../monitoring/health-checks.md#choosing-items) · [Thresholds](../monitoring/health-checks.md#thresholds) · [Services](../monitoring/health-checks.md#services) · [The `service.status` check](../monitoring/health-checks.md#the-servicestatus-check) · [Jobs](../monitoring/health-checks.md#jobs) · [The system status](../monitoring/health-checks.md#the-system-status) · [Stale data](../monitoring/health-checks.md#stale-data) · [When the monitor starts](../monitoring/health-checks.md#when-the-monitor-starts)
+  <br>[Levels](../monitoring/health-checks.md#levels) · [A first check](../monitoring/health-checks.md#a-first-check) · [Metrics](../monitoring/health-checks.md#metrics) · [Choosing items](../monitoring/health-checks.md#choosing-items) · [Thresholds](../monitoring/health-checks.md#thresholds) · [Services](../monitoring/health-checks.md#services) · [The `service.status` check](../monitoring/health-checks.md#the-servicestatus-check) · [Jobs](../monitoring/health-checks.md#jobs) · [Clusters](../monitoring/health-checks.md#clusters) · [The system status](../monitoring/health-checks.md#the-system-status) · [Stale data](../monitoring/health-checks.md#stale-data) · [When the monitor starts](../monitoring/health-checks.md#when-the-monitor-starts)
 - [13. Notifications and the heartbeat](../monitoring/notifications.md)
   <br>[A first notifier](../monitoring/notifications.md#a-first-notifier) · [Which changes: `on`](../monitoring/notifications.md#which-changes-on) · [Waiting: `notify_grace`](../monitoring/notifications.md#waiting-notify_grace) · [How the command runs](../monitoring/notifications.md#how-the-command-runs) · [What the command gets](../monitoring/notifications.md#what-the-command-gets) · [The subject](../monitoring/notifications.md#the-subject) · [The heartbeat](../monitoring/notifications.md#the-heartbeat) · [Testing](../monitoring/notifications.md#testing)
 - [14. The CSV files](../monitoring/csv-files.md)
@@ -81,6 +81,22 @@ answer requests over RMP, which [Part III](../rmp/README.md) explains.
   <br>[A rule](../archive/rules.md#a-rule) · [Ages](../archive/rules.md#ages) · [Patterns](../archive/rules.md#patterns) · [Which rule handles a file](../archive/rules.md#which-rule-handles-a-file) · [Moving to an archive](../archive/rules.md#moving-to-an-archive) · [The default rules](../archive/rules.md#the-default-rules) · [Checking the rules](../archive/rules.md#checking-the-rules)
 - [19. Running rata archive](../archive/running.md)
   <br>[Trying the rules first](../archive/running.md#trying-the-rules-first) · [When to run it](../archive/running.md#when-to-run-it) · [Safe to interrupt](../archive/running.md#safe-to-interrupt) · [The lock](../archive/running.md#the-lock) · [Exit status](../archive/running.md#exit-status)
+
+*[Clusters](../clusters/README.md)*
+
+- [20. Roles and states](../clusters/roles-and-states.md)
+  <br>[The states](../clusters/roles-and-states.md#the-states) · [Default roles and ranks](../clusters/roles-and-states.md#default-roles-and-ranks) · [Epochs](../clusters/roles-and-states.md#epochs) · [How a node moves between states](../clusters/roles-and-states.md#how-a-node-moves-between-states) · [The state document](../clusters/roles-and-states.md#the-state-document)
+- [21. Setting up a cluster](../clusters/setting-up.md)
+  <br>[cluster.toml](../clusters/setting-up.md#clustertoml) · [The cluster port](../clusters/setting-up.md#the-cluster-port) · [RATA_MONITOR](../clusters/setting-up.md#rata_monitor) · [Ports and base ports](../clusters/setting-up.md#ports-and-base-ports) · [Two nodes on one machine](../clusters/setting-up.md#two-nodes-on-one-machine)
+- [22. Starting and stopping a node](../clusters/starting-and-stopping.md)
+  <br>[Starting](../clusters/starting-and-stopping.md#starting) · [When the other nodes don't answer](../clusters/starting-and-stopping.md#when-the-other-nodes-dont-answer) · [Stopping](../clusters/starting-and-stopping.md#stopping) · [Starting after a crash](../clusters/starting-and-stopping.md#starting-after-a-crash)
+- [23. Failing over](../clusters/failover.md)
+  <br>[rata failover](../clusters/failover.md#rata-failover) · [Warnings and --force](../clusters/failover.md#warnings-and---force) · [Failing over automatically](../clusters/failover.md#failing-over-automatically) · [After a failover](../clusters/failover.md#after-a-failover)
+- [24. Promoting a tertiary](../clusters/promotion.md)
+- [25. Services and jobs in a cluster](../clusters/services-and-jobs.md)
+  <br>[Which services run](../clusters/services-and-jobs.md#which-services-run) · [Services that follow the state](../clusters/services-and-jobs.md#services-that-follow-the-state) · [Clients](../clusters/services-and-jobs.md#clients) · [Jobs](../clusters/services-and-jobs.md#jobs)
+- [26. Watching a cluster](../clusters/watching.md)
+  <br>[rata node](../clusters/watching.md#rata-node) · [rata mon](../clusters/watching.md#rata-mon) · [Health checks](../clusters/watching.md#health-checks) · [History](../clusters/watching.md#history) · [When something is wrong](../clusters/watching.md#when-something-is-wrong)
 <!-- /part-contents -->
 
 <!-- nav -->

@@ -89,6 +89,19 @@ const BOOK: &[(Kind, &str, Option<&str>, &[Group])] = &[
                 Some("archive/README.md"),
                 &["archive/rules.md", "archive/running.md"],
             ),
+            (
+                "Clusters",
+                Some("clusters/README.md"),
+                &[
+                    "clusters/roles-and-states.md",
+                    "clusters/setting-up.md",
+                    "clusters/starting-and-stopping.md",
+                    "clusters/failover.md",
+                    "clusters/promotion.md",
+                    "clusters/services-and-jobs.md",
+                    "clusters/watching.md",
+                ],
+            ),
         ],
     ),
     (
@@ -148,6 +161,7 @@ const BOOK: &[(Kind, &str, Option<&str>, &[Group])] = &[
                     "develop/c/getting-started.md",
                     "develop/c/install-and-services.md",
                     "develop/c/monitor-and-jobs.md",
+                    "develop/c/cluster.md",
                     "develop/c/rex.md",
                     "develop/c/rmp.md",
                 ],
@@ -159,6 +173,7 @@ const BOOK: &[(Kind, &str, Option<&str>, &[Group])] = &[
                     "develop/cpp/getting-started.md",
                     "develop/cpp/install-and-services.md",
                     "develop/cpp/monitor-and-jobs.md",
+                    "develop/cpp/cluster.md",
                     "develop/cpp/rex.md",
                     "develop/cpp/rmp.md",
                 ],
@@ -170,6 +185,7 @@ const BOOK: &[(Kind, &str, Option<&str>, &[Group])] = &[
                     "develop/python/getting-started.md",
                     "develop/python/install-and-services.md",
                     "develop/python/monitor-and-jobs.md",
+                    "develop/python/cluster.md",
                     "develop/python/rex.md",
                     "develop/python/rmp.md",
                 ],
@@ -181,6 +197,7 @@ const BOOK: &[(Kind, &str, Option<&str>, &[Group])] = &[
                     "develop/js/getting-started.md",
                     "develop/js/install-and-services.md",
                     "develop/js/monitor-and-jobs.md",
+                    "develop/js/cluster.md",
                     "develop/js/rex.md",
                     "develop/js/rmp.md",
                 ],
@@ -192,6 +209,7 @@ const BOOK: &[(Kind, &str, Option<&str>, &[Group])] = &[
                     "develop/java/getting-started.md",
                     "develop/java/install-and-services.md",
                     "develop/java/monitor-and-jobs.md",
+                    "develop/java/cluster.md",
                     "develop/java/rex.md",
                     "develop/java/rmp.md",
                 ],
@@ -209,6 +227,7 @@ const BOOK: &[(Kind, &str, Option<&str>, &[Group])] = &[
                     "develop/rmp/status.md",
                     "develop/rmp/testing.md",
                     "develop/rmp/running-under-rata.md",
+                    "develop/rmp/following-the-primary.md",
                 ],
             ),
         ],
@@ -234,6 +253,9 @@ const BOOK: &[(Kind, &str, Option<&str>, &[Group])] = &[
                 "reference/rex-errors.md",
                 "reference/rmp-protocol.md",
                 "reference/rmp-errors.md",
+                "reference/monitor-topics.md",
+                "reference/cron-topics.md",
+                "reference/cluster-messages.md",
             ],
         )],
     ),
@@ -270,6 +292,7 @@ const IN_CODE: &[(&str, &str)] = &[
     ("develop/rmp/status.md", "Status"),
     ("develop/rmp/testing.md", "Testing"),
     ("develop/rmp/running-under-rata.md", "Running under rata"),
+    ("develop/rmp/following-the-primary.md", "In a cluster"),
 ];
 
 /// Pages under docs/ that are not in the book: stubs left where a page
@@ -299,6 +322,7 @@ const SECTIONS: &[&str] = &[
     "TLS and secrets",
     "Testing",
     "Running under rata",
+    "In a cluster",
     "API summary",
 ];
 

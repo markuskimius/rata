@@ -1,5 +1,6 @@
 """A rata install: its folders, its services, their status, starting and
-stopping them, and the monitor's and the scheduler's documents and jobs."""
+stopping them, the monitor's and the scheduler's documents and jobs, and
+the node in a cluster."""
 
 from __future__ import annotations
 
@@ -48,8 +49,19 @@ Outcome = Literal[
     "not_running",
     "stop_failed",
     "skipped",
+    "held",
 ]
 """What happened to one service in a start, stop, or restart."""
+
+State = Literal["running", "stopped", "held", "crashed"]
+"""A service's state, as `rata status` shows it: `held` is not running
+because the node's role keeps it stopped (its `run_in` leaves the role
+out), which is as it should be; `crashed` is not running although rata
+started it and didn't stop it."""
+
+Role = Literal["primary", "secondary", "tertiary"]
+"""A cluster node's role."""
+
 
 def _names(names: str | Iterable[str] | None) -> list[str]:
     if names is None:
@@ -91,7 +103,9 @@ class ServiceState:
     topic's answer is `rata.rmp.ServiceStatus`.)"""
 
     name: str
-    running: bool
+    state: State
+    """`running`, `stopped`, `held` (kept stopped by the node's role), or
+    `crashed` (it ended without being stopped)."""
     pids: list[int]
     """The processes that match it."""
     uptime: int | None
@@ -100,8 +114,15 @@ class ServiceState:
     """Its newest log file, or None."""
 
     @property
-    def state(self) -> Literal["running", "stopped"]:
-        return "running" if self.running else "stopped"
+    def running(self) -> bool:
+        """Whether it is running."""
+        return self.state == "running"
+
+    @property
+    def ok(self) -> bool:
+        """Whether it is as it should be: running, or held by the node's
+        role (as `rata status`'s exit status counts it)."""
+        return self.state in ("running", "held")
 
 
 @dataclass(frozen=True)
@@ -212,7 +233,7 @@ class Install:
         """Which services are running (the ones named, or all), from the
         running processes, as `rata status` shows them. It asks no service
         anything; `status_document` does."""
-        return [ServiceState(*s) for s in self._i.status(_names(names))]
+        return [ServiceState(n, st, p, u, lg) for n, st, p, u, lg in self._i.status(_names(names))]
 
     def status_document(self, names: str | Iterable[str] | None = None) -> dict[str, Any]:
         """The document `rata status --json` prints: each service's state,
@@ -290,6 +311,88 @@ class Install:
         wait until its end is recorded. Returns whether it stopped one."""
         return self._i.job_stop(name)
 
+    # ------------------------------------------------------------ the node in a cluster
+    #
+    # Each call but service_on talks to this node's monitor on the cluster
+    # port (on loopback, with the cluster's TLS and secret), and raises
+    # `rata.Error` `monitor_down` when it can't reach it, or with the
+    # monitor's code when it refuses (`warning` set when it only warned).
+    # Without a cluster, the node is always the primary: node_state and
+    # node_wait give that, node_document lists no other node, and the
+    # node's commands raise `not_in_cluster`.
+
+    def node_state(self) -> dict[str, Any]:
+        """The node's state document: `node`, `state` (such as `PRIMARY`),
+        `role` (`primary`, `secondary`, `tertiary`, or None), `phase`,
+        `epoch`, `seq`, `since`, `reason`, `peers`, and more."""
+        doc: dict[str, Any] = json.loads(self._i.node_state())
+        return doc
+
+    def node_document(self) -> dict[str, Any]:
+        """What `rata node --json` prints: `node`, the node's state
+        document, and `nodes`, a row per node of the cluster (none without
+        a cluster)."""
+        doc: dict[str, Any] = json.loads(self._i.node_document())
+        return doc
+
+    def node_wait(self, after: int = 0, service: str | None = None, timeout: float = 60.0) -> dict[str, Any]:
+        """Wait for the state document's `seq` to pass `after` (0: answer
+        at once), up to `timeout` seconds; then the document, changed or
+        not, with `ack` (True when `service`, which has `state = "ack"`,
+        must acknowledge it with `node_ack`) and `deadline_ms` (how long the
+        monitor waits for that). Releases the GIL while it waits."""
+        doc: dict[str, Any] = json.loads(self._i.node_wait(after, service, timeout))
+        return doc
+
+    def node_ack(self, service: str, seq: int, warnings: Iterable[tuple[str, str]] = ()) -> None:
+        """Acknowledge the state `seq` for `service`: it is ready in it.
+        On a secondary, `warnings` (code and message pairs, such as
+        replication lag) say why it shouldn't take over now: a `rata
+        failover` without `--force` then stops with them."""
+        self._i.node_ack(service, seq, [(c, m) for c, m in warnings])
+
+    def report_failure(self, service: str, reason: str) -> dict[str, Any]:
+        """Report that `service` failed in a way only a failover fixes. The
+        answer's `action` says what the monitor did: `failover`, `alert` (a
+        primary with no secondary to hand over to stays PRIMARY), `failed`
+        (any other node goes to FAILED), or `none` (already stopped or
+        failed)."""
+        doc: dict[str, Any] = json.loads(self._i.report_failure(service, reason))
+        return doc
+
+    def start_node(self, role: Role | None = None, force: bool = False) -> dict[str, Any]:
+        """Start the node, as `rata start` without names does in a cluster
+        (`role` as `--primary`, `--secondary`, or `--tertiary`), starting
+        RATA_MONITOR first if needed: the node's state document once it has
+        started."""
+        doc: dict[str, Any] = json.loads(self._i.start_node(role, force))
+        return doc
+
+    def stop_node(self, failover: bool = False) -> dict[str, Any]:
+        """Stop the node, as `rata stop` without names does in a cluster
+        (`rata stop --failover` with `failover`)."""
+        doc: dict[str, Any] = json.loads(self._i.stop_node(failover))
+        return doc
+
+    def failover(self, force: bool = False, reason: str | None = None) -> dict[str, Any]:
+        """Fail over, as `rata failover [--force] [--reason TEXT]`: the
+        monitor's answer, whose `primary` names the new primary. A warning
+        (nothing changed) raises `rata.Error` with `warning` set."""
+        doc: dict[str, Any] = json.loads(self._i.failover(force, reason))
+        return doc
+
+    def promote(self, force: bool = False) -> dict[str, Any]:
+        """Make this TERTIARY the SECONDARY, as `rata promote [--force]`."""
+        doc: dict[str, Any] = json.loads(self._i.promote(force))
+        return doc
+
+    def service_on(self, node: str, service: str) -> tuple[str, int] | None:
+        """Where `service` runs on `node` (names as in `cluster.toml`, any
+        case): its host and port, from `work/cfg/cluster.json`. None if the
+        node or the service (with a port) isn't there, or the install isn't
+        in a cluster."""
+        return self._i.service_on(node, service)
+
 
 __all__ = [
     "Error",
@@ -301,6 +404,8 @@ __all__ = [
     "Remote",
     "Report",
     "ReportEntry",
+    "Role",
     "Service",
     "ServiceState",
+    "State",
 ]

@@ -1,7 +1,7 @@
-# 24. TOML templates
+# 31. TOML templates
 
 <!-- nav -->
-[← 23. Functions](functions.md) · [Contents](../README.md) · [25. Errors →](errors.md)
+[← 30. Functions](functions.md) · [Contents](../README.md) · [32. Errors →](errors.md)
 <!-- /nav -->
 
 `rata install` renders each `$RATA/*/cfg/*.toml` (other than `work/cfg`)
@@ -361,5 +361,5 @@ while it runs.
 using `${RATA}`, which is replaced when the service starts.
 
 <!-- nav -->
-[← 23. Functions](functions.md) · [Contents](../README.md) · [25. Errors →](errors.md)
+[← 30. Functions](functions.md) · [Contents](../README.md) · [32. Errors →](errors.md)
 <!-- /nav -->

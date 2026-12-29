@@ -1,7 +1,7 @@
-# 23. Functions
+# 30. Functions
 
 <!-- nav -->
-[← 22. Operators, names, and scope](operators-and-scope.md) · [Contents](../README.md) · [24. TOML templates →](templates.md)
+[← 29. Operators, names, and scope](operators-and-scope.md) · [Contents](../README.md) · [31. TOML templates →](templates.md)
 <!-- /nav -->
 
 ## Writing a function
@@ -149,5 +149,5 @@ map([1], fn(a, b) { a })                                    → rex.type.argumen
 A call may spread an array into its arguments: `max(...xs)`.
 
 <!-- nav -->
-[← 22. Operators, names, and scope](operators-and-scope.md) · [Contents](../README.md) · [24. TOML templates →](templates.md)
+[← 29. Operators, names, and scope](operators-and-scope.md) · [Contents](../README.md) · [31. TOML templates →](templates.md)
 <!-- /nav -->

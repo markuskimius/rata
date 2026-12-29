@@ -4,7 +4,8 @@
 //! install, with its client run against it, and monitor_status (the
 //! getting-started chapters' first program) asking it for its status.
 //! Then the programs of the chapters on the install and its services, the
-//! monitor and jobs, and REX (services, jobs, rex), and the test programs
+//! monitor and jobs, the node in a cluster, and REX (services, jobs, node,
+//! rex), and the test programs
 //! tests/c/library.c and tests/cpp/library.cpp, in a scratch install with
 //! services, a monitor, and jobs.
 //! monitor_status is built as the chapters build it, against the prefix
@@ -402,6 +403,7 @@ fn under_rata(lang: &Lang) {
     };
     let out = run(&[]);
     for want in [
+        "PRICES isn't in a cluster\n",
         "AAPL: 187.5\n",
         "XYZ: error: no price for XYZ (unknown_symbol)\n",
         "AAPL: warn: AAPL moves 33%, from 187.5 to 250 (big_move)\n",
@@ -510,6 +512,7 @@ fn library_examples(lang: &Lang) {
     let services = lang.build(&["services"], "services");
     let jobs = lang.build(&["jobs"], "jobs");
     let rex = lang.build(&["rex"], "rex");
+    let node = lang.build(&["node"], "node");
     let library = common::compile(
         &[&format!("tests/{}/library.{}", lang.ext, lang.ext)],
         lang.cpp,
@@ -599,6 +602,46 @@ fn library_examples(lang: &Lang) {
         run(&rex, &["1 +"], 1),
         "expr:1:4: expected an expression, found the end (rex.syntax.token)\n"
     );
+
+    // The node: standalone, as tests/cluster.rs runs Rust's node example
+    // without a cluster.
+    let out = run(&node, &[], 0);
+    assert!(
+        out.ends_with(" is PRIMARY (epoch 0, settled)\n") && out.lines().count() == 1,
+        "{out}"
+    );
+    assert_eq!(run(&node, &["where", "PRICES"], 0), "not in a cluster\n");
+    for args in [
+        &["failover"][..],
+        &["failover", "--force"],
+        &["fail", "PRICES", "disk gone"],
+    ] {
+        let out = sc.run(&node, args);
+        assert_eq!(out.status.code(), Some(1), "{args:?}: {}", text(&out));
+        assert!(
+            String::from_utf8_lossy(&out.stderr).ends_with(" (not_in_cluster)\n"),
+            "{args:?}: {}",
+            text(&out)
+        );
+    }
+    // As `rata start` leaves it: PRIMARY, seq 2.
+    let state = sc.root.join("work/cluster");
+    fs::create_dir_all(&state).unwrap();
+    fs::write(
+        state.join("state.json"),
+        "{\"state\": \"PRIMARY\", \"previous\": \"STARTING_PRIMARY\", \"seq\": 2, \
+         \"reason\": \"started (rata start by me)\", \"since\": \"\"}\n",
+    )
+    .unwrap();
+    let out = run(&node, &["watch", "PRICES", "1"], 0);
+    assert!(
+        out.ends_with(" is PRIMARY (role primary): started (rata start by me)\n")
+            && out.lines().count() == 1,
+        "{out}"
+    );
+    let out = sc.run(&node, &["what"]);
+    assert_eq!(out.status.code(), Some(0));
+    assert!(text(&out).starts_with("usage: node "), "{}", text(&out));
 
     // Everything else, checked by the test program.
     run(&library, &[], 0);

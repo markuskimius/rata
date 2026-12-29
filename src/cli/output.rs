@@ -102,6 +102,17 @@ impl<'a> Printer<'a> {
 
     pub(super) fn start(&self, r: &StartReport) {
         match &r.outcome {
+            StartOutcome::Held { .. } => {
+                out!(
+                    self,
+                    "{}",
+                    self.line(
+                        &r.name,
+                        "held",
+                        &format!("({})", r.outcome.held_reason().unwrap_or_default())
+                    )
+                );
+            }
             StartOutcome::Started { pids, log } => {
                 out!(
                     self,

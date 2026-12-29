@@ -1,7 +1,7 @@
-# 47. Getting started with Python
+# 56. Getting started with Python
 
 <!-- nav -->
-[← 46. RMP in C++](../cpp/rmp.md) · [Contents](../../README.md) · [48. The install and its services →](install-and-services.md)
+[← 55. RMP in C++](../cpp/rmp.md) · [Contents](../../README.md) · [57. The install and its services →](install-and-services.md)
 <!-- /nav -->
 
 rata-dev for Python is rata's library for Python, part of rata-dev,
@@ -24,6 +24,10 @@ programs, as `librata` does for C:
 - **The monitor and jobs**: the documents `rata mon --json` and `rata job
   --json` print, and starting and stopping jobs, as `rata job` does ([The
   monitor and jobs](monitor-and-jobs.md)).
+- **The node in a cluster**: its state, waiting for it to change,
+  reporting a failure, the node's commands, as `rata node`, `rata
+  failover`, and `rata promote` do, and where a service runs on each node
+  ([The node in a cluster](cluster.md)).
 - **REX** (`rata.rex`): evaluating an expression, and rendering a TOML
   template, as `rata install` does ([Evaluating REX](rex.md)). The [rata
   datetime format](../../intro/conventions.md#the-rata-datetime-format)
@@ -295,11 +299,12 @@ The library's own tests do this for the examples, in
   install's configuration, and its services' state.
 - [The monitor and jobs](monitor-and-jobs.md): the system's health, and
   running jobs.
+- [The node in a cluster](cluster.md): the node's state and commands.
 - [Evaluating REX](rex.md): expressions and templates in a program.
 - [RMP in Python](rmp.md): a complete service, PRICES, and its clients.
 - [RMP in depth](../rmp/prices.md): the ideas behind each part,
   for every language.
 
 <!-- nav -->
-[← 46. RMP in C++](../cpp/rmp.md) · [Contents](../../README.md) · [48. The install and its services →](install-and-services.md)
+[← 55. RMP in C++](../cpp/rmp.md) · [Contents](../../README.md) · [57. The install and its services →](install-and-services.md)
 <!-- /nav -->

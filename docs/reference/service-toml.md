@@ -1,7 +1,7 @@
-# 72. service.toml
+# 85. service.toml
 
 <!-- nav -->
-[← 71. Commands](commands.md) · [Contents](../README.md) · [73. monitor.toml →](monitor-toml.md)
+[← 84. Commands](commands.md) · [Contents](../README.md) · [86. monitor.toml →](monitor-toml.md)
 <!-- /nav -->
 
 `$RATA/work/cfg/service.toml` lists the services of an install: the ones
@@ -81,7 +81,7 @@ order).
 | `explicit_start` | boolean | `false` | `true` | `rata start` and `rata restart` without names skip this service |
 | `explicit_stop` | boolean | `false` | `true` | `rata stop` and `rata restart` without names skip this service |
 | `port` | integer or `"+N"` | none | `7770` | The port the service serves RMP on (1 to 65535; RMP's default is 7767), or `"+N"`, the node's base port plus N (see [Ports](cluster-toml.md#ports)). For a remote service, the port to connect to. Two services can't share a port |
-| `host` | string or array of strings | the top-level `host` | `"prod2.example.com"` | A local service: the addresses it listens on. A remote service: the one host name or address to connect to |
+| `host` | string or array of strings | the top-level `host` | `"prod2.example.com"` | A local service: the addresses it listens on. A remote service: the host name or address to connect to; or, for a service in a [cluster](../clusters/README.md), every node's, as `HOST` or `HOST:PORT` (`[V6]:PORT`), such as `["ny1.example.com", "ny2.example.com"]`: a client then follows the primary among them (`want` defaults to `"primary"`) |
 | `node` | string | none | `"NY2"` | Remote only. The cluster node the service runs on, from `cluster.toml`: a relative `port` (`"+N"`) is resolved against that node's base port |
 | `run_in` | array of strings | every state | `["primary"]` | Local only. The roles the service runs in: `"primary"`, `"secondary"`, `"tertiary"`. In a cluster, the monitor starts and stops it as the node's role changes; a node that is stopped or failed runs only `explicit_stop` services without `run_in` |
 | `on_state` | string or array of strings | none | `"${RATA}/bin/role-hook"` | Local only. A command the monitor runs (without a shell) on every change of the node's state, with `RATA_NODE_STATE` and the other `RATA_NODE_*` variables set |
@@ -137,7 +137,7 @@ in a `[[service]]`. "Local" settings apply only to services rata runs;
 | `cpu` | integer or array of integers | none | `[2, 3]` | Local; Linux. Pin the network threads to these CPUs (0 to 1023), one per thread in order |
 | `realtime` | integer or `false` | `false` | `50` | Local; Linux. Run the network thread under `SCHED_FIFO` at this priority, 1 to 99. Needs `CAP_SYS_NICE` or an `rtprio` limit |
 | `lock_memory` | boolean | `false` | `true` | Local; Linux. Lock the service's memory so it is never paged out. Needs `CAP_IPC_LOCK` or a `memlock` limit |
-| `want` | string | in a cluster: `"primary"` for a service with a `run_in`, `"local"` for one without | `"local"` | Clients. In a [cluster](../design/cluster.md), which node's copy of the service a client by name connects to: `"primary"` (the PRIMARY node's, followed across failovers), `"local"` (this node's, whatever its state), or `"any"` (this node's if it is running, else another's). Sent to the server as `Rmp-Node-Want` |
+| `want` | string | in a cluster: `"primary"` for a service with a `run_in` or a remote one with several hosts, `"local"` for one without `run_in` | `"local"` | Clients. In a [cluster](../clusters/README.md), which node's copy of the service a client by name connects to: `"primary"` (the PRIMARY node's, followed across failovers), `"local"` (this node's, whatever its state), or `"any"` (this node's if it is running, else another's). Sent to the server as `Rmp-Node-Want` |
 | `reconnect_timeout` | duration | `"30s"` | `"10s"` | Clients. In a cluster, for a client that wants the primary: how long its new requests wait while it reconnects to the new primary, before they fail with `no_primary`. More than 0 |
 
 `cpu`, `realtime`, and `lock_memory` are an error when the service starts
@@ -199,5 +199,5 @@ line, and column. These are errors:
   TLS.
 
 <!-- nav -->
-[← 71. Commands](commands.md) · [Contents](../README.md) · [73. monitor.toml →](monitor-toml.md)
+[← 84. Commands](commands.md) · [Contents](../README.md) · [86. monitor.toml →](monitor-toml.md)
 <!-- /nav -->

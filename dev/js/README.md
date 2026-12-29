@@ -10,10 +10,14 @@ behavior as rata's own commands:
   as `rata status`, `rata start`, `rata stop`, and `rata restart` do.
 - **The monitor and jobs**: the documents `rata mon --json` and `rata job
   --json` print, and starting and stopping jobs, as `rata job` does.
+- **The node in a cluster**: its state, waiting for it to change,
+  acknowledging it, reporting a failure, and the node's commands, as `rata
+  node`, `rata failover`, and `rata promote` do.
 - **REX** (`rex`): evaluating an expression, and rendering a TOML template,
   as `rata install` does; and the rata datetime format (`datetime`).
 - **RMP**, the rata messaging protocol: a client and a server, TLS and
-  secrets, connecting to a service by its name in a rata install, and the
+  secrets, connecting to a service by its name in a rata install (in a
+  cluster, to the primary's copy, followed across failovers), and the
   `status` topic. In browsers, `rata-dev/browser` is an RMP client in plain
   JavaScript.
 
@@ -61,6 +65,7 @@ console.log(await inst.monLevel(), (await inst.monDocument()).summary);
   installing, a project, a first program; then [The install and its
   services](https://github.com/markuskimius/rata/blob/main/docs/develop/js/install-and-services.md),
   [The monitor and jobs](https://github.com/markuskimius/rata/blob/main/docs/develop/js/monitor-and-jobs.md),
+  [The node in a cluster](https://github.com/markuskimius/rata/blob/main/docs/develop/js/cluster.md),
   [Evaluating REX](https://github.com/markuskimius/rata/blob/main/docs/develop/js/rex.md), and
   [RMP in JavaScript](https://github.com/markuskimius/rata/blob/main/docs/develop/js/rmp.md), each with
   an API summary.

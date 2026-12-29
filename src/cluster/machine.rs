@@ -647,7 +647,8 @@ impl Machine {
                 role: None,
                 writable: state.writable(),
                 epoch: saved.epoch,
-                seq: saved.seq,
+                // At least 1: `node_wait` with `after` 0 is "the state now".
+                seq: saved.seq.max(1),
                 since: now.wall.clone(),
                 reason,
                 services: Services::Stopped,
@@ -943,7 +944,12 @@ impl Machine {
         if !self.peers.contains_key(&name) {
             return;
         }
-        if doc.epoch > self.ns.epoch {
+        // A new epoch is news to this node's services and their clients
+        // (it is in `Rmp-Node`): announced once the conflicts are settled
+        // below, so a stale primary never announces PRIMARY at it.
+        let seq_before = self.ns.seq;
+        let raised = doc.epoch > self.ns.epoch;
+        if raised {
             self.ns.epoch = doc.epoch;
         }
         if holds(&doc, Role::Primary) {
@@ -988,6 +994,9 @@ impl Machine {
             return;
         }
         self.conflicts(now, &peer, out);
+        if raised && self.ns.seq == seq_before {
+            self.changed(out);
+        }
     }
 
     /// A stale primary, or two secondaries: the lower epoch (or the worse

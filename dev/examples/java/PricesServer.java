@@ -96,6 +96,13 @@ public final class PricesServer {
         });
         // [/doc]
 
+        // [doc: primary-only]
+        // In a cluster, only the primary's copy changes prices: on any other
+        // node, `set` answers `not_primary`, and a client that follows the
+        // primary connects to it. Outside a cluster, this changes nothing.
+        server.primaryOnly("set");
+        // [/doc]
+
         // [doc: report]
         server.slowTopic("report", req -> {
             Thread.sleep(200); // stands for slow work: a database, a file, another service
