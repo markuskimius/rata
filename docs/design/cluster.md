@@ -58,7 +58,7 @@ names its node:
 ```toml
 # core/cfg/cluster.toml
 version = 1
-node    = "NY1"
+this_node = "NY1"
 {% include glob("*/include/cluster.toml") %}
 ```
 
@@ -91,7 +91,7 @@ base_port = 7800             # a node can override the base port
 default_role = "tertiary"
 ```
 
-- Without `node`, an install is the `[[node]]` whose `host` is one of
+- Without `this_node`, an install is the `[[node]]` whose `host` is one of
   the machine's names or addresses; more than one match is an error.
 - `default_role` defaults to `primary`.
 - **Rank** breaks ties: default role first, then order in the file.

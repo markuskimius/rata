@@ -21,7 +21,8 @@
 //! | `cron` | | [`cron`](mod@cron): scheduled jobs and the `rata-cron` binary (implies `monitor`) |
 //! | `rex` | | [`rex`](mod@rex): the rata expression language, and [`install`](mod@install) |
 //! | `rmp` | | [`rmp`](mod@rmp): the rata messaging protocol, server and client |
-//! | `cli` | yes | `cli` and the `rata` and `rmp` binaries (implies `service`, `monitor`, `archive`, `cron`, `rex`, and `rmp`) |
+//! | `cluster` | | [`cluster`]'s state machine and the monitor's part in a cluster (implies `monitor` and `rmp`) |
+//! | `cli` | yes | `cli` and the `rata` and `rmp` binaries (implies `service`, `monitor`, `archive`, `cron`, `rex`, `rmp`, and `cluster`) |
 //!
 //! Library users that do not need the CLI can turn the default off, as in
 //! `rata = { version = "0.12", default-features = false, features = ["service"] }`.
@@ -32,6 +33,7 @@
 // On docs.rs, show the feature each gated item needs.
 #![cfg_attr(docsrs, feature(doc_cfg))]
 
+pub mod cluster;
 pub mod cmdline;
 pub mod config;
 pub mod datetime;

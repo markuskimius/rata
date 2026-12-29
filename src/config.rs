@@ -54,6 +54,81 @@ pub const MAX_STOP_TIMEOUT: u64 = 3600;
 /// Longest allowed service name.
 pub const MAX_NAME_LEN: usize = 64;
 
+/// The base port of a node without a `cluster.toml` or a `base_port`.
+/// With it, today's ports are `"+67"` (the monitor), `"+68"` (the
+/// scheduler), and `"+69"` (the cluster port).
+pub const DEFAULT_BASE_PORT: u16 = 7700;
+
+/// A port as written in a config: absolute, or relative to the node's base
+/// port (`"+70"`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+pub enum PortSpec {
+    /// A port number.
+    Absolute(u16),
+    /// The node's base port plus this.
+    Offset(u16),
+}
+
+impl PortSpec {
+    /// Parse a TOML port value: a number from 1 to 65535, or a string
+    /// `"+N"`.
+    pub fn from_toml(v: &toml::Value) -> std::result::Result<PortSpec, String> {
+        match v {
+            toml::Value::Integer(i) => match u16::try_from(*i) {
+                Ok(n) if n > 0 => Ok(PortSpec::Absolute(n)),
+                _ => Err(format!("port must be from 1 to 65535 (got {i})")),
+            },
+            toml::Value::String(s) => match s.strip_prefix('+').map(str::parse::<u16>) {
+                Some(Ok(n)) => Ok(PortSpec::Offset(n)),
+                _ => Err(format!(
+                    "port must be a number, or \"+N\" for the base port plus N (got \"{s}\")"
+                )),
+            },
+            _ => Err("port must be a number, or \"+N\" for the base port plus N".into()),
+        }
+    }
+
+    /// The port, for a node whose base port is `base`.
+    pub fn resolve(self, base: u16) -> std::result::Result<u16, String> {
+        match self {
+            PortSpec::Absolute(n) => Ok(n),
+            PortSpec::Offset(n) => match base.checked_add(n) {
+                Some(p) if p > 0 => Ok(p),
+                _ => Err(format!(
+                    "base port {base} + {n} is past 65535; use a smaller offset or base_port"
+                )),
+            },
+        }
+    }
+
+    /// The offset, if the port is relative.
+    pub fn offset(self) -> Option<u16> {
+        match self {
+            PortSpec::Absolute(_) => None,
+            PortSpec::Offset(n) => Some(n),
+        }
+    }
+}
+
+/// The base ports relative ports are resolved against: this node's, and
+/// each named node's (for a remote service that names its `node`).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct BasePorts {
+    /// This node's base port.
+    pub this: u16,
+    /// Every node of the cluster, by name.
+    pub nodes: HashMap<String, u16>,
+}
+
+impl Default for BasePorts {
+    fn default() -> Self {
+        BasePorts {
+            this: DEFAULT_BASE_PORT,
+            nodes: HashMap::new(),
+        }
+    }
+}
+
 /// A command as written in the config: a string to split, or an argument array.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[serde(untagged)]

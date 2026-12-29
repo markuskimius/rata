@@ -318,6 +318,13 @@ to `BOOK` in `tests/docs.rs`, with glossary and index entries.
 - Every RMP server, after its close frame, reads and discards input until
   the client closes (at most 2 s): closing a socket with unread input
   resets the connection, and on Windows the client then loses the close.
+- `src/cluster/` (being built on the `cluster` branch; design:
+  `docs/design/cluster.md`): `config.rs` (`cluster.toml`; `this_node`
+  names the install's `[[node]]`), `state.rs` (`Role`, the 13 `State`s,
+  `NodeState`, the state document), `machine.rs` (feature `cluster`: the
+  node's state machine as pure code, events in and actions out) and its
+  simulation tests in `sim.rs` (random partitions, crashes, lost
+  messages; the safety check is that no two nodes ever run as primary).
 - `src/glob.rs` (feature `archive` or `rex`): extended globs (`[a-z]`,
   `{a,b}`, `\` escapes), used by `archive.toml` and rex's `glob()`; the
   monitor keeps its simpler matcher because Windows mount points contain
@@ -415,13 +422,15 @@ to `BOOK` in `tests/docs.rs`, with glossary and index entries.
 - Minimum Rust is 1.89, because of `File::try_lock` (and sysinfo 0.38 needs
   1.88). Do not bump sysinfo past 0.38 without raising the minimum.
 - Features: `cli` (the default) implies `service`, `monitor`, `archive`,
-  `cron`, `rex`, and `rmp`; `archive` and `cron` imply `monitor` (`archive` adds
+  `cron`, `rex`, `rmp`, and `cluster`; `cluster` implies `monitor` and
+  `rmp`; `archive` and `cron` imply `monitor` (`archive` adds
   flate2); `monitor` implies `service`; `rex` adds regex and sysinfo; the
   bare library has no process code. CI checks the
   `--no-default-features`, `--features service`, `--features monitor`,
-  `--features archive`, `--features cron`, `--features rex`, and
-  `--features rmp` builds. `rmp` adds mio, rustls on aws-lc-rs (CMake and
-  a C compiler to build), and serde_json.
+  `--features archive`, `--features cron`, `--features rex`,
+  `--features rmp`, and `--features cluster` builds. `rmp` adds mio,
+  rustls on aws-lc-rs (CMake and a C compiler to build). serde_json is
+  always a dependency.
 - Config: users edit `*/cfg` sources; `work/cfg` is rendered and
   read-only. `Config.services` holds only services rata runs; remote ones
   (no `start`) are in `Config.remotes`, so process code never sees them.
