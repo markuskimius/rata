@@ -125,8 +125,29 @@ pub fn sources(rata: &Rata) -> Result<Vec<SourceFile>> {
     Ok(out)
 }
 
+/// What templates see beyond the built-ins: `rata.cluster`, `rata.node`,
+/// and `rata.services`, and the base ports relative ports resolve against.
+/// `rata install` renders `cluster.toml` first, then `service.toml`, then
+/// everything else, so each file sees what came before it.
+#[derive(Debug, Clone, Default)]
+pub struct Context {
+    /// `rata.cluster`: the cluster and its nodes, or null without one.
+    pub cluster: Option<Value>,
+    /// `rata.node`: this node.
+    pub node: Option<Value>,
+    /// `rata.services`: this node's services, by name.
+    pub services: Option<Value>,
+    /// The base ports for `service.toml`'s relative ports.
+    pub bases: crate::config::BasePorts,
+}
+
 /// The rex environment for rendering `src`: the built-ins and `rata`.
 pub fn template_env(rata: &Rata, src: &SourceFile) -> rex::Env {
+    template_env_with(rata, src, &Context::default())
+}
+
+/// Like [`template_env`], with the values of `ctx` in `rata`.
+pub fn template_env_with(rata: &Rata, src: &SourceFile, ctx: &Context) -> rex::Env {
     let version = env!("CARGO_PKG_VERSION");
     let mut parts = version
         .split(['.', '-', '+'])
@@ -149,6 +170,15 @@ pub fn template_env(rata: &Rata, src: &SourceFile) -> rex::Env {
     o.insert("file".into(), Value::from(src.rel.as_str()));
     o.insert("target".into(), Value::from(src.target_rel()));
     o.insert("package".into(), Value::from(src.package.as_str()));
+    for (k, v) in [
+        ("cluster", &ctx.cluster),
+        ("node", &ctx.node),
+        ("services", &ctx.services),
+    ] {
+        if let Some(v) = v {
+            o.insert(k.into(), v.clone());
+        }
+    }
     let mut env = rex::Env::new();
     env.set("rata", Value::object(o));
     env.set_file_root(Some(rata.root().to_path_buf()));
@@ -218,12 +248,22 @@ pub fn render_full(
     src: &SourceFile,
     when: &str,
 ) -> std::result::Result<rex::template::Rendered, String> {
+    render_with(rata, src, when, &Context::default())
+}
+
+/// Render one source in a context (see [`Context`]).
+pub fn render_with(
+    rata: &Rata,
+    src: &SourceFile,
+    when: &str,
+    ctx: &Context,
+) -> std::result::Result<rex::template::Rendered, String> {
     let text = fs::read_to_string(&src.path).map_err(|e| match e.kind() {
         io::ErrorKind::InvalidData => format!("error: {} is not valid UTF-8", src.rel),
         _ => format!("error: cannot read {}: {e}", src.rel),
     })?;
     let source: Arc<Source> = Source::new(src.rel.clone(), text);
-    let env = template_env(rata, src);
+    let env = template_env_with(rata, src, ctx);
     let rendered = rex::template::render_toml_full(&env, &source).map_err(|e| e.to_string())?;
     let mut out = rendered.text;
     if !out.is_empty() && !out.ends_with('\n') {
@@ -231,7 +271,7 @@ pub fn render_full(
     }
     out.push_str(&footer(src, when));
     out.push('\n');
-    validate(rata, &src.name, &out).map_err(|e| annotate_text(&e.to_string(), &out))?;
+    validate(rata, &src.name, &out, &ctx.bases).map_err(|e| annotate_text(&e.to_string(), &out))?;
     Ok(rex::template::Rendered {
         text: out,
         included: rendered.included,
@@ -240,10 +280,11 @@ pub fn render_full(
 
 /// Check rendered text: the files rata reads get their full checks; any
 /// other file must be valid TOML.
-fn validate(rata: &Rata, name: &str, text: &str) -> Result<()> {
+fn validate(rata: &Rata, name: &str, text: &str, bases: &crate::config::BasePorts) -> Result<()> {
     let path = Path::new("work").join("cfg").join(name);
     match name {
-        "service.toml" => crate::config::Config::parse(text, &path).map(|_| ()),
+        "service.toml" => crate::config::Config::parse_with(text, &path, bases).map(|_| ()),
+        "cluster.toml" => crate::cluster::ClusterConfig::parse(text, &path).map(|_| ()),
         #[cfg(feature = "monitor")]
         "monitor.toml" => crate::monitor::MonitorConfig::parse(text, &path).map(|_| ()),
         #[cfg(feature = "archive")]
@@ -473,6 +514,277 @@ pub fn adopt(rata: &Rata) -> Result<Vec<PathBuf>> {
 /// The file `rata install` writes for the RMP libraries in other languages.
 pub const RMP_JSON: &str = "rmp.json";
 
+/// Every source, rendered in order: `cluster.toml`, then `service.toml`
+/// (once per node of a cluster, to learn every node's ports), then the
+/// rest, each with what came before it in its [`Context`].
+#[derive(Debug)]
+pub struct RenderedAll<'a> {
+    /// Each source and its result, in the order of the sources.
+    pub files: Vec<(
+        &'a SourceFile,
+        std::result::Result<rex::template::Rendered, String>,
+    )>,
+    /// The sources that rendered, and their text, in the same order.
+    pub texts: Vec<(&'a SourceFile, String)>,
+    /// Problems that aren't one source's own: which node this is, and
+    /// other nodes' renderings of `service.toml`.
+    pub errors: Vec<FileError>,
+    /// The context the last files were rendered in.
+    pub context: Context,
+    /// `cluster.json`, when there is a `cluster.toml`.
+    pub map: Option<crate::cluster::map::ClusterMap>,
+}
+
+/// This machine's names and addresses, to find its `[[node]]`.
+fn local_names() -> Vec<String> {
+    #[cfg(feature = "rmp")]
+    {
+        crate::rmp::pki::detect_names(&[], &[])
+    }
+    #[cfg(not(feature = "rmp"))]
+    {
+        sysinfo::System::host_name().into_iter().collect()
+    }
+}
+
+fn sysinfo_host() -> String {
+    sysinfo::System::host_name()
+        .filter(|h| !h.is_empty())
+        .map(|h| h.to_ascii_lowercase())
+        .unwrap_or_else(|| "localhost".into())
+}
+
+fn to_value(v: &serde_json::Value) -> Value {
+    Value::from_json(&v.to_string(), 64).expect("valid JSON")
+}
+
+fn node_json(
+    c: &crate::cluster::ClusterConfig,
+    n: &crate::cluster::NodeConfig,
+) -> serde_json::Value {
+    serde_json::json!({
+        "name": n.name,
+        "host": n.host,
+        "base_port": c.base_port_of(n),
+        "port": c.cluster_port_of(n),
+        "default_role": n.default_role,
+    })
+}
+
+fn services_json(cfg: &crate::config::Config) -> serde_json::Value {
+    let mut m = serde_json::Map::new();
+    for s in &cfg.services {
+        m.insert(
+            s.name.clone(),
+            serde_json::json!({
+                "port": s.port,
+                "port_offset": s.port_offset,
+                "description": s.description,
+                "run_in": s.run_in,
+            }),
+        );
+    }
+    serde_json::Value::Object(m)
+}
+
+/// Render every source in order (see [`RenderedAll`]).
+pub fn render_all<'a>(rata: &Rata, srcs: &'a [SourceFile], when: &str) -> RenderedAll<'a> {
+    use crate::cluster::map::{ClusterMap, NodeEntry};
+    type Result1 = std::result::Result<rex::template::Rendered, String>;
+    let mut results: Vec<Option<Result1>> = vec![None; srcs.len()];
+    let mut errors = Vec::new();
+    let mut ctx = Context::default();
+    let mut map = None;
+    let cluster_src = srcs
+        .iter()
+        .position(|s| s.name == crate::cluster::config::FILE);
+    let cluster_rel = cluster_src.map(|i| srcs[i].rel.clone()).unwrap_or_default();
+    let mut cluster: Option<crate::cluster::ClusterConfig> = None;
+    if let Some(i) = cluster_src {
+        let r = render_with(rata, &srcs[i], when, &ctx);
+        if let Ok(r) = &r {
+            cluster =
+                crate::cluster::ClusterConfig::parse(&r.text, Path::new("work/cfg/cluster.toml"))
+                    .ok();
+        }
+        results[i] = Some(r);
+    }
+    let mut this: Option<crate::cluster::NodeConfig> = None;
+    match &cluster {
+        Some(c) if c.is_cluster() => {
+            match c.this_node(&local_names()) {
+                Ok(n) => this = Some(n.clone()),
+                Err(e) => errors.push(FileError {
+                    source: cluster_rel.clone(),
+                    message: format!("error: {e}"),
+                }),
+            }
+            let nodes: Vec<serde_json::Value> = c.nodes.iter().map(|n| node_json(c, n)).collect();
+            ctx.cluster = Some(to_value(&serde_json::json!({
+                "name": c.name,
+                "base_port": c.base_port,
+                "nodes": nodes,
+            })));
+            if let Some(n) = &this {
+                ctx.node = Some(to_value(&node_json(c, n)));
+            }
+            ctx.bases = crate::config::BasePorts {
+                this: this.as_ref().map_or(c.base_port, |n| c.base_port_of(n)),
+                nodes: c
+                    .nodes
+                    .iter()
+                    .map(|n| (n.name.clone(), c.base_port_of(n)))
+                    .collect(),
+            };
+        }
+        _ => {
+            let base = cluster
+                .as_ref()
+                .map_or(crate::config::DEFAULT_BASE_PORT, |c| c.base_port);
+            let host = sysinfo_host();
+            ctx.cluster = Some(Value::Null);
+            ctx.node = Some(to_value(&serde_json::json!({
+                "name": host,
+                "host": host,
+                "base_port": base,
+                "port": u32::from(base) + u32::from(crate::cluster::config::DEFAULT_PORT_OFFSET),
+                "default_role": "primary",
+            })));
+            ctx.bases.this = base;
+        }
+    }
+    if let Some(i) = srcs.iter().position(|s| s.name == "service.toml") {
+        let r = render_with(rata, &srcs[i], when, &ctx);
+        let path = Path::new("work/cfg/service.toml");
+        let mine = r
+            .as_ref()
+            .ok()
+            .and_then(|r| crate::config::Config::parse_with(&r.text, path, &ctx.bases).ok());
+        if let Some(cfg) = &mine {
+            ctx.services = Some(to_value(&services_json(cfg)));
+        }
+        if let (Some(c), Some(me)) = (&cluster, &this) {
+            let mut nodes = std::collections::BTreeMap::new();
+            for n in &c.nodes {
+                let services: Option<crate::config::Config> = if n.name == me.name {
+                    mine.clone()
+                } else {
+                    let mut other = ctx.clone();
+                    other.node = Some(to_value(&node_json(c, n)));
+                    other.services = None;
+                    other.bases.this = c.base_port_of(n);
+                    let parsed = render_with(rata, &srcs[i], when, &other).and_then(|r| {
+                        crate::config::Config::parse_with(&r.text, path, &other.bases)
+                            .map_err(|e| e.to_string())
+                    });
+                    match parsed {
+                        Ok(cfg) => Some(cfg),
+                        Err(e) => {
+                            errors.push(FileError {
+                                source: srcs[i].rel.clone(),
+                                message: format!("error: rendered for node {}: {e}", n.name),
+                            });
+                            None
+                        }
+                    }
+                };
+                let ports = services
+                    .map(|cfg| {
+                        cfg.services
+                            .iter()
+                            .filter_map(|s| s.port.map(|p| (s.name.clone(), p)))
+                            .collect()
+                    })
+                    .unwrap_or_default();
+                nodes.insert(
+                    n.name.clone(),
+                    NodeEntry {
+                        host: n.host.clone(),
+                        base_port: c.base_port_of(n),
+                        port: c.cluster_port_of(n),
+                        default_role: n.default_role,
+                        services: ports,
+                    },
+                );
+            }
+            errors.extend(shared_ports(&nodes, &cluster_rel));
+            map = Some(ClusterMap {
+                version: 1,
+                cluster: c.name.clone(),
+                this_node: me.name.clone(),
+                base_port: c.base_port_of(me),
+                nodes,
+            });
+        } else if let Some(c) = &cluster
+            && !c.is_cluster()
+        {
+            map = Some(ClusterMap {
+                version: 1,
+                cluster: String::new(),
+                this_node: String::new(),
+                base_port: c.base_port,
+                nodes: Default::default(),
+            });
+        }
+        results[i] = Some(r);
+    }
+    for (i, s) in srcs.iter().enumerate() {
+        if results[i].is_none() {
+            results[i] = Some(render_with(rata, s, when, &ctx));
+        }
+    }
+    let files: Vec<(&SourceFile, Result1)> = srcs
+        .iter()
+        .zip(results)
+        .map(|(s, r)| (s, r.expect("every source rendered")))
+        .collect();
+    let texts = files
+        .iter()
+        .filter_map(|(s, r)| r.as_ref().ok().map(|r| (*s, r.text.clone())))
+        .collect();
+    RenderedAll {
+        files,
+        texts,
+        errors,
+        context: ctx,
+        map,
+    }
+}
+
+/// Two nodes on one host must not share a port.
+fn shared_ports(
+    nodes: &std::collections::BTreeMap<String, crate::cluster::map::NodeEntry>,
+    source: &str,
+) -> Vec<FileError> {
+    let mut out = Vec::new();
+    let names: Vec<&String> = nodes.keys().collect();
+    let ports = |e: &crate::cluster::map::NodeEntry| {
+        let mut v: Vec<(u16, String)> = e.services.iter().map(|(s, p)| (*p, s.clone())).collect();
+        v.push((e.port, "the cluster port".into()));
+        v
+    };
+    for (i, a) in names.iter().enumerate() {
+        for b in &names[i + 1..] {
+            let (x, y) = (&nodes[*a], &nodes[*b]);
+            if !x.host.eq_ignore_ascii_case(&y.host) {
+                continue;
+            }
+            for (p, what) in ports(x) {
+                if let Some((_, other)) = ports(y).into_iter().find(|(q, _)| *q == p) {
+                    out.push(FileError {
+                        source: source.to_string(),
+                        message: format!(
+                            "error: nodes {a} and {b} are both on {} and both use port {p} ({what} on {a}, {other} on {b}); give one of them another base_port",
+                            x.host
+                        ),
+                    });
+                }
+            }
+        }
+    }
+    out
+}
+
 /// Render and validate every source and, unless `check` is set, replace
 /// `work/cfg` with the result. Files in `work/cfg` that `rata install`
 /// did not write stop it (see [`adopt`]).
@@ -500,32 +812,38 @@ pub fn install(rata: &Rata, check: bool) -> Result<Report> {
     }
     let when = crate::datetime::format(jiff::Timestamp::now());
     let mut report = Report::default();
-    let mut rendered = Vec::new();
-    for s in &srcs {
-        match render_full(rata, s, &when) {
+    let all = render_all(rata, &srcs, &when);
+    for (s, r) in all.files {
+        match r {
             Ok(r) => {
                 if !r.included.is_empty() {
                     report.included.push((s.rel.clone(), r.included));
                 }
-                rendered.push((s, r.text));
+                report.files.push((s.rel.clone(), s.target_rel()));
             }
-            Err(message) => report.errors.push(FileError {
-                source: s.rel.clone(),
-                message,
-            }),
+            Err(message) => {
+                report.errors.push(FileError {
+                    source: s.rel.clone(),
+                    message,
+                });
+                report.files.push((s.rel.clone(), s.target_rel()));
+            }
         }
-        report.files.push((s.rel.clone(), s.target_rel()));
     }
+    report.errors.extend(all.errors);
     if !report.ok() {
         return Ok(report);
     }
+    let rendered: Vec<(&SourceFile, String)> = all.texts;
+    let bases = all.context.bases.clone();
     #[cfg(feature = "rmp")]
     let keys = {
         let text = rendered
             .iter()
             .find(|(s, _)| s.name == "service.toml")
             .map_or("", |(_, t)| t.as_str());
-        let cfg = crate::config::Config::parse(text, Path::new("work/cfg/service.toml"))?;
+        let cfg =
+            crate::config::Config::parse_with(text, Path::new("work/cfg/service.toml"), &bases)?;
         let st = crate::rmp::keys::stage(rata, &cfg, check);
         report.notes.extend(st.notes.iter().cloned());
         report.warnings.extend(st.warnings.iter().cloned());
@@ -572,11 +890,21 @@ pub fn install(rata: &Rata, check: bool) -> Result<Report> {
         fs::write(&p, &keys.1).map_err(io_err(format!("cannot write {}", p.display())))?;
         set_writable(&p, false);
     }
+    if let Some(map) = &all.map {
+        let p = new.join(crate::cluster::map::FILE);
+        let text = serde_json::to_string_pretty(map).expect("JSON") + "\n";
+        fs::write(&p, text).map_err(io_err(format!("cannot write {}", p.display())))?;
+        set_writable(&p, false);
+    }
     if let Ok(entries) = fs::read_dir(&cfg) {
         let mut gone: Vec<String> = entries
             .filter_map(|e| e.ok())
             .map(|e| e.file_name().to_string_lossy().into_owned())
-            .filter(|n| !rendered.iter().any(|(s, _)| &s.name == n) && n != RMP_JSON)
+            .filter(|n| {
+                !rendered.iter().any(|(s, _)| &s.name == n)
+                    && n != RMP_JSON
+                    && !(n == crate::cluster::map::FILE && all.map.is_some())
+            })
             .map(|n| format!("work/cfg/{n}"))
             .collect();
         gone.sort();
@@ -691,7 +1019,14 @@ pub fn print(rata: &Rata, name: &str) -> Result<std::result::Result<String, Stri
         )));
     };
     let when = crate::datetime::format(jiff::Timestamp::now());
-    Ok(render(rata, src, &when))
+    let all = render_all(rata, &srcs, &when);
+    let result = all
+        .files
+        .into_iter()
+        .find(|(s, _)| *s == src)
+        .map(|(_, r)| r.map(|r| r.text))
+        .expect("the source is among the sources");
+    Ok(result)
 }
 
 #[cfg(test)]
@@ -707,6 +1042,79 @@ mod tests {
 
     fn cleanup(rata: &Rata) {
         make_tree_writable(&rata.work_dir());
+    }
+
+    const CLUSTER: &str = r#"this_node = "NY1B"
+name = "PRICES"
+[[node]]
+name = "NY1"
+host = "ny1.example.com"
+[[node]]
+name = "NY1B"
+host = "ny1.example.com"
+base_port = 7800
+default_role = "secondary"
+"#;
+
+    #[test]
+    fn cluster_values_and_ports() {
+        let (_tmp, rata) = setup();
+        let cfg = rata.core_cfg_dir();
+        fs::write(cfg.join("cluster.toml"), CLUSTER).unwrap();
+        fs::write(
+            cfg.join("service.toml"),
+            "[[service]]\nname = \"MON\"\nstart = \"m\"\nport = \"+67\"\n\
+             [[service]]\nname = \"PRICES\"\nstart = \"p --node {{ rata.node.name }}\"\n\
+             port = {{ rata.node.base_port + 70 }}\n",
+        )
+        .unwrap();
+        fs::write(
+            cfg.join("extra.toml"),
+            "url = \"http://localhost:{{ rata.services.PRICES.port }}\"\n\
+             roles = {{ map(rata.cluster.nodes, fn(n) { n.default_role }) }}\n",
+        )
+        .unwrap();
+        let r = install(&rata, false).unwrap();
+        assert!(r.ok(), "{:?}", r.errors);
+        let c = crate::config::Config::load(&rata).unwrap();
+        let ports: Vec<_> = c.services.iter().map(|s| (s.port, s.port_offset)).collect();
+        assert_eq!(ports, [(Some(7867), Some(67)), (Some(7870), None)]);
+        let extra = fs::read_to_string(rata.cfg_dir().join("extra.toml")).unwrap();
+        assert!(extra.contains("http://localhost:7870"), "{extra}");
+        assert!(extra.contains("[\"primary\", \"secondary\"]"), "{extra}");
+        let map = crate::cluster::map::ClusterMap::load(&rata.cfg_dir()).unwrap();
+        assert_eq!(map.this_node, "NY1B");
+        assert_eq!(
+            map.service_on("NY1", "PRICES"),
+            Some(("ny1.example.com", 7770))
+        );
+        assert_eq!(
+            map.service_on("NY1B", "MON"),
+            Some(("ny1.example.com", 7867))
+        );
+        assert_eq!(map.nodes["NY1"].port, 7769);
+        cleanup(&rata);
+    }
+
+    #[test]
+    fn nodes_on_one_host_must_not_share_ports() {
+        let (_tmp, rata) = setup();
+        let cfg = rata.core_cfg_dir();
+        fs::write(
+            cfg.join("cluster.toml"),
+            CLUSTER.replace("base_port = 7800\n", ""),
+        )
+        .unwrap();
+        fs::write(
+            cfg.join("service.toml"),
+            "[[service]]\nname = \"MON\"\nstart = \"m\"\nport = \"+67\"\n",
+        )
+        .unwrap();
+        let r = install(&rata, true).unwrap();
+        assert!(!r.ok());
+        let msg = &r.errors[0].message;
+        assert!(msg.contains("both use port"), "{msg}");
+        cleanup(&rata);
     }
 
     const SERVICE: &str = "{% const n = 2 %}\n{% for i in range(0, n) %}\n[[service]]\nname = \"W{{ i }}\"\nstart = \"worker {{ i }}\"\n{% end %}\n";

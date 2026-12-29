@@ -6,6 +6,29 @@ follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Added
+
+- Clusters (being built): `cluster.toml` names a cluster and its nodes,
+  each with a default role (`primary`, `secondary`, or `tertiary`) and
+  an optional `base_port`. `rata install` renders it before every other
+  file and writes `work/cfg/cluster.json` with every node's ports. The
+  design is in the book's appendix "Design: clusters".
+- Ports can be relative: `port = "+70"` in `service.toml` is the node's
+  base port (7700 by default) plus 70, so two nodes can share a machine.
+  A remote service with a relative port names its `node`.
+- Templates can read `rata.cluster`, `rata.node`, and `rata.services`,
+  as in `port = {{ rata.node.base_port + 70 }}`.
+- `service.toml`: `run_in`, `on_state`, `state`, and
+  `close_on_role_change`, for services in a cluster.
+
+### Changed
+
+- Rust: `config::Service` and `config::Remote` are `#[non_exhaustive]`,
+  and have new fields (`port_offset`, `run_in`, `on_state`, `state`,
+  `close_on_role_change`; `Remote::node`). Code that built them with a
+  struct literal no longer compiles; parse a config instead.
+- serde_json is always a dependency of the rata crate.
+
 ### Fixed
 
 - On Windows, usage lines in `rmp`'s help say `rmp`, not `rmp.exe`, as

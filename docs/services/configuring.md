@@ -119,15 +119,20 @@ name          = "RATA_MONITOR"
 description   = "rata Monitor"
 start         = "rata-monitor"
 explicit_stop = true
-port          = 7767
+port          = "+67"
 
 [[service]]
 name          = "RATA_CRON"
 description   = "rata Scheduler"
 start         = "rata-cron"
 explicit_stop = true
-port          = 7768
+port          = "+68"
 ```
+
+`"+67"` is the install's base port plus 67: 7767 with the default base
+port, 7700. A port can be a plain number too; the relative form lets two
+installs on one machine differ by one line, `base_port` in
+[`cluster.toml`](../reference/cluster-toml.md#ports).
 
 They are ordinary services: rata starts, stops, and finds them the same
 way as yours. `explicit_stop` keeps a bare `rata stop` from stopping

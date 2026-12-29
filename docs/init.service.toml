@@ -13,26 +13,26 @@ version = 1
 # The rata monitor records host and per-service stats to $RATA/work/monitor;
 # view them with `rata mon`. explicit_stop keeps a bare `rata stop` from
 # stopping it: stop it with `rata stop RATA_MONITOR` or `rata stop --all`.
-# It also serves its status over RMP on port 7767 (try: rmp test RATA_MONITOR
-# status), and asks every service with a port for its status. Two rata
-# installs on one machine need different ports.
+# It serves its status over RMP on port 7767, the base port (7700) plus 67
+# (try: rmp test RATA_MONITOR status), and asks every service with a port for
+# its status. Two installs on one machine need different base_ports.
 [[service]]
 name          = "RATA_MONITOR"
 description   = "rata Monitor"
 start         = "rata-monitor"
 explicit_stop = true
-port          = 7767
+port          = "+67"
 
 # The rata scheduler runs the jobs in $RATA/work/cfg/cron.toml; see them with
 # `rata job`. A bare `rata stop` leaves it running, and stopping it never
 # stops a job that is running. It serves the jobs' status over RMP on port
-# 7768 (try: rmp test RATA_CRON status).
+# 7768, the base port plus 68 (try: rmp test RATA_CRON status).
 [[service]]
 name          = "RATA_CRON"
 description   = "rata Scheduler"
 start         = "rata-cron"
 explicit_stop = true
-port          = 7768
+port          = "+68"
 
 # Add your own services here, above the include. By convention, names are
 # ALL CAPS.

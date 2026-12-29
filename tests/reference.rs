@@ -317,6 +317,21 @@ fn parse_with(kind: &str, text: &str) -> Result<(), String> {
         "cron" => rata::cron::CronConfig::parse(text, p)
             .map(drop)
             .map_err(|e| e.to_string()),
+        // A [[node]] needs the cluster's name.
+        "cluster" => {
+            let top = text.split('[').next().unwrap_or("");
+            let named = top
+                .lines()
+                .any(|l| l.split('=').next().is_some_and(|k| k.trim() == "name"));
+            let text = if text.contains("[[node]]") && !named {
+                format!("name = \"TEST\"\n{text}")
+            } else {
+                text.to_string()
+            };
+            rata::cluster::ClusterConfig::parse(&text, p)
+                .map(drop)
+                .map_err(|e| e.to_string())
+        }
         "archive" => {
             static ROOT: OnceLock<tempfile::TempDir> = OnceLock::new();
             let dir = ROOT.get_or_init(|| tempfile::tempdir().unwrap());
@@ -346,6 +361,7 @@ fn bases(kind: &str, scope: &str) -> Vec<&'static str> {
         ("monitor", "notify") => vec!["command = [\"true\"]"],
         ("monitor", "heartbeat") => vec!["every = \"30s\"\ncommand = [\"true\"]"],
         ("cron", "job") => vec!["name = \"A\"\ncommand = \"x\""],
+        ("cluster", "node") => vec!["name = \"A\"\nhost = \"a.example.com\""],
         ("archive", "rule") => vec![
             "path = \"work/log\"\nmatch = [\"*.log\"]\ndelete_after = \"90d\"",
             "path = \"work/log\"\nmatch = [\"*.log\"]\nmove_after = \"30d\"\nmove_to = \"archive/{yyyy}\"",
@@ -469,6 +485,7 @@ fn config_chapters_list_exactly_the_keys_the_parsers_accept() {
         ("monitor", "reference/monitor-toml.md"),
         ("cron", "reference/cron-toml.md"),
         ("archive", "reference/archive-toml.md"),
+        ("cluster", "reference/cluster-toml.md"),
     ] {
         let keys = doc_keys(&read(page));
         let mut scopes: BTreeMap<String, bool> = BTreeMap::new();
@@ -605,7 +622,7 @@ fn toml_blocks_in_the_book_are_valid() {
             match marker.as_deref() {
                 Some("fragment") => continue,
                 None => {}
-                Some(k @ ("service" | "monitor" | "cron" | "archive")) => {
+                Some(k @ ("service" | "monitor" | "cron" | "archive" | "cluster")) => {
                     if let Err(e) = parse_with(k, &body) {
                         failures.push(format!("{at}: not a valid {k}.toml: {e}"));
                         continue;

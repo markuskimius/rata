@@ -165,8 +165,34 @@ impl<'de> Deserialize<'de> for CommandSpec {
     }
 }
 
+/// How a service takes part in the node's state changes (`state`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize)]
+#[serde(rename_all = "lowercase")]
+pub enum StateMode {
+    /// It isn't told (the default).
+    #[default]
+    None,
+    /// It is told, and nothing waits for it.
+    Notify,
+    /// It is told, and the monitor waits for it to acknowledge (`node_ack`,
+    /// or its `on_state` command exiting 0).
+    Ack,
+}
+
+impl StateMode {
+    /// `none`, `notify`, or `ack`.
+    pub fn as_str(self) -> &'static str {
+        match self {
+            StateMode::None => "none",
+            StateMode::Notify => "notify",
+            StateMode::Ack => "ack",
+        }
+    }
+}
+
 /// One configured service.
 #[derive(Debug, Clone, PartialEq, Eq)]
+#[non_exhaustive]
 pub struct Service {
     /// Identifier: ASCII letters, digits, and `_`; not starting with a digit.
     pub name: String,
@@ -184,18 +210,33 @@ pub struct Service {
     /// Bare `stop` and `restart` skip this service; it stops only when named
     /// or with `--all`.
     pub explicit_stop: bool,
-    /// The RMP port the service listens on, if it serves RMP.
+    /// The RMP port the service listens on, if it serves RMP (resolved:
+    /// a relative port is this node's base port plus `port_offset`).
     pub port: Option<u16>,
+    /// The offset, if the port was given as `"+N"`.
+    pub port_offset: Option<u16>,
     /// Addresses to listen on, overriding the top-level `host`.
     pub host: Option<Vec<String>>,
     /// The service's own RMP settings (see [`Config::rmp_for`] for the
     /// effective ones).
     pub rmp: RmpSettings,
+    /// The roles the service runs in; `None`: every state, as without a
+    /// cluster.
+    pub run_in: Option<Vec<crate::cluster::Role>>,
+    /// A command run (without a shell) on every change of the node's
+    /// state.
+    pub on_state: Option<CommandSpec>,
+    /// How the service takes part in the node's state changes.
+    pub state: StateMode,
+    /// Close the connections of clients that want the primary when the
+    /// node leaves PRIMARY and this service keeps running (default true).
+    pub close_on_role_change: bool,
 }
 
 /// A service on another machine (or another rata install), reached over
 /// RMP: a `[[service]]` without `start`.
 #[derive(Debug, Clone, PartialEq, Eq)]
+#[non_exhaustive]
 pub struct Remote {
     /// Identifier, unique among local and remote services.
     pub name: String,
@@ -203,8 +244,12 @@ pub struct Remote {
     pub description: Option<String>,
     /// Host name or address to connect to.
     pub host: String,
-    /// Port to connect to.
+    /// Port to connect to (resolved, as for a local service).
     pub port: u16,
+    /// The offset, if the port was given as `"+N"`.
+    pub port_offset: Option<u16>,
+    /// The cluster node the service runs on, if the entry names one.
+    pub node: Option<String>,
     /// The entry's own RMP settings.
     pub rmp: RmpSettings,
 }
@@ -356,6 +401,25 @@ impl Service {
             .expect("validated when the config was loaded")
     }
 
+    /// Whether the service runs when the node holds `role` (`None`: the
+    /// node is STOPPED or FAILED, where only services without a `run_in`
+    /// can run, and only `explicit_stop` ones keep running).
+    pub fn runs_in(&self, role: Option<crate::cluster::Role>) -> bool {
+        match (&self.run_in, role) {
+            (None, _) => true,
+            (Some(_), None) => false,
+            (Some(roles), Some(r)) => roles.contains(&r),
+        }
+    }
+
+    /// The `on_state` command, split and expanded.
+    pub fn on_state_command(&self, rata: &Rata) -> Option<CommandLine> {
+        self.on_state.as_ref().map(|c| {
+            CommandLine::from_spec(c, rata.root_str())
+                .expect("validated when the config was loaded")
+        })
+    }
+
     /// The graceful stop timeout from the config, or the default.
     pub fn stop_timeout(&self) -> Duration {
         Duration::from_secs(self.stop_timeout.unwrap_or(DEFAULT_STOP_TIMEOUT))
@@ -473,7 +537,12 @@ with_settings! {
         explicit_start: Option<Spanned<bool>>,
         explicit_stop: Option<Spanned<bool>>,
         host: Option<Spanned<toml::Value>>,
-        port: Option<Spanned<i64>>,
+        port: Option<Spanned<toml::Value>>,
+        node: Option<Spanned<String>>,
+        run_in: Option<Spanned<Vec<String>>>,
+        on_state: Option<Spanned<CommandSpec>>,
+        state: Option<Spanned<String>>,
+        close_on_role_change: Option<Spanned<bool>>,
     }
 }
 
@@ -678,7 +747,9 @@ impl Config {
         Self::load_from(&rata.config_path())
     }
 
-    /// Load a config file from an explicit path.
+    /// Load a config file from an explicit path. Relative ports are
+    /// resolved with the base ports in `cluster.json` next to it, if there
+    /// is one.
     pub fn load_from(path: &Path) -> Result<Config> {
         let text = match fs::read_to_string(path) {
             Ok(t) => t,
@@ -692,11 +763,23 @@ impl Config {
                 });
             }
         };
-        Self::parse(&text, path)
+        let bases = path
+            .parent()
+            .and_then(crate::cluster::map::ClusterMap::load)
+            .map(|m| m.bases())
+            .unwrap_or_default();
+        Self::parse_with(&text, path, &bases)
     }
 
-    /// Parse and validate config text. `path` is used in error messages.
+    /// Parse and validate config text, with the default base port. `path`
+    /// is used in error messages.
     pub fn parse(text: &str, path: &Path) -> Result<Config> {
+        Self::parse_with(text, path, &BasePorts::default())
+    }
+
+    /// Parse and validate config text; relative ports (`"+70"`) are
+    /// resolved against `bases`.
+    pub fn parse_with(text: &str, path: &Path, bases: &BasePorts) -> Result<Config> {
         let raw: RawConfig = toml::from_str(text).map_err(|e| Error::ConfigParse {
             path: path.to_path_buf(),
             message: e.to_string().trim_end().to_string(),
@@ -804,21 +887,55 @@ impl Config {
                     format!("service \"{name}\": description must be a single line"),
                 ));
             }
-            let port = match &s.port {
+            let spec = match &s.port {
                 None => None,
-                Some(p) => match u16::try_from(*p.get_ref()) {
-                    Ok(n) if n > 0 => Some(n),
-                    _ => {
+                Some(p) => Some(
+                    PortSpec::from_toml(p.get_ref())
+                        .map_err(|e| invalid(p.span(), format!("service \"{name}\": {e}")))?,
+                ),
+            };
+            let node = s.node.as_ref().map(|n| n.get_ref().clone());
+            let base = match (&s.start, &s.node) {
+                (None, Some(n)) => match bases.nodes.get(n.get_ref()) {
+                    Some(b) => *b,
+                    None if spec.and_then(PortSpec::offset).is_some() => {
                         return Err(invalid(
-                            p.span(),
+                            n.span(),
                             format!(
-                                "service \"{name}\": port must be from 1 to 65535 (got {})",
-                                p.get_ref()
+                                "service \"{name}\": node \"{}\" is not in cluster.toml",
+                                n.get_ref()
                             ),
                         ));
                     }
+                    None => bases.this,
                 },
+                (None, None) if spec.and_then(PortSpec::offset).is_some() => {
+                    let p = s.port.as_ref().expect("a port");
+                    return Err(invalid(
+                        p.span(),
+                        format!(
+                            "service \"{name}\": a remote service with a relative port must name its node (node = \"NAME\")"
+                        ),
+                    ));
+                }
+                (Some(_), Some(n)) => {
+                    return Err(invalid(
+                        n.span(),
+                        format!(
+                            "service \"{name}\": node is only for remote services (ones without start)"
+                        ),
+                    ));
+                }
+                _ => bases.this,
             };
+            let port = match (spec, &s.port) {
+                (Some(sp), Some(p)) => Some(
+                    sp.resolve(base)
+                        .map_err(|e| invalid(p.span(), format!("service \"{name}\": {e}")))?,
+                ),
+                _ => None,
+            };
+            let port_offset = spec.and_then(PortSpec::offset);
             let svc_host = match &s.host {
                 None => None,
                 Some(h) => Some(
@@ -852,7 +969,7 @@ impl Config {
                         ),
                     ));
                 };
-                let process_only: [(&str, Option<Range<usize>>); 4] = [
+                let process_only: [(&str, Option<Range<usize>>); 8] = [
                     ("psline", s.psline.as_ref().map(|x| x.span())),
                     ("stop_timeout", s.stop_timeout.as_ref().map(|x| x.span())),
                     (
@@ -860,6 +977,13 @@ impl Config {
                         s.explicit_start.as_ref().map(|x| x.span()),
                     ),
                     ("explicit_stop", s.explicit_stop.as_ref().map(|x| x.span())),
+                    ("run_in", s.run_in.as_ref().map(|x| x.span())),
+                    ("on_state", s.on_state.as_ref().map(|x| x.span())),
+                    ("state", s.state.as_ref().map(|x| x.span())),
+                    (
+                        "close_on_role_change",
+                        s.close_on_role_change.as_ref().map(|x| x.span()),
+                    ),
                 ];
                 if let Some((field, Some(span))) =
                     process_only.into_iter().find(|(_, sp)| sp.is_some())
@@ -877,6 +1001,8 @@ impl Config {
                     description: s.description.as_ref().map(|d| d.get_ref().clone()),
                     host: host.into_iter().next().expect("one host"),
                     port,
+                    port_offset,
+                    node,
                     rmp,
                 });
                 continue;
@@ -908,6 +1034,62 @@ impl Config {
                 }
             };
             let rmp = parse_settings(s.settings(), Scope::Local, name)?;
+            let run_in = match &s.run_in {
+                None => None,
+                Some(v) => {
+                    let mut roles = Vec::new();
+                    for r in v.get_ref() {
+                        let role = crate::cluster::Role::parse(r).ok_or_else(|| {
+                            invalid(
+                                v.span(),
+                                format!(
+                                    "service \"{name}\": run_in takes \"primary\", \"secondary\", and \"tertiary\" (got \"{r}\")"
+                                ),
+                            )
+                        })?;
+                        if roles.contains(&role) {
+                            return Err(invalid(
+                                v.span(),
+                                format!("service \"{name}\": run_in names {r} twice"),
+                            ));
+                        }
+                        roles.push(role);
+                    }
+                    if roles.is_empty() {
+                        return Err(invalid(
+                            v.span(),
+                            format!(
+                                "service \"{name}\": run_in needs at least one role (leave it out to run in every state)"
+                            ),
+                        ));
+                    }
+                    Some(roles)
+                }
+            };
+            if let Some(cmd) = &s.on_state
+                && let Err(msg) = CommandLine::from_spec(cmd.get_ref(), "/")
+            {
+                return Err(invalid(
+                    cmd.span(),
+                    format!("service \"{name}\": on_state: {msg}"),
+                ));
+            }
+            let state = match &s.state {
+                None => StateMode::None,
+                Some(v) => match v.get_ref().as_str() {
+                    "none" => StateMode::None,
+                    "notify" => StateMode::Notify,
+                    "ack" => StateMode::Ack,
+                    other => {
+                        return Err(invalid(
+                            v.span(),
+                            format!(
+                                "service \"{name}\": state must be \"none\", \"notify\", or \"ack\" (got \"{other}\")"
+                            ),
+                        ));
+                    }
+                },
+            };
             if port.is_none() {
                 let first = s
                     .host
@@ -941,8 +1123,13 @@ impl Config {
                 explicit_start: s.explicit_start.as_ref().is_some_and(|b| *b.get_ref()),
                 explicit_stop: s.explicit_stop.as_ref().is_some_and(|b| *b.get_ref()),
                 port,
+                port_offset,
                 host: svc_host,
                 rmp,
+                run_in,
+                on_state: s.on_state.as_ref().map(|c| c.get_ref().clone()),
+                state,
+                close_on_role_change: s.close_on_role_change.as_ref().is_none_or(|b| *b.get_ref()),
             });
         }
         Ok(Config {

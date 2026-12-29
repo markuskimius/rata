@@ -80,8 +80,13 @@ order).
 | `stop_timeout` | integer | `10` | `30` | Seconds `rata stop` waits after the graceful stop before force-killing, 1 to 3600 |
 | `explicit_start` | boolean | `false` | `true` | `rata start` and `rata restart` without names skip this service |
 | `explicit_stop` | boolean | `false` | `true` | `rata stop` and `rata restart` without names skip this service |
-| `port` | integer | none | `7770` | The port the service serves RMP on (1 to 65535; RMP's default is 7767). For a remote service, the port to connect to. Two services can't share a port |
+| `port` | integer or `"+N"` | none | `7770` | The port the service serves RMP on (1 to 65535; RMP's default is 7767), or `"+N"`, the node's base port plus N (see [Ports](cluster-toml.md#ports)). For a remote service, the port to connect to. Two services can't share a port |
 | `host` | string or array of strings | the top-level `host` | `"prod2.example.com"` | A local service: the addresses it listens on. A remote service: the one host name or address to connect to |
+| `node` | string | none | `"NY2"` | Remote only. The cluster node the service runs on, from `cluster.toml`: a relative `port` (`"+N"`) is resolved against that node's base port |
+| `run_in` | array of strings | every state | `["primary"]` | Local only. The roles the service runs in: `"primary"`, `"secondary"`, `"tertiary"`. In a cluster, the monitor starts and stops it as the node's role changes; a node that is stopped or failed runs only `explicit_stop` services without `run_in` |
+| `on_state` | string or array of strings | none | `"${RATA}/bin/role-hook"` | Local only. A command the monitor runs (without a shell) on every change of the node's state, with `RATA_NODE_STATE` and the other `RATA_NODE_*` variables set |
+| `state` | string | `"none"` | `"ack"` | Local only. How the service takes part in the node's changes: `"none"`, `"notify"` (it is told), or `"ack"` (the monitor waits for it to acknowledge, or for `on_state` to exit 0) |
+| `close_on_role_change` | boolean | `true` | `false` | Local only. When the node leaves PRIMARY and this service keeps running, close its clients that want the primary, so they reconnect to the new one |
 
 Every [RMP setting](#rmp-settings) can go in a `[[service]]` too, and
 overrides the top-level one.
@@ -95,7 +100,8 @@ settings need a `port`.
 A `[[service]]` **without** `start` is remote: a service on another
 machine (or another install), reached over RMP and never started. It
 needs `host` (exactly one) and `port`, and can't set `psline`,
-`stop_timeout`, `explicit_start`, or `explicit_stop`. Remote services
+`stop_timeout`, `explicit_start`, `explicit_stop`, `run_in`,
+`on_state`, `state`, or `close_on_role_change`. Remote services
 are listed by `rata status -v` and reached by `rmp test` and the RMP
 libraries; they are never checked by the monitor.
 

@@ -1,7 +1,7 @@
-# 79. REX error codes
+# 80. REX error codes
 
 <!-- nav -->
-[← 78. REX built-in functions](rex-functions.md) · [Contents](../README.md) · [80. The RMP protocol →](rmp-protocol.md)
+[← 79. REX built-in functions](rex-functions.md) · [Contents](../README.md) · [81. The RMP protocol →](rmp-protocol.md)
 <!-- /nav -->
 
 Every [REX](../rex/README.md) error has a code of the form
@@ -128,5 +128,5 @@ in its `location`.
 | `included_from` | In an included template, where it was included from, nearest first (`core/cfg/cron.toml:5`) |
 
 <!-- nav -->
-[← 78. REX built-in functions](rex-functions.md) · [Contents](../README.md) · [80. The RMP protocol →](rmp-protocol.md)
+[← 79. REX built-in functions](rex-functions.md) · [Contents](../README.md) · [81. The RMP protocol →](rmp-protocol.md)
 <!-- /nav -->

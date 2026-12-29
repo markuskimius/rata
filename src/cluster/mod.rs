@@ -12,6 +12,7 @@
 pub mod config;
 #[cfg(feature = "cluster")]
 pub mod machine;
+pub mod map;
 pub mod state;
 
 pub use config::{ClusterConfig, NodeConfig};

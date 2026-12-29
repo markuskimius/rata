@@ -335,6 +335,26 @@ finds in the output; see [Errors in included files](errors.md#errors-in-included
 | `rata.file` | The source file, relative to `$RATA`: `"core/cfg/service.toml"`. In an included file, its path as the `include` gave it: `"foo/include/cron.toml"` |
 | `rata.target` | The output file, relative to `$RATA`: `"work/cfg/service.toml"` (in an included file too) |
 | `rata.package` | The directory the source is in: `"core"`. In an included file, the first part of its path under `$RATA` (`"foo"`), or `""` for a file outside `$RATA` |
+| `rata.cluster` | The cluster from `cluster.toml`: `{name, base_port, nodes}`, each node `{name, host, base_port, port, default_role}`; `null` without a cluster. Not in `cluster.toml` itself |
+| `rata.node` | This node: `{name, host, base_port, port, default_role}`, its ports resolved. Without a cluster, `name` and `host` are the machine's host name and `default_role` is `"primary"`. Not in `cluster.toml` itself |
+| `rata.services` | This node's services from the rendered `service.toml`, by name: `{port, port_offset, description, run_in}`. Not in `cluster.toml` or `service.toml` |
+
+`rata install` renders `cluster.toml` first, then `service.toml`, then
+every other file, so each can read what the files before it define. A
+service's port can use them:
+
+<!-- toml: fragment -->
+```toml
+[[service]]
+name  = "PRICES"
+start = "${RATA}/bin/prices --node {{ rata.node.name }}"
+port  = {{ rata.node.base_port + 70 }}
+```
+
+In a cluster, `rata install` renders `service.toml` once for every node,
+with `rata.node` set to that node, to learn each node's ports. These names
+describe the configuration, not the node's current state, which changes
+while it runs.
 
 `rata` cannot be changed, but a `const` in an inner scope may hide it.
 `rata.root` is fixed when `rata install` runs; in `start` lines, keep

@@ -144,13 +144,14 @@ place to start.
 - [72. monitor.toml](reference/monitor-toml.md)
 - [73. cron.toml](reference/cron-toml.md)
 - [74. archive.toml](reference/archive-toml.md)
-- [75. Files and directories](reference/files.md)
-- [76. Environment variables](reference/environment.md)
-- [77. Exit codes](reference/exit-codes.md)
-- [78. REX built-in functions](reference/rex-functions.md)
-- [79. REX error codes](reference/rex-errors.md)
-- [80. The RMP protocol](reference/rmp-protocol.md)
-- [81. RMP errors a client sees](reference/rmp-errors.md)
+- [75. cluster.toml](reference/cluster-toml.md)
+- [76. Files and directories](reference/files.md)
+- [77. Environment variables](reference/environment.md)
+- [78. Exit codes](reference/exit-codes.md)
+- [79. REX built-in functions](reference/rex-functions.md)
+- [80. REX error codes](reference/rex-errors.md)
+- [81. The RMP protocol](reference/rmp-protocol.md)
+- [82. RMP errors a client sees](reference/rmp-errors.md)
 
 **Appendices**
 

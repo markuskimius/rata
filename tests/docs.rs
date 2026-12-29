@@ -225,6 +225,7 @@ const BOOK: &[(Kind, &str, Option<&str>, &[Group])] = &[
                 "reference/monitor-toml.md",
                 "reference/cron-toml.md",
                 "reference/archive-toml.md",
+                "reference/cluster-toml.md",
                 "reference/files.md",
                 "reference/environment.md",
                 "reference/exit-codes.md",

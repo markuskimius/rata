@@ -334,8 +334,13 @@ mod tests {
             explicit_start: false,
             explicit_stop: false,
             port: None,
+            port_offset: None,
             host: None,
             rmp: Default::default(),
+            run_in: None,
+            on_state: None,
+            state: Default::default(),
+            close_on_role_change: true,
         };
         let mut c = Collector::new();
         let s = c.sample(&rata, &cfg, std::slice::from_ref(&me));

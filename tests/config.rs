@@ -452,3 +452,65 @@ fn rmp_errors() {
     // Errors point at the setting.
     assert!(svc("port = 1\ndscp = 99\n").starts_with("service.toml:5:8:"));
 }
+
+#[test]
+fn relative_ports_use_the_base_port() {
+    let c = parse("[[service]]\nname = \"A\"\nstart = \"a\"\nport = \"+70\"\n").unwrap();
+    assert_eq!(c.services[0].port, Some(7770));
+    assert_eq!(c.services[0].port_offset, Some(70));
+    let bases = rata::config::BasePorts {
+        this: 7800,
+        nodes: [("NY2".to_string(), 7900)].into(),
+    };
+    let c = Config::parse_with(
+        "[[service]]\nname = \"A\"\nstart = \"a\"\nport = \"+70\"\n\
+         [[service]]\nname = \"B\"\nnode = \"NY2\"\nhost = \"ny2\"\nport = \"+70\"\n",
+        Path::new("service.toml"),
+        &bases,
+    )
+    .unwrap();
+    assert_eq!(c.services[0].port, Some(7870));
+    assert_eq!(c.remotes[0].port, 7970);
+    assert_eq!(c.remotes[0].node.as_deref(), Some("NY2"));
+    // A remote's relative port needs its node.
+    let e = err("[[service]]\nname = \"B\"\nhost = \"h\"\nport = \"+70\"\n");
+    assert!(e.contains("must name its node"), "{e}");
+    let e = err("[[service]]\nname = \"B\"\nhost = \"h\"\nnode = \"X\"\nport = \"+70\"\n");
+    assert!(e.contains("not in cluster.toml"), "{e}");
+    let e = err("[[service]]\nname = \"A\"\nstart = \"a\"\nport = \"70\"\n");
+    assert!(e.contains("+N"), "{e}");
+    // Two services that resolve to one port.
+    let e = err("[[service]]\nname = \"A\"\nstart = \"a\"\nport = \"+70\"\n\
+         [[service]]\nname = \"B\"\nstart = \"b\"\nport = 7770\n");
+    assert!(e.contains("already used by A"), "{e}");
+}
+
+#[test]
+fn cluster_keys() {
+    let c = parse(
+        "[[service]]\nname = \"VIP\"\nstart = \"v\"\nrun_in = [\"primary\"]\n\
+         on_state = \"hook\"\nstate = \"ack\"\nclose_on_role_change = false\n",
+    )
+    .unwrap();
+    let s = &c.services[0];
+    assert_eq!(s.run_in, Some(vec![rata::cluster::Role::Primary]));
+    assert_eq!(s.state, rata::config::StateMode::Ack);
+    assert!(!s.close_on_role_change);
+    assert!(s.runs_in(Some(rata::cluster::Role::Primary)));
+    assert!(!s.runs_in(Some(rata::cluster::Role::Secondary)));
+    assert!(!s.runs_in(None));
+    let d = &parse("[[service]]\nname = \"D\"\nstart = \"d\"\n")
+        .unwrap()
+        .services[0];
+    assert!(d.runs_in(None) && d.close_on_role_change);
+    let e = err("[[service]]\nname = \"V\"\nstart = \"v\"\nrun_in = [\"boss\"]\n");
+    assert!(e.contains("run_in takes"), "{e}");
+    let e = err("[[service]]\nname = \"V\"\nstart = \"v\"\nrun_in = []\n");
+    assert!(e.contains("at least one role"), "{e}");
+    let e = err("[[service]]\nname = \"V\"\nstart = \"v\"\nstate = \"loud\"\n");
+    assert!(e.contains("\"none\", \"notify\", or \"ack\""), "{e}");
+    let e = err("[[service]]\nname = \"R\"\nhost = \"h\"\nport = 1\nrun_in = [\"primary\"]\n");
+    assert!(e.contains("only for services rata runs"), "{e}");
+    let e = err("[[service]]\nname = \"L\"\nstart = \"l\"\nnode = \"NY1\"\n");
+    assert!(e.contains("only for remote services"), "{e}");
+}

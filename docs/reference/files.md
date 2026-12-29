@@ -1,7 +1,7 @@
-# 75. Files and directories
+# 76. Files and directories
 
 <!-- nav -->
-[← 74. archive.toml](archive-toml.md) · [Contents](../README.md) · [76. Environment variables →](environment.md)
+[← 75. cluster.toml](cluster-toml.md) · [Contents](../README.md) · [77. Environment variables →](environment.md)
 <!-- /nav -->
 
 Everything rata reads and writes is under the install's root, `$RATA`.
@@ -104,6 +104,23 @@ connects: `host`, `port`, `tls` (`default`, `file`, or `off`), `cert`,
 (`listen`, a list of addresses; `tls`; `secrets`, the files it accepts;
 `max_message`, `max_inflight`, `handshake_timeout_ms`, `ping_ms`,
 `busy_poll`, `workers`, `cpu`, `realtime`, `lock_memory`).
+
+## `cluster.json`
+
+`rata install` writes `work/cfg/cluster.json` when there is a
+`cluster.toml`: which node this install is, and where every node's
+services are, so a client can find a service on another node even when
+the nodes' base ports differ. Relative ports in `service.toml` (`"+N"`)
+are resolved with the base ports in it.
+
+```json
+{"version": 1, "cluster": "PRICES", "this_node": "NY1", "base_port": 7700,
+ "nodes": {"NY1": {"host": "ny1.example.com", "base_port": 7700, "port": 7769,
+                   "default_role": "primary", "services": {"RATA_MONITOR": 7767, "PRICES": 7770}}}}
+```
+
+`port` is the node's cluster port. A `cluster.toml` without a `[[node]]`
+writes only `base_port`.
 
 ## `work/private` and `work/public`
 
@@ -321,5 +338,5 @@ and unique even when clocks go back. File names use local time without
 the offset.
 
 <!-- nav -->
-[← 74. archive.toml](archive-toml.md) · [Contents](../README.md) · [76. Environment variables →](environment.md)
+[← 75. cluster.toml](cluster-toml.md) · [Contents](../README.md) · [77. Environment variables →](environment.md)
 <!-- /nav -->
