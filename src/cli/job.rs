@@ -26,6 +26,7 @@ pub(super) enum Action {
     Start {
         names: Vec<String>,
         wait: bool,
+        force: bool,
     },
     Stop {
         names: Vec<String>,
@@ -60,7 +61,7 @@ pub(super) fn run(action: Action, quiet: bool) -> Result<u8, Error> {
     let cfg = CronConfig::load(&rata)?;
     match action {
         Action::Status { names, json } => status(&rata, &cfg, &names, json, quiet),
-        Action::Start { names, wait } => {
+        Action::Start { names, wait, force } => {
             let jobs = cfg.select(&names)?;
             if wait && jobs.len() != 1 {
                 err!("error: --wait takes exactly one job");
@@ -68,7 +69,21 @@ pub(super) fn run(action: Action, quiet: bool) -> Result<u8, Error> {
             }
             let w = width(&jobs);
             let mut ok = true;
+            let role = crate::cluster::current_role(&rata);
             for job in &jobs {
+                if !force && !job.runs_in(role) {
+                    err!(
+                        "error: {} is held: it runs in {}, and the node is {} (rata job start --force runs it anyway)",
+                        job.name,
+                        job.run_in
+                            .as_ref()
+                            .map(|r| r.iter().map(|x| x.as_str()).collect::<Vec<_>>().join(", "))
+                            .unwrap_or_default(),
+                        crate::cluster::saved_state(&rata).map_or("STOPPED", |s| s.as_str())
+                    );
+                    ok = false;
+                    continue;
+                }
                 match start(&rata, job, w, quiet) {
                     Some(run) if wait => return Ok(follow_run(&rata, job, &run, quiet)),
                     Some(_) => {}

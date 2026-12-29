@@ -117,6 +117,7 @@ sample.
 | `notify_grace` | duration | the notifier's | `"5m"` | Overrides every notifier's `notify_grace` for this check's items |
 | `window` | duration | `"1h"` | `"6h"` | `service.restarts` only: how far back restarts are counted. More than 0 |
 | `name` | string | the metric | `"data disks"` | A label for this check in messages, `rata mon`, and the CSV files |
+| `failover` | boolean | `false` | `true` | In a cluster: when an item of this check reaches `error`, the node fails. The primary fails over to the secondary (if the secondary agrees; otherwise it stays PRIMARY and alerts), any other node goes to FAILED. Not within the cluster's `failover_cooldown` of the last failover |
 
 A check needs `warn`, `error`, or both, except as the table of metrics
 says. A `[[check]]` for `service.running`, `service.status`, or a job
@@ -146,6 +147,9 @@ described there.
 | `job.failed` | jobs | `error` when the last run did not end `ok`: an exit code not in `ok_exit`, or stopped, timed out, or lost. Clears on the next `ok` run. Takes `warn = true` (report it as `warn`) or `error = true` (the default) | |
 | `job.runtime` | jobs | `error` while a run is past the job's `max_runtime`; `warn` after a run that went past it. Clears when the job next starts. Takes no thresholds | |
 | `job.skipped` | jobs | `error` when a timed run was skipped because the previous one was still going. Clears when the job next starts. Takes `warn = true` or `error = true` | |
+| `cluster.peer` | the other nodes of the cluster | `warn` when the node's monitor can't reach the other node's. Takes `warn = true` or `error = true` | |
+| `cluster.primary` | the cluster | `error` when no node is PRIMARY, or two are; `warn` when no node it can reach is PRIMARY and some can't be reached. Takes `warn = true` or `error = true` | |
+| `node.state` | this node | `error` when the node is FAILED; `warn` when it has been starting for over twice the cluster's `transition_timeout`. Takes `warn = true` or `error = true` | |
 
 A check whose data isn't recorded is skipped, and `rata check` says so:
 host metrics with `system = false`, and `load.per_core` on Windows.
@@ -184,6 +188,7 @@ These run without any configuration:
 | `service.running` | every service, except ones that set `explicit_start` and the monitor itself | `error` when stopped, including stopped on purpose |
 | `service.status` | every running service with a `port` that started at least 10 seconds ago, except RATA_CRON | the `level` it reports, with its `summary` as the message. `error` if it can't be reached or its answer has no `level`. Not checked if it doesn't offer `status` |
 | `job.failed`, `job.runtime`, `job.skipped` | every job that has run | as in [Metrics](#metrics) |
+| `cluster.peer`, `cluster.primary`, `node.state` | in a cluster: the other nodes, the cluster, and this node | as in [Metrics](#metrics) |
 
 A `[[check]]` for one of these metrics replaces the built-in check:
 

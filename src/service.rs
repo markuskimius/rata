@@ -121,7 +121,8 @@ pub fn start(rata: &Rata, services: &[&Service]) -> Result<Vec<StartReport>> {
         };
         let cmd = svc.start_command(rata);
         let mut log_for_errors = log_file.try_clone().ok();
-        match process::spawn_detached(&cmd, rata, log_file) {
+        match process::spawn_detached_with_env(&cmd, rata, log_file, &[("RATA_SERVICE", &svc.name)])
+        {
             Ok(child) => launched.push((i, child, log_path)),
             Err(e) => {
                 let reason = format!("cannot run {}: {}", cmd.program(), describe_io(&e));

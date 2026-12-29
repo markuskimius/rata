@@ -648,6 +648,10 @@ enum JobCommand {
         /// Show the run's output until it ends, and exit with its exit code
         #[arg(short, long)]
         wait: bool,
+
+        /// Run a job whose run_in leaves out the node's role
+        #[arg(long)]
+        force: bool,
     },
 
     /// Stop runs that are going
@@ -1028,7 +1032,9 @@ fn dispatch(cli: Cli) -> Result<u8, Error> {
             let action = match action {
                 None => job::Action::Status { names, json },
                 Some(JobCommand::Status { names, json }) => job::Action::Status { names, json },
-                Some(JobCommand::Start { names, wait }) => job::Action::Start { names, wait },
+                Some(JobCommand::Start { names, wait, force }) => {
+                    job::Action::Start { names, wait, force }
+                }
                 Some(JobCommand::Stop { names }) => job::Action::Stop { names },
                 Some(JobCommand::Restart { names }) => job::Action::Restart { names },
                 Some(JobCommand::Log { name, follow, path }) => {

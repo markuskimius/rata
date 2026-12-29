@@ -316,6 +316,7 @@ CSV rows, and checks as a scheduled one.
 |---|---|
 | `NAME...` | Jobs to start. Required |
 | `-w`, `--wait` | Show the run's output until it ends, and exit with the job's exit code. Takes exactly one job. Ctrl-C stops watching and leaves the job running |
+| `--force` | Run a job whose `run_in` leaves out the node's role (without it, such a job is refused, exit 3) |
 
 Exit code: 0 if every job started, 3 if any did not (one that is already
 running is not started again). With `--wait`, the job's own exit code

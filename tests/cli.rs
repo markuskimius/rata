@@ -2215,7 +2215,14 @@ fn monitor_serves_status_over_rmp() {
     topics.sort();
     assert_eq!(
         topics,
-        ["cluster_status", "info", "node_state", "node_wait", "ping", "status"]
+        [
+            "cluster_status",
+            "info",
+            "node_state",
+            "node_wait",
+            "ping",
+            "status"
+        ]
     );
     assert!(
         info["server"]

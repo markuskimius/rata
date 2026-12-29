@@ -208,13 +208,34 @@ pub fn run(rata: &Rata) -> Result<()> {
             .find(|s| is_monitor(rata, s))
             .map(|s| s.name.clone());
         let jobs = jobs::items(rata, sample.time.timestamp);
-        let eval = evaluator.evaluate(
+        #[cfg(feature = "cluster")]
+        let nodes = node
+            .as_ref()
+            .map(|n| n.facts(node_transition(rata)))
+            .unwrap_or_default();
+        #[cfg(not(feature = "cluster"))]
+        let nodes = Vec::new();
+        let eval = evaluator.evaluate_with(
             &sample,
             &services.list,
             monitor.as_deref(),
             &jobs,
             &statuses,
+            &nodes,
         );
+        // A `failover = true` check reaching error fails the node.
+        #[cfg(feature = "cluster")]
+        if let Some(n) = &node {
+            for c in &eval.changes {
+                if c.status.level == check::Level::Error
+                    && c.from != Some(check::Level::Error)
+                    && evaluator.checks()[c.status.check].failover
+                {
+                    log(&format!("failing the node: {}", c.status.message));
+                    n.fail(c.status.message.clone());
+                }
+            }
+        }
         let date = sample.time.datetime().date();
         let checks: Vec<sample::CheckRow> = eval
             .statuses
@@ -271,6 +292,16 @@ pub fn run(rata: &Rata) -> Result<()> {
     }
     signal::mark_done();
     Ok(())
+}
+
+/// The cluster's `transition_timeout`, for how long a start may take
+/// before `node.state` warns.
+#[cfg(feature = "cluster")]
+fn node_transition(rata: &Rata) -> Duration {
+    crate::cluster::ClusterConfig::load(rata)
+        .ok()
+        .flatten()
+        .map_or(Duration::from_secs(30), |c| c.transition_timeout)
 }
 
 /// Sleep until `t`, calling `tick` every 200 ms or so. Returns false if a

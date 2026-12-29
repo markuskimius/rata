@@ -64,6 +64,7 @@ command = "${RATA}/bin/reindex"
 | `timeout` | duration | none | `"2h"` | Stop a run that takes longer than this; its outcome is `timeout` |
 | `stop_timeout` | duration | `"10s"` | `"30s"` | How long a stop (`timeout`, `rata job stop`) waits after the graceful stop before killing the job. At most `"1h"` |
 | `ok_exit` | array of integers | `[0]` | `[0, 2]` | Exit codes that count as success. At least one |
+| `run_in` | array of strings | every state | `["primary"]` | The roles the job runs in, in a cluster: `"primary"`, `"secondary"`, `"tertiary"`. A run due while the node isn't in one is held: skipped and logged in RATA_CRON's log, which isn't an error. A run that is going when the node leaves its roles is stopped, as `rata job stop` stops it (and counts as failed). `rata job start` refuses a held job without `--force` |
 
 Every duration must be more than 0. `rata check` warns when `timeout` is
 not longer than `max_runtime`, since a run is then stopped before it is

@@ -30,6 +30,15 @@ follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   `work/monitor/node_YYYYMMDD.csv`.
 - The monitor's RMP port answers `node_state`, `node_wait`, and
   `cluster_status` too.
+- `cron.toml`: `run_in` holds a job outside the node's roles (`rata job
+  start --force` runs it anyway); the monitor stops a running job when
+  the node leaves its roles.
+- Services get `RATA_SERVICE`, their name, in their environment.
+- Cluster checks, built in: `cluster.peer` (another node can't be
+  reached), `cluster.primary` (no node, or two, is PRIMARY), and
+  `node.state` (the node is FAILED, or slow to start). A `[[check]]`
+  with `failover = true` makes the node fail when it reaches error: the
+  primary fails over to the secondary.
 - `rata status` tells a crash from a stop: a service rata started that
   ended without a clean stop is `crashed`, from its run record
   (`work/run/service/<NAME>.json`). A service whose `run_in` leaves out

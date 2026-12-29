@@ -319,7 +319,13 @@ fn stopping_the_primary_leaves_no_primary() {
     assert_eq!(b.state(), "SECONDARY");
     // The stopped primary still answers, so no --force is needed.
     let (code, out, err) = b.run(&["failover"]);
-    assert_eq!(code, 0, "{out}{err}\n{}", b.monitor_log());
+    assert_eq!(
+        code,
+        0,
+        "{out}{err}\nNY2:\n{}\nNY1:\n{}",
+        b.monitor_log(),
+        a.monitor_log()
+    );
     b.wait_state("PRIMARY");
     // And the old primary comes back as the secondary.
     assert_eq!(a.run(&["start"]).0, 0);
@@ -336,4 +342,40 @@ fn a_strict_start_fails_when_the_slot_is_taken() {
     assert_eq!(code, 3, "{err}");
     assert!(err.contains("role_taken"), "{err}");
     assert_eq!(b.state(), "FAILED");
+}
+
+#[test]
+fn a_service_reporting_failure_fails_the_primary_over() {
+    let nodes = cluster(&[("NY1", "primary"), ("NY2", "secondary")]);
+    let (a, b) = (&nodes[0], &nodes[1]);
+    assert_eq!(b.run(&["start"]).0, 0);
+    assert_eq!(a.run(&["start"]).0, 0);
+    a.wait_state("PRIMARY");
+    let map: Value = serde_json::from_str(
+        &std::fs::read_to_string(a.root().join("work/cfg/cluster.json")).unwrap(),
+    )
+    .unwrap();
+    let port = map["nodes"]["NY1"]["port"].as_u64().unwrap();
+    let mut rmp = Command::cargo_bin("rmp").unwrap();
+    let out = rmp
+        .env("RATA", a.root())
+        .args([
+            "test",
+            &format!("localhost:{port}"),
+            "node_fail",
+            r#"{"service": "WEB", "reason": "journal corrupt"}"#,
+            "--plain",
+            "--json",
+        ])
+        .output()
+        .unwrap();
+    let reply = String::from_utf8_lossy(&out.stdout);
+    assert!(reply.contains("failover"), "{reply}");
+    b.wait_state("PRIMARY");
+    a.wait_state("FAILED");
+    let reason = a.node_json()["node"]["reason"]
+        .as_str()
+        .unwrap()
+        .to_string();
+    assert!(reason.contains("journal corrupt"), "{reason}");
 }

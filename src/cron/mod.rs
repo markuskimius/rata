@@ -139,8 +139,23 @@ pub fn due_jobs<'a>(cfg: &'a CronConfig, due: &[jiff::civil::DateTime]) -> Vec<(
         .collect()
 }
 
-/// Start a runner for `job` and log what it reports.
+/// Start a runner for `job` and log what it reports. A job whose `run_in`
+/// leaves out the node's role is held: the run is skipped and logged,
+/// which isn't an error.
 fn start(rata: &Rata, job: &Job, trigger: &str) {
+    let role = crate::cluster::current_role(rata);
+    if !job.runs_in(role) {
+        log(&format!(
+            "{} held ({trigger}): runs in {}, and the node is {}",
+            job.name,
+            job.run_in
+                .as_ref()
+                .map(|r| r.iter().map(|x| x.as_str()).collect::<Vec<_>>().join(", "))
+                .unwrap_or_default(),
+            crate::cluster::saved_state(rata).map_or("STOPPED", |s| s.as_str())
+        ));
+        return;
+    }
     match launch::launch(rata, &job.name, trigger, Some(READY_WAIT)) {
         Ok(Some(Ready::Started { run, pid })) => {
             log(&format!(

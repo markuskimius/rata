@@ -95,6 +95,9 @@ enum Ev {
         seq: u64,
         ok: bool,
     },
+    Fail {
+        reason: String,
+    },
     Stop,
 }
 
@@ -137,6 +140,8 @@ fn yes() -> bool {
 /// state document.
 struct Shared {
     doc: Mutex<NodeState>,
+    /// When the node entered its current state.
+    entered: Mutex<(State, Instant)>,
 }
 
 /// The node's part of the monitor: a running cluster node, or a
@@ -172,6 +177,7 @@ impl Node {
     fn start_standalone(rata: &Rata, tx: Sender<Ev>, rx: Receiver<Ev>) -> Node {
         let doc = super::standalone_doc(rata);
         let shared = Arc::new(Shared {
+            entered: Mutex::new((doc.state, Instant::now())),
             doc: Mutex::new(doc),
         });
         let (r, sh) = (rata.clone(), shared.clone());
@@ -249,6 +255,7 @@ impl Node {
         let machine = Machine::new(setup, saved, begin, &now);
         let shared = Arc::new(Shared {
             doc: Mutex::new(machine.state().clone()),
+            entered: Mutex::new((machine.state().state, Instant::now())),
         });
 
         // The cluster port.
@@ -361,6 +368,127 @@ impl Node {
             .lock()
             .map(|d| d.clone())
             .unwrap_or_else(|p| p.into_inner().clone())
+    }
+
+    /// The node is failing (a `failover = true` check at error): the
+    /// primary fails over, any other node fails.
+    pub fn fail(&self, reason: String) {
+        if self.cluster {
+            let _ = self.tx.send(Ev::Fail { reason });
+        }
+    }
+
+    /// The cluster facts the monitor's checks judge: each peer's
+    /// reachability, whether the cluster has one primary, and this node's
+    /// state. None for a standalone install.
+    pub fn facts(&self, transition: Duration) -> Vec<crate::monitor::check::NodeFact> {
+        use crate::monitor::check::{Level, Metric, NodeFact};
+        use crate::monitor::jobs::Fact;
+        if !self.cluster {
+            return Vec::new();
+        }
+        let doc = self.state();
+        let fact = |level: Level, text: String| Fact {
+            level,
+            value: Some(match level {
+                Level::Ok => 0.0,
+                Level::Warn => 1.0,
+                Level::Error => 2.0,
+            }),
+            threshold: None,
+            text,
+        };
+        let mut out = Vec::new();
+        for (name, p) in &doc.peers {
+            let f = if p.reachable {
+                fact(Level::Ok, format!("node {name} reachable"))
+            } else {
+                fact(
+                    Level::Warn,
+                    match &p.last_answer {
+                        Some(t) => format!("node {name} unreachable (last answer {t})"),
+                        None => format!("node {name} unreachable"),
+                    },
+                )
+            };
+            out.push(NodeFact {
+                metric: Metric::ClusterPeer,
+                item: name.clone(),
+                fact: f,
+            });
+        }
+        let holding = |s: State| {
+            matches!(
+                s,
+                State::StartingPrimary | State::Primary | State::StoppingPrimary
+            )
+        };
+        let mut primaries: Vec<String> = Vec::new();
+        if holding(doc.state) {
+            primaries.push(doc.node.clone());
+        }
+        for (name, p) in &doc.peers {
+            if p.reachable && p.state.is_some_and(holding) {
+                primaries.push(name.clone());
+            }
+        }
+        let unreachable = doc.peers.values().any(|p| !p.reachable);
+        let f = match primaries.len() {
+            1 => fact(
+                Level::Ok,
+                format!("cluster {} primary {}", doc.cluster, primaries[0]),
+            ),
+            0 if unreachable => fact(
+                Level::Warn,
+                format!("cluster {}: no reachable node is PRIMARY", doc.cluster),
+            ),
+            0 => fact(
+                Level::Error,
+                format!("cluster {} has no primary", doc.cluster),
+            ),
+            _ => fact(
+                Level::Error,
+                format!(
+                    "cluster {} has two primaries: {}",
+                    doc.cluster,
+                    primaries.join(", ")
+                ),
+            ),
+        };
+        out.push(NodeFact {
+            metric: Metric::ClusterPrimary,
+            item: doc.cluster.clone(),
+            fact: f,
+        });
+        let (st, since) = self
+            .shared
+            .entered
+            .lock()
+            .map(|e| *e)
+            .unwrap_or((doc.state, Instant::now()));
+        let long = st == doc.state && since.elapsed() > transition * 2;
+        let f = match doc.state.phase() {
+            Phase::Failed => fact(
+                Level::Error,
+                format!("node {} is FAILED: {}", doc.node, doc.reason),
+            ),
+            Phase::Prestarting | Phase::Starting if long => fact(
+                Level::Warn,
+                format!(
+                    "node {} has been {} for {}s",
+                    doc.node,
+                    doc.state,
+                    since.elapsed().as_secs()
+                ),
+            ),
+            _ => fact(Level::Ok, format!("node {} is {}", doc.node, doc.state)),
+        };
+        out.push(NodeFact {
+            metric: Metric::NodeStatus,
+            item: doc.node.clone(),
+            fact: f,
+        });
+        out
     }
 
     /// Add the read-only topics (`node_state`, `node_wait`,
@@ -551,10 +679,13 @@ struct PeerJob {
     content: Option<Box<serde_json::value::RawValue>>,
     timeout: Duration,
     status: bool,
+    /// A poll or a notice: skipped while connecting is backing off.
+    background: bool,
 }
 
 /// Talks to one peer: connects as needed, sends each request, and hands
-/// the answers to the runtime.
+/// the answers to the runtime. A request that fails on a connection that
+/// just ended is sent once more on a new one.
 fn peer_worker(name: &str, opts: ClientOptions, rx: &Receiver<PeerJob>, tx: &Sender<Ev>) {
     let mut client: Option<Arc<SharedClient>> = None;
     let mut retry_at = Instant::now();
@@ -562,7 +693,8 @@ fn peer_worker(name: &str, opts: ClientOptions, rx: &Receiver<PeerJob>, tx: &Sen
         if client.as_ref().is_some_and(|c| c.is_closed()) {
             client = None;
         }
-        if client.is_none() && Instant::now() >= retry_at {
+        // Polls back off after a failed connect; anything else always tries.
+        if client.is_none() && (!job.background || Instant::now() >= retry_at) {
             match SharedClient::connect(opts.clone()) {
                 Ok(c) => client = Some(Arc::new(c)),
                 Err(_) => retry_at = Instant::now() + Duration::from_secs(1),
@@ -572,9 +704,16 @@ fn peer_worker(name: &str, opts: ClientOptions, rx: &Receiver<PeerJob>, tx: &Sen
             send_result(tx, name, &job, None);
             continue;
         };
-        let (tx, name) = (tx.clone(), name.to_string());
+        let (tx, name, opts) = (tx.clone(), name.to_string(), opts.clone());
         thread::spawn(move || {
-            let r = c.request_timeout(&job.topic, &[], job.content.as_deref(), job.timeout);
+            let mut r = c.request_timeout(&job.topic, &[], job.content.as_deref(), job.timeout);
+            if let Err(e) = &r
+                && e.code != crate::rmp::msg::code::TIMEOUT
+                && let Ok(fresh) = SharedClient::connect(opts)
+            {
+                r = fresh.request_timeout(&job.topic, &[], job.content.as_deref(), job.timeout);
+                fresh.close();
+            }
             let answer = r.ok().map(|r| topics::answer(&r));
             send_result(&tx, &name, &job, answer);
         });
@@ -732,6 +871,12 @@ impl Rt {
                 };
                 let _ = self.ack(&ack);
             }
+            Ev::Fail { reason } => {
+                // Nobody waits for the answer.
+                let token = self.next_token;
+                self.next_token += 1;
+                self.feed(Event::Command(token, Command::Fail { reason }));
+            }
             Ev::Stop => {}
         }
     }
@@ -863,7 +1008,12 @@ impl Rt {
     fn carry_out(&mut self, actions: Vec<Action>) {
         for a in actions {
             match a {
-                Action::Send { id, to, request } => {
+                Action::Send {
+                    id,
+                    to,
+                    request,
+                    background,
+                } => {
                     let timeout = match &request {
                         Request::FailoverRequest(_) => {
                             self.transition * 4 + Duration::from_secs(10)
@@ -877,6 +1027,7 @@ impl Rt {
                         content: topics::content(&request),
                         timeout,
                         status: false,
+                        background,
                     };
                     let sent = self.peers.get(&to).is_some_and(|p| p.send(job).is_ok());
                     if !sent {
@@ -916,6 +1067,11 @@ impl Rt {
 
     fn publish(&mut self) {
         let doc = self.machine.state().clone();
+        if let Ok(mut e) = self.shared.entered.lock()
+            && e.0 != doc.state
+        {
+            *e = (doc.state, Instant::now());
+        }
         if let Ok(mut d) = self.shared.doc.lock() {
             *d = doc;
         }
@@ -1018,6 +1174,7 @@ impl Rt {
                         content: None,
                         timeout: PEER_TIMEOUT,
                         status: true,
+                        background: true,
                     });
                 }
             }
@@ -1110,6 +1267,24 @@ fn run_services(rata: &Rata, op: Op) -> (bool, String) {
         ),
     };
     let mut problems = Vec::new();
+    // Jobs whose run_in leaves out the new role stop, as `rata job stop`
+    // would stop them.
+    #[cfg(feature = "cron")]
+    {
+        let role = match op {
+            Op::Start(r) | Op::Change(_, r) => Some(r),
+            Op::Stop => None,
+        };
+        if let Ok(cron) = crate::cron::CronConfig::load(rata) {
+            for job in cron.jobs.iter().filter(|j| !j.runs_in(role)) {
+                let st = crate::monitor::jobs::read(rata, &job.name);
+                if st.as_ref().is_some_and(|s| s.running().is_some()) {
+                    let out = crate::cron::control::stop(rata, job);
+                    log(&format!("job {}: {out:?}", job.name));
+                }
+            }
+        }
+    }
     for r in crate::service::stop(rata, &stop, None, |_| {}) {
         if !r.ok() {
             problems.push(format!("{} couldn't be stopped", r.name));
@@ -1243,6 +1418,11 @@ fn standalone_loop(rata: &Rata, shared: &Arc<Shared>, rx: &Receiver<Ev>) {
             Ok(_) | Err(RecvTimeoutError::Timeout) => {}
         }
         let doc = super::standalone_doc(rata);
+        if let Ok(mut e) = shared.entered.lock()
+            && e.0 != doc.state
+        {
+            *e = (doc.state, Instant::now());
+        }
         if let Ok(mut d) = shared.doc.lock() {
             *d = doc.clone();
         }

@@ -57,9 +57,21 @@ pub struct Job {
     pub stop_timeout: Duration,
     /// Exit codes that count as success.
     pub ok_exit: Vec<i64>,
+    /// The roles the job runs in; `None`: every state.
+    pub run_in: Option<Vec<crate::cluster::Role>>,
 }
 
 impl Job {
+    /// Whether the job runs when the node holds `role` (`None`: stopped,
+    /// failed, or negotiating).
+    pub fn runs_in(&self, role: Option<crate::cluster::Role>) -> bool {
+        match (&self.run_in, role) {
+            (None, _) => true,
+            (Some(_), None) => false,
+            (Some(roles), Some(r)) => roles.contains(&r),
+        }
+    }
+
     /// The command, split and expanded.
     pub fn command_line(&self, rata: &Rata) -> CommandLine {
         CommandLine::from_spec(&self.command, rata.root_str())
@@ -130,6 +142,7 @@ struct RawJob {
     timeout: Option<Spanned<String>>,
     stop_timeout: Option<Spanned<String>>,
     ok_exit: Option<Spanned<Vec<i64>>>,
+    run_in: Option<Spanned<Vec<String>>>,
 }
 
 impl CronConfig {
@@ -272,6 +285,33 @@ impl CronConfig {
                     v.into_inner()
                 }
             };
+            let run_in = match j.run_in {
+                None => None,
+                Some(v) => {
+                    let start = v.span().start;
+                    let mut roles = Vec::new();
+                    for r in v.get_ref() {
+                        let role = crate::cluster::Role::parse(r).ok_or_else(|| {
+                            invalid(
+                                start,
+                                ctx(format!(
+                                    "run_in takes \"primary\", \"secondary\", and \"tertiary\" (got \"{r}\")"
+                                )),
+                            )
+                        })?;
+                        if !roles.contains(&role) {
+                            roles.push(role);
+                        }
+                    }
+                    if roles.is_empty() {
+                        return Err(invalid(
+                            start,
+                            ctx("run_in needs at least one role (leave it out to run in every state)".into()),
+                        ));
+                    }
+                    Some(roles)
+                }
+            };
             jobs.push(Job {
                 name,
                 description: j.description.map(Spanned::into_inner),
@@ -281,6 +321,7 @@ impl CronConfig {
                 timeout,
                 stop_timeout: stop_timeout.unwrap_or(DEFAULT_STOP_TIMEOUT),
                 ok_exit,
+                run_in,
             });
         }
         Ok(CronConfig {

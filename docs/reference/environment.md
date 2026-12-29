@@ -29,6 +29,15 @@ not `TZ` beyond what the operating system does with it for local time.
 | Variable | Set for | Value |
 |---|---|---|
 | `RATA` | services, jobs | The install's root, as given to rata |
+| `RATA_SERVICE` | services | The service's name, as `service.toml` gives it |
+| `RATA_NODE_STATE` | `on_state` commands | The node's new state, such as `PRIMARY` or `STARTING_SECONDARY` |
+| `RATA_NODE_PREVIOUS` | `on_state` commands | The state before it |
+| `RATA_NODE_ROLE` | `on_state` commands | The slot the node holds: `primary`, `secondary`, `tertiary`, or empty |
+| `RATA_NODE_WRITABLE` | `on_state` commands | `true` only in PRIMARY |
+| `RATA_NODE_EPOCH` | `on_state` commands | The highest epoch the node knows |
+| `RATA_NODE_REASON` | `on_state` commands | Why the state changed |
+| `RATA_CLUSTER` | `on_state` commands | The cluster's name |
+| `RATA_NODE` | `on_state` commands | The node's name |
 | `RATA_JOB` | jobs | The job's name |
 | `RATA_JOB_RUN` | jobs | The run's id: its log file's name without `.log`, such as `ARCHIVE_20261128_031500.0` |
 | `RATA_JOB_TRIGGER` | jobs | The schedule entry that fired, such as `15 3 * * *` or `@reboot`, or `manual` for `rata job start` |

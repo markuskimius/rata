@@ -91,6 +91,9 @@ pub enum Scope {
     Service,
     /// Jobs that have run (have a state file).
     Job,
+    /// The nodes of the cluster (or the cluster itself, for
+    /// `cluster.primary`).
+    Node,
 }
 
 /// What a metric's values measure.
@@ -176,6 +179,9 @@ metrics! {
     JobFailed = "job.failed", Job, Flag, true;
     JobRuntime = "job.runtime", Job, Seconds, true;
     JobSkipped = "job.skipped", Job, Flag, true;
+    ClusterPeer = "cluster.peer", Node, Flag, true;
+    ClusterPrimary = "cluster.primary", Node, Flag, true;
+    NodeStatus = "node.state", Node, Flag, true;
 }
 
 impl Metric {
@@ -264,6 +270,9 @@ pub struct Check {
     /// A built-in check (`service.running`, and the three job checks), not
     /// one from `monitor.toml`.
     pub builtin: bool,
+    /// In a cluster: an item of this check reaching `error` makes the node
+    /// fail (the primary fails over to the secondary).
+    pub failover: bool,
 }
 
 /// The threshold of `warn = true` and `error = true` on a job check.
@@ -294,6 +303,7 @@ impl Check {
             notify_grace: None,
             window: DEFAULT_WINDOW,
             builtin: true,
+            failover: false,
         }
     }
 
@@ -312,6 +322,19 @@ impl Check {
         Check::builtin_flag(Metric::ServiceStatus)
     }
 
+    /// The built-in cluster checks: `cluster.peer`, `cluster.primary`, and
+    /// `node.state`. They have items only in a cluster.
+    pub fn builtin_cluster() -> Vec<Check> {
+        [
+            Metric::ClusterPeer,
+            Metric::ClusterPrimary,
+            Metric::NodeStatus,
+        ]
+        .into_iter()
+        .map(Check::builtin_flag)
+        .collect()
+    }
+
     fn builtin_flag(metric: Metric) -> Check {
         Check {
             name: None,
@@ -326,6 +349,7 @@ impl Check {
             notify_grace: None,
             window: DEFAULT_WINDOW,
             builtin: true,
+            failover: false,
         }
     }
 
@@ -428,6 +452,7 @@ pub(super) struct RawCheck {
     hold: Option<Spanned<String>>,
     notify_grace: Option<Spanned<String>>,
     window: Option<Spanned<String>>,
+    failover: Option<bool>,
 }
 
 /// Turn a config error message at a byte offset into an [`Error`].
@@ -603,6 +628,7 @@ impl RawCheck {
             notify_grace,
             window,
             builtin: false,
+            failover: self.failover.unwrap_or(false),
         })
     }
 }
@@ -800,6 +826,7 @@ impl Evaluator {
         checks.push(Check::builtin_running());
         checks.extend(Check::builtin_jobs());
         checks.push(Check::builtin_status());
+        checks.extend(Check::builtin_cluster());
         Evaluator {
             checks,
             started,
@@ -827,6 +854,20 @@ impl Evaluator {
         jobs: &[JobItem],
         statuses: &[ServiceFact],
     ) -> Evaluation {
+        self.evaluate_with(sample, services, monitor, jobs, statuses, &[])
+    }
+
+    /// [`Evaluator::evaluate`], with the cluster's facts: the peers, the
+    /// primary, and this node's state.
+    pub fn evaluate_with(
+        &mut self,
+        sample: &Sample,
+        services: &[Service],
+        monitor: Option<&str>,
+        jobs: &[JobItem],
+        statuses: &[ServiceFact],
+        nodes: &[NodeFact],
+    ) -> Evaluation {
         let now = sample.time.timestamp;
         let secs = self.interval.as_secs_f64().max(1.0);
         let in_grace = elapsed(self.started, now) < self.startup_grace.as_secs_f64();
@@ -838,6 +879,7 @@ impl Evaluator {
                 monitor,
                 jobs,
                 statuses,
+                nodes,
                 secs,
             };
             let items = items_of(&self.checks, ci, &input);
@@ -982,8 +1024,22 @@ struct Input<'a> {
     monitor: Option<&'a str>,
     jobs: &'a [JobItem],
     statuses: &'a [ServiceFact],
+    nodes: &'a [NodeFact],
     /// The interval, in seconds, for rates.
     secs: f64,
+}
+
+/// A cluster fact: a peer's reachability (`cluster.peer`), whether the
+/// cluster has one primary (`cluster.primary`), and this node's state
+/// (`node.state`).
+#[derive(Debug, Clone, PartialEq)]
+pub struct NodeFact {
+    /// Which metric it is for.
+    pub metric: Metric,
+    /// The node (or, for `cluster.primary`, the cluster).
+    pub item: String,
+    /// Its level, and what it said.
+    pub fact: Fact,
 }
 
 /// What a service that serves RMP answered when the monitor asked for its
@@ -1010,6 +1066,7 @@ fn items_of(checks: &[Check], ci: usize, input: &Input) -> Vec<(String, Value)> 
         monitor,
         jobs,
         statuses,
+        nodes,
         secs,
     } = *input;
     let check = &checks[ci];
@@ -1094,6 +1151,27 @@ fn items_of(checks: &[Check], ci: usize, input: &Input) -> Vec<(String, Value)> 
                     let row = sample.services.iter().find(|r| r.service == s.name);
                     (s.name.clone(), service_value(m, row))
                 })
+                .collect()
+        }
+        Scope::Node => {
+            let covered = |name: &str| {
+                checks.iter().any(|c| {
+                    !c.builtin
+                        && c.metric == m
+                        && (c.matches.is_empty() || c.matches.iter().any(|p| glob_match(p, name)))
+                })
+            };
+            nodes
+                .iter()
+                .filter(|f| f.metric == m)
+                .filter(|f| {
+                    if check.builtin {
+                        !covered(&f.item)
+                    } else {
+                        check.applies_to(&f.item)
+                    }
+                })
+                .map(|f| (f.item.clone(), Value::Fact(f.fact.clone())))
                 .collect()
         }
         Scope::Job => {
@@ -1298,6 +1376,9 @@ fn phrase(m: Metric, item: &str, v: f64, window: Duration) -> String {
         Metric::JobFailed => format!("job {item} exit {f}"),
         Metric::JobRuntime => format!("job {item} ran {f}"),
         Metric::JobSkipped => format!("job {item} skipped"),
+        Metric::ClusterPeer => format!("node {item} unreachable"),
+        Metric::ClusterPrimary => format!("cluster {item} primary"),
+        Metric::NodeStatus => format!("node {item} state"),
     }
 }
 

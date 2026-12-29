@@ -375,6 +375,9 @@ pub enum Action {
         to: String,
         /// The request.
         request: Request,
+        /// A poll or a notice, which may be skipped while the peer can't
+        /// be reached (anything else is always tried).
+        background: bool,
     },
     /// Answer a command or a request.
     Respond(Token, Answer),
@@ -779,11 +782,13 @@ impl Machine {
     fn send(&mut self, to: &str, request: Request, purpose: Purpose, out: &mut Vec<Action>) {
         let id = self.next_id;
         self.next_id += 1;
+        let background = matches!(purpose, Purpose::Poll | Purpose::Notice);
         self.purposes.insert(id, (to.to_string(), purpose));
         out.push(Action::Send {
             id,
             to: to.to_string(),
             request,
+            background,
         });
     }
 

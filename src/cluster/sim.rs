@@ -216,7 +216,9 @@ impl Sim {
     fn act(&mut self, i: usize, a: Action) {
         let epoch_of_life = self.nodes[i].epoch_of_life;
         match a {
-            Action::Send { id, to, request } => {
+            Action::Send {
+                id, to, request, ..
+            } => {
                 let j = self.i(&to);
                 let d = self.delay();
                 if self.linked(i, j) && !self.rng.chance(self.loss) {
