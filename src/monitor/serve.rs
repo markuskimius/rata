@@ -15,6 +15,12 @@ use crate::env::Rata;
 use crate::error::{Error, Result};
 use crate::rmp::server::{self, Reply, ServerHandle, Topics};
 
+/// The node's part of the monitor, which adds its read-only topics.
+#[cfg(feature = "cluster")]
+pub(super) type NodeRef = crate::cluster::runtime::Node;
+#[cfg(not(feature = "cluster"))]
+pub(super) type NodeRef = ();
+
 /// How often the served document is brought up to date between samples.
 const REFRESH: Duration = Duration::from_secs(1);
 
@@ -34,6 +40,7 @@ impl Status {
         rata: &Rata,
         mcfg: &MonitorConfig,
         config: Option<&Config>,
+        node: Option<&NodeRef>,
     ) -> Result<Option<Status>> {
         let Some(config) = config else {
             return Ok(None);
@@ -64,6 +71,12 @@ impl Status {
                 Reply::shared(bytes)
             })
             .map_err(Error::Rmp)?;
+        #[cfg(feature = "cluster")]
+        if let Some(n) = node {
+            n.add_topics(&mut topics).map_err(Error::Rmp)?;
+        }
+        #[cfg(not(feature = "cluster"))]
+        let _ = node;
         let handle = server::start(opts, topics).map_err(|e| {
             let list: Vec<String> = addrs.iter().map(|a| a.to_string()).collect();
             Error::Rmp(format!("{} ({e})", list.join(", ")))

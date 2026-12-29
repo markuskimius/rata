@@ -20,6 +20,16 @@ follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   as in `port = {{ rata.node.base_port + 70 }}`.
 - `service.toml`: `run_in`, `on_state`, `state`, and
   `close_on_role_change`, for services in a cluster.
+- Clusters run: RATA_MONITOR serves the cluster port (base port + 69),
+  negotiates the node's role with the other nodes' monitors, and starts
+  and stops the services that run in it. `rata start` and `rata stop`
+  without names start and stop the node (`rata start --primary`,
+  `--secondary`, `--tertiary`, `--force`; `rata stop --failover`), and
+  `rata failover`, `rata promote`, and `rata node` are new. The node's
+  state is saved in `work/cluster/state.json` and its changes in
+  `work/monitor/node_YYYYMMDD.csv`.
+- The monitor's RMP port answers `node_state`, `node_wait`, and
+  `cluster_status` too.
 - `rata status` tells a crash from a stop: a service rata started that
   ended without a clean stop is `crashed`, from its run record
   (`work/run/service/<NAME>.json`). A service whose `run_in` leaves out

@@ -58,6 +58,10 @@ Start services that are not already running.
 |---|---|
 | `NAME...` | Services to start. Default: every service except those that set `explicit_start`, in config order |
 | `-a`, `--all` | Also start services that set `explicit_start`. Can't be used with names |
+| `--primary` | In a cluster: start the node as the primary, or go to FAILED if another node holds PRIMARY |
+| `--secondary` | In a cluster: start the node as the secondary, or go to FAILED if another node holds SECONDARY |
+| `--tertiary` | In a cluster: start the node as a tertiary |
+| `--force` | In a cluster: don't wait for peers that can't be reached (`prestart_timeout`); a starting node that is still waiting can be forced too |
 
 A service whose `start` command (or `psline`) already matches a running
 process is reported as already running and left alone. Each start runs
@@ -67,7 +71,16 @@ whose process doesn't match its `psline` after 500 ms, is reported as
 `FAILED`. Services skipped because of `explicit_start` are listed at the
 end. See [Starting and stopping](../services/starting-and-stopping.md).
 
-Exit code: 0 if every service is running, 3 if any failed to start.
+In a cluster, `rata start` without names starts the **node**: it starts
+RATA_MONITOR if it isn't running, and asks it to start the node in its
+default role (or the one an option gives). The monitor negotiates with
+the other nodes, then starts the services that run in the node's role.
+`rata start NAME` starts just those services, unless the node's role
+holds them (`run_in`). See [Design: clusters](../design/cluster.md).
+
+Exit code: 0 if every service is running, 3 if any failed to start (in a
+cluster: if the node couldn't start in a role, including a role option
+whose slot is taken).
 
 ## `rata stop`
 
@@ -82,12 +95,20 @@ Stop running services, in reverse config order.
 | `NAME...` | Services to stop. Default: every service except those that set `explicit_stop`, in reverse config order |
 | `-a`, `--all` | Also stop services that set `explicit_stop`. Can't be used with names |
 | `-t`, `--timeout SECS` | Seconds to wait after the graceful stop before force-killing, 1 to 3600. Default: the service's `stop_timeout`, or 10 |
+| `--failover` | In a cluster, on the primary: hand PRIMARY to the secondary first; the node then ends STOPPED |
 
 Stops every process whose command line exactly matches the service's
 `psline` (or `start`), including processes started without rata. The
 graceful stop is SIGTERM on Linux and macOS and CTRL_BREAK on Windows;
 the forced one is SIGKILL or `TerminateProcess`. A service rata started
 is stopped with its child processes.
+
+In a cluster, `rata stop` without names stops the **node**: the monitor
+stops every service but the `explicit_stop` ones, and the node is
+STOPPED. Stopping the primary leaves the cluster without a primary; the
+command says so, and how to make the secondary the primary (`rata
+failover` on it). `--all` then also stops the `explicit_stop` services,
+the monitor included.
 
 Exit code: 0 if every service is stopped (a forced kill after the timeout
 still counts), 3 if any could not be stopped.
@@ -111,6 +132,63 @@ order, including ones that weren't running. A service that fails to stop
 is not started.
 
 Exit code: 0 if every service stopped and started, 3 if not.
+
+## `rata failover`
+
+```text
+rata failover [OPTIONS]
+```
+
+Make the secondary the primary. Run it on either node.
+
+| Argument or option | What it does |
+|---|---|
+| `--force` | Go ahead when the other node can't be reached (or its state can't be determined), or despite the secondary's warnings |
+| `--reason TEXT` | Why, recorded with the change (the state, its history, the monitor's log, the notifications) |
+
+When the two nodes can reach each other, the primary stops its services,
+then hands over; the secondary becomes the primary at the next epoch, and
+the old primary is FAILED. If the last primary is stopped or failed (its
+monitor answers), the secondary takes over without `--force`. With
+`--force` and the primary out of reach, the secondary takes over alone;
+on the primary with the secondary out of reach, the primary fails itself
+without a handoff. See [Design: clusters](../design/cluster.md).
+
+Exit code: 0 done, 1 stopped by the secondary's warnings (nothing
+changed; `--force` goes ahead), 3 refused or failed.
+
+## `rata promote`
+
+```text
+rata promote [OPTIONS]
+```
+
+Make this tertiary the secondary, with the primary's grant.
+
+| Argument or option | What it does |
+|---|---|
+| `--force` | Take the slot without a grant when no primary can be reached |
+
+Exit code: 0 done, 3 refused (the slot is taken, this node isn't a
+tertiary) or failed.
+
+## `rata node`
+
+```text
+rata node [OPTIONS]
+```
+
+Show the nodes of the cluster: each one's host and cluster port, state,
+default role, and when it last answered this node's monitor.
+
+| Argument or option | What it does |
+|---|---|
+| `--json` | Print `{"node": STATE, "nodes": [...]}`: this node's state document and a row per node |
+| `-w`, `--watch` | Redraw every second until interrupted |
+
+A standalone install is always the primary.
+
+Exit code: 0, or 3 if this node's monitor can't be reached.
 
 ## `rata status`
 

@@ -2206,9 +2206,16 @@ fn monitor_serves_status_over_rmp() {
         .output()
         .unwrap();
     let info: Value = serde_json::from_slice(&out.stdout).unwrap();
+    let mut topics: Vec<String> = info["topics"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|t| t.as_str().unwrap().to_string())
+        .collect();
+    topics.sort();
     assert_eq!(
-        info["topics"],
-        serde_json::json!(["info", "ping", "status"])
+        topics,
+        ["cluster_status", "info", "node_state", "node_wait", "ping", "status"]
     );
     assert!(
         info["server"]

@@ -150,8 +150,26 @@ pub fn run(rata: &Rata) -> Result<()> {
 
     let mut services = Services::new();
     services.reload(rata);
+    // The node's part: a cluster node's state machine and cluster port, or
+    // a standalone install's saved state.
+    #[cfg(feature = "cluster")]
+    let node = match services.config.as_ref() {
+        Some(c) => Some(crate::cluster::runtime::Node::start(rata, c, cfg.interval)?),
+        None => None,
+    };
+    #[cfg(feature = "cluster")]
+    let node_ref = node.as_ref();
+    #[cfg(not(feature = "cluster"))]
+    let node_ref: Option<&()> = None;
     #[cfg(feature = "rmp")]
-    let rmp = std::cell::RefCell::new(serve::Status::start(rata, &cfg, services.config.as_ref())?);
+    let rmp = std::cell::RefCell::new(serve::Status::start(
+        rata,
+        &cfg,
+        services.config.as_ref(),
+        node_ref,
+    )?);
+    #[cfg(not(feature = "rmp"))]
+    let _ = node_ref;
     let mut collector = collect::Collector::new();
     #[cfg(feature = "rmp")]
     let mut poller = poll::Poller::default();
@@ -247,6 +265,10 @@ pub fn run(rata: &Rata) -> Result<()> {
         }
     }
     log("rata-monitor stopping");
+    #[cfg(feature = "cluster")]
+    if let Some(n) = node {
+        n.stop();
+    }
     signal::mark_done();
     Ok(())
 }

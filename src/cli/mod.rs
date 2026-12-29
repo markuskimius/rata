@@ -23,6 +23,7 @@ use crate::service;
 
 mod job;
 mod mon;
+mod node;
 mod output;
 mod tls;
 
@@ -82,6 +83,15 @@ Jobs:
   past max_runtime, or were skipped. 'rata job' lists, starts, and stops
   them. With a port (rata init sets 7768), it serves the jobs' status over
   RMP: rmp test RATA_CRON status.
+
+Clusters:
+  With a cluster.toml listing [[node]]s, this install is a node of a
+  cluster: PRIMARY (one), SECONDARY (one), or TERTIARY. rata start without
+  names starts the node in its default role (or --primary, --secondary,
+  --tertiary); RATA_MONITOR negotiates with the other nodes' monitors and
+  starts the services that run in the role (run_in). 'rata failover'
+  makes the secondary the primary, 'rata promote' a tertiary the
+  secondary, and 'rata node' shows the nodes.
 
 Archiving:
   'rata archive' compresses, moves, or deletes old files as
@@ -157,7 +167,32 @@ const START_AFTER_HELP: &str = "\
 Starts each service whose start command (or psline) does not match a running
 process. Each start writes a new log file in $RATA/work/log. A service that
 exits within 500ms, or whose process does not match its psline, is reported
-as FAILED. Without names, services that set explicit_start are skipped.";
+as FAILED. Without names, services that set explicit_start are skipped.
+
+In a cluster, rata start without names starts the node: it starts
+RATA_MONITOR, which negotiates the node's role with the other nodes and
+starts the services that run in it. --primary and --secondary are strict:
+the node takes that role or goes to FAILED.";
+
+const FAILOVER_AFTER_HELP: &str = "\
+Makes the secondary the primary. Run it on either node: when the two can
+reach each other, the primary stops its services, then hands over, and
+the old primary is FAILED. If the secondary has warnings (such as
+replication lag), nothing changes and the exit status is 1; --force goes
+ahead anyway. If the other node can't be reached, nothing changes (exit
+3) unless --force: then the secondary takes over without the primary, or
+the primary fails itself without a handoff. Exit status: 0 done, 1
+stopped by a warning, 3 refused or failed.";
+
+const PROMOTE_AFTER_HELP: &str = "\
+Makes this tertiary the secondary, with the primary's grant (one node at
+a time). With no primary reachable, --force takes the slot without one.
+Exit status: 0 done, 3 refused or failed.";
+
+const NODE_AFTER_HELP: &str = "\
+Shows each node of the cluster: its host and cluster port, its state, its
+default role, and when it last answered this node's monitor. A standalone
+install (no cluster.toml with [[node]] entries) is always the primary.";
 
 const STOP_AFTER_HELP: &str = "\
 Stops every process whose command line exactly matches the service's
@@ -349,6 +384,22 @@ enum Command {
         /// Also start services that set explicit_start
         #[arg(short, long, conflicts_with = "names")]
         all: bool,
+
+        /// In a cluster: start the node as the primary, or fail
+        #[arg(long, conflicts_with_all = ["names", "secondary", "tertiary"])]
+        primary: bool,
+
+        /// In a cluster: start the node as the secondary, or fail
+        #[arg(long, conflicts_with_all = ["names", "tertiary"])]
+        secondary: bool,
+
+        /// In a cluster: start the node as a tertiary
+        #[arg(long, conflicts_with = "names")]
+        tertiary: bool,
+
+        /// In a cluster: don't wait for peers that can't be reached
+        #[arg(long, conflicts_with = "names")]
+        force: bool,
     },
 
     /// Stop running services
@@ -367,6 +418,44 @@ enum Command {
         /// [default: 10, or the service's stop_timeout]
         #[arg(short, long, value_name = "SECS", value_parser = parse_timeout, verbatim_doc_comment)]
         timeout: Option<u64>,
+
+        /// In a cluster, on the primary: hand PRIMARY to the secondary first
+        #[arg(long, conflicts_with = "names")]
+        failover: bool,
+    },
+
+    /// Make the secondary the primary
+    #[command(help_template = SUB_TEMPLATE, after_help = FAILOVER_AFTER_HELP)]
+    Failover {
+        /// Go ahead when the other node can't be reached, or despite the
+        /// secondary's warnings
+        #[arg(long)]
+        force: bool,
+
+        /// Why, recorded with the change
+        #[arg(long, value_name = "TEXT")]
+        reason: Option<String>,
+    },
+
+    /// Make this tertiary the secondary
+    #[command(help_template = SUB_TEMPLATE, after_help = PROMOTE_AFTER_HELP)]
+    Promote {
+        /// Take the slot without the primary's grant when no primary can be
+        /// reached
+        #[arg(long)]
+        force: bool,
+    },
+
+    /// Show the nodes of this cluster and their states
+    #[command(help_template = SUB_TEMPLATE, after_help = NODE_AFTER_HELP)]
+    Node {
+        /// Output as JSON
+        #[arg(long, conflicts_with = "watch")]
+        json: bool,
+
+        /// Redraw every second until interrupted (Ctrl-C)
+        #[arg(short, long)]
+        watch: bool,
     },
 
     /// Stop, then start services
@@ -661,8 +750,39 @@ fn dispatch(cli: Cli) -> Result<u8, Error> {
     match command {
         Command::Help { command } => Ok(help(&command)),
         Command::CtrlBreak { pid, allowed } => Ok(ctrl_break(pid, &allowed)),
-        Command::Start { names, all } => {
+        Command::Start {
+            names,
+            all,
+            primary,
+            secondary,
+            tertiary,
+            force,
+        } => {
             let (rata, config) = load()?;
+            let role = if primary {
+                Some(crate::cluster::Role::Primary)
+            } else if secondary {
+                Some(crate::cluster::Role::Secondary)
+            } else if tertiary {
+                Some(crate::cluster::Role::Tertiary)
+            } else {
+                None
+            };
+            let cluster = crate::cluster::ClusterConfig::load(&rata)?
+                .filter(|c| c.is_cluster() && crate::cluster::in_cluster(&rata));
+            if names.is_empty()
+                && let Some(cc) = &cluster
+            {
+                let code = node::start(&rata, &config, cc, role, force, quiet)?;
+                if code != EXIT_OK || !all {
+                    return Ok(code);
+                }
+            } else if (secondary || tertiary || force) && cluster.is_none() {
+                eprintln!(
+                    "error: --secondary, --tertiary, and --force are for a node of a cluster; this install has no cluster.toml with [[node]] entries"
+                );
+                return Ok(EXIT_FAILED);
+            }
             let sel = config.select_for(Action::Start, &names, all)?;
             let p = Printer::for_selection(&rata, &sel, quiet);
             if sel.services.is_empty() && sel.skipped.is_empty() {
@@ -670,7 +790,40 @@ fn dispatch(cli: Cli) -> Result<u8, Error> {
                 return Ok(EXIT_OK);
             }
             let _lock = Lock::acquire(&rata, Lock::wait_limit())?;
-            let reports = service::start(&rata, &sel.services)?;
+            let standalone_node = names.is_empty() && cluster.is_none();
+            if standalone_node {
+                crate::cluster::save_standalone(
+                    &rata,
+                    crate::cluster::State::StartingPrimary,
+                    &format!("started (rata start by {})", node::user()),
+                );
+            }
+            let role_now = crate::cluster::current_role(&rata);
+            let (run, held): (Vec<&crate::Service>, Vec<&crate::Service>) = sel
+                .services
+                .iter()
+                .partition(|s| s.runs_in(role_now) || s.run_in.is_none());
+            for h in &held {
+                if !quiet {
+                    println!(
+                        "{}  held  (runs in {}; the node is {})",
+                        h.name,
+                        h.run_in
+                            .as_ref()
+                            .map(|r| r.iter().map(|x| x.as_str()).collect::<Vec<_>>().join(", "))
+                            .unwrap_or_default(),
+                        crate::cluster::saved_state(&rata).map_or("STOPPED", |s| s.as_str())
+                    );
+                }
+            }
+            let reports = service::start(&rata, &run)?;
+            if standalone_node {
+                crate::cluster::save_standalone(
+                    &rata,
+                    crate::cluster::State::Primary,
+                    &format!("started (rata start by {})", node::user()),
+                );
+            }
             reports.iter().for_each(|r| p.start(r));
             p.skipped(Action::Start, &sel.skipped);
             Ok(if reports.iter().all(|r| r.ok()) {
@@ -683,8 +836,32 @@ fn dispatch(cli: Cli) -> Result<u8, Error> {
             names,
             all,
             timeout,
+            failover,
         } => {
             let (rata, config) = load()?;
+            let cluster = crate::cluster::ClusterConfig::load(&rata)?
+                .filter(|c| c.is_cluster() && crate::cluster::in_cluster(&rata));
+            if names.is_empty()
+                && let Some(cc) = &cluster
+            {
+                let code = node::stop(&rata, cc, failover, quiet)?;
+                if code != EXIT_OK || !all {
+                    return Ok(code);
+                }
+            } else if failover {
+                eprintln!(
+                    "error: --failover is for the primary of a cluster; this install has no cluster.toml with [[node]] entries"
+                );
+                return Ok(EXIT_FAILED);
+            }
+            let standalone_node = names.is_empty() && cluster.is_none();
+            if standalone_node {
+                crate::cluster::save_standalone(
+                    &rata,
+                    crate::cluster::State::StoppingPrimary,
+                    &format!("stopping (rata stop by {})", node::user()),
+                );
+            }
             let sel = config.select_for(Action::Stop, &names, all)?;
             let p = Printer::for_selection(&rata, &sel, quiet);
             if sel.services.is_empty() && sel.skipped.is_empty() {
@@ -698,6 +875,13 @@ fn dispatch(cli: Cli) -> Result<u8, Error> {
                 timeout.map(Duration::from_secs),
                 |r| p.stop(r),
             );
+            if standalone_node && reports.iter().all(|r| r.ok()) {
+                crate::cluster::save_standalone(
+                    &rata,
+                    crate::cluster::State::Stopped,
+                    &format!("stopped (rata stop by {})", node::user()),
+                );
+            }
             p.skipped(Action::Stop, &sel.skipped);
             Ok(if reports.iter().all(|r| r.ok()) {
                 EXIT_OK
@@ -711,6 +895,18 @@ fn dispatch(cli: Cli) -> Result<u8, Error> {
             timeout,
         } => {
             let (rata, config) = load()?;
+            let cluster = crate::cluster::ClusterConfig::load(&rata)?
+                .filter(|c| c.is_cluster() && crate::cluster::in_cluster(&rata));
+            if names.is_empty()
+                && !all
+                && let Some(cc) = &cluster
+            {
+                let code = node::stop(&rata, cc, false, quiet)?;
+                if code != EXIT_OK {
+                    return Ok(code);
+                }
+                return node::start(&rata, &config, cc, None, false, quiet);
+            }
             let sel = config.select_for(Action::Restart, &names, all)?;
             let p = Printer::for_selection(&rata, &sel, quiet);
             if sel.services.is_empty() && sel.skipped.is_empty() {
@@ -727,6 +923,34 @@ fn dispatch(cli: Cli) -> Result<u8, Error> {
             report.started.iter().for_each(|r| p.start(r));
             p.skipped(Action::Restart, &sel.skipped);
             Ok(if report.ok() { EXIT_OK } else { EXIT_FAILED })
+        }
+        Command::Failover { force, reason } => {
+            let rata = Rata::from_env()?;
+            match crate::cluster::ClusterConfig::load(&rata)?.filter(|c| c.is_cluster()) {
+                Some(cc) => node::failover(&rata, &cc, force, reason, quiet),
+                None => {
+                    eprintln!(
+                        "error: rata failover is for a node of a cluster; this install has no cluster.toml with [[node]] entries"
+                    );
+                    Ok(EXIT_FAILED)
+                }
+            }
+        }
+        Command::Promote { force } => {
+            let rata = Rata::from_env()?;
+            match crate::cluster::ClusterConfig::load(&rata)?.filter(|c| c.is_cluster()) {
+                Some(cc) => node::promote(&rata, &cc, force, quiet),
+                None => {
+                    eprintln!(
+                        "error: rata promote is for a node of a cluster; this install has no cluster.toml with [[node]] entries"
+                    );
+                    Ok(EXIT_FAILED)
+                }
+            }
+        }
+        Command::Node { json, watch } => {
+            let rata = Rata::from_env()?;
+            node::show(&rata, json, watch)
         }
         Command::Status {
             names,

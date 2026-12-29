@@ -13,7 +13,11 @@ pub mod config;
 #[cfg(feature = "cluster")]
 pub mod machine;
 pub mod map;
+#[cfg(feature = "cluster")]
+pub mod runtime;
 pub mod state;
+#[cfg(feature = "cluster")]
+pub mod topics;
 
 pub use config::{ClusterConfig, NodeConfig};
 pub use state::{NodeState, Phase, Role, State};
@@ -50,4 +54,88 @@ pub fn current_role(rata: &Rata) -> Option<Role> {
             (!in_cluster).then_some(Role::Primary)
         }
     }
+}
+
+/// This machine's host name, lowercase (`localhost` if it has none).
+#[cfg(feature = "service")]
+pub fn host_name() -> String {
+    sysinfo::System::host_name()
+        .filter(|h| !h.is_empty())
+        .map(|h| h.to_ascii_lowercase())
+        .unwrap_or_else(|| "localhost".into())
+}
+
+/// A standalone install's state document: what `rata start` and `rata
+/// stop` saved, or PRIMARY if they saved nothing.
+#[cfg(feature = "service")]
+pub fn standalone_doc(rata: &Rata) -> NodeState {
+    let saved: serde_json::Value = std::fs::read_to_string(state_path(rata))
+        .ok()
+        .and_then(|t| serde_json::from_str(&t).ok())
+        .unwrap_or(serde_json::Value::Null);
+    let state = saved["state"]
+        .as_str()
+        .and_then(State::parse)
+        .unwrap_or(State::Primary);
+    let host = host_name();
+    let role = match state.phase() {
+        Phase::Starting | Phase::Settled | Phase::Stopping => state.role(),
+        _ => None,
+    };
+    NodeState {
+        cluster: String::new(),
+        node: host.clone(),
+        host,
+        default_role: Role::Primary,
+        start_role: None,
+        state,
+        previous: saved["previous"].as_str().and_then(State::parse),
+        phase: state.phase(),
+        role,
+        writable: state.writable(),
+        epoch: 0,
+        seq: saved["seq"].as_u64().unwrap_or(0),
+        since: saved["since"].as_str().unwrap_or("").to_string(),
+        reason: saved["reason"].as_str().unwrap_or("").to_string(),
+        services: match state.phase() {
+            Phase::Starting => state::Services::Starting,
+            Phase::Settled => state::Services::Running,
+            Phase::Stopping => state::Services::Stopping,
+            _ => state::Services::Stopped,
+        },
+        takeover: None,
+        grant: None,
+        handoff: None,
+        peers: Default::default(),
+    }
+}
+
+/// Save a standalone install's state (`rata start` and `rata stop` do).
+#[cfg(feature = "service")]
+pub fn save_standalone(rata: &Rata, state: State, reason: &str) {
+    let old = standalone_doc(rata);
+    let v = serde_json::json!({
+        "state": state,
+        "previous": old.state,
+        "reason": reason,
+        "seq": old.seq + 1,
+        "since": crate::datetime::RataTime::now().to_string(),
+    });
+    let path = state_path(rata);
+    if let Some(dir) = path.parent()
+        && std::fs::create_dir_all(dir).is_ok()
+    {
+        let tmp = dir.join(".state.json.tmp");
+        let text = serde_json::to_string_pretty(&v).expect("JSON") + "\n";
+        if std::fs::write(&tmp, text).is_ok() {
+            let _ = std::fs::rename(&tmp, &path);
+        }
+    }
+}
+
+/// Whether this install is a node of a cluster (its `cluster.json` lists
+/// nodes and names this one).
+pub fn in_cluster(rata: &Rata) -> bool {
+    map::ClusterMap::load(&rata.cfg_dir())
+        .is_some_and(|m| m.is_cluster() && !m.this_node.is_empty())
 }
