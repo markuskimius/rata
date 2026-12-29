@@ -1,7 +1,7 @@
-# 41. Getting started with C++
+# 42. Getting started with C++
 
 <!-- nav -->
-[← 40. RMP in C](../c/rmp.md) · [Contents](../../README.md) · [42. The install and its services →](install-and-services.md)
+[← 41. RMP in C](../c/rmp.md) · [Contents](../../README.md) · [43. The install and its services →](install-and-services.md)
 <!-- /nav -->
 
 C++ programs use rata through `rata.hpp`, a header-only C++17 wrapper
@@ -253,5 +253,5 @@ built with 0.12.0, running 0.12.0
 - [RMP in C++](rmp.md): writing a service and its client, step by step.
 
 <!-- nav -->
-[← 40. RMP in C](../c/rmp.md) · [Contents](../../README.md) · [42. The install and its services →](install-and-services.md)
+[← 41. RMP in C](../c/rmp.md) · [Contents](../../README.md) · [43. The install and its services →](install-and-services.md)
 <!-- /nav -->

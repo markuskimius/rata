@@ -1,7 +1,7 @@
-# 65. Warnings and errors
+# 66. Warnings and errors
 
 <!-- nav -->
-[← 64. Serving topics](serving-topics.md) · [Contents](../../README.md) · [66. Slow work →](slow-work.md)
+[← 65. Serving topics](serving-topics.md) · [Contents](../../README.md) · [67. Slow work →](slow-work.md)
 <!-- /nav -->
 
 Use an **error** for a request that can't be carried out: bad content, an
@@ -35,5 +35,5 @@ use `invalid_content` for content that doesn't fit the topic.
 <!-- /in-code -->
 
 <!-- nav -->
-[← 64. Serving topics](serving-topics.md) · [Contents](../../README.md) · [66. Slow work →](slow-work.md)
+[← 65. Serving topics](serving-topics.md) · [Contents](../../README.md) · [67. Slow work →](slow-work.md)
 <!-- /nav -->

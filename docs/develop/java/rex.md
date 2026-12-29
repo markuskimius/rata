@@ -1,7 +1,7 @@
-# 59. Evaluating REX
+# 60. Evaluating REX
 
 <!-- nav -->
-[← 58. The monitor and jobs](monitor-and-jobs.md) · [Contents](../../README.md) · [60. RMP in Java →](rmp.md)
+[← 59. The monitor and jobs](monitor-and-jobs.md) · [Contents](../../README.md) · [61. RMP in Java →](rmp.md)
 <!-- /nav -->
 
 [REX](../../rex/README.md) is the expression language of rata's config
@@ -170,5 +170,5 @@ expr:1:4: expected an expression, found the end (rex.syntax.token)
 | `RataException` (`code`, `getMessage`, `detail`, `source`, `line`, `column`) | A REX error |
 
 <!-- nav -->
-[← 58. The monitor and jobs](monitor-and-jobs.md) · [Contents](../../README.md) · [60. RMP in Java →](rmp.md)
+[← 59. The monitor and jobs](monitor-and-jobs.md) · [Contents](../../README.md) · [61. RMP in Java →](rmp.md)
 <!-- /nav -->

@@ -1,7 +1,7 @@
-# 45. RMP in C++
+# 46. RMP in C++
 
 <!-- nav -->
-[← 44. Evaluating REX](rex.md) · [Contents](../../README.md) · [46. Getting started with Python →](../python/getting-started.md)
+[← 45. Evaluating REX](rex.md) · [Contents](../../README.md) · [47. Getting started with Python →](../python/getting-started.md)
 <!-- /nav -->
 
 RMP, the rata messaging protocol, is one of librata's features, and
@@ -613,5 +613,5 @@ PRICES  running  20125
 | `rata::version()`, `RATA_VERSION_STRING` | The library's version, and the header's |
 
 <!-- nav -->
-[← 44. Evaluating REX](rex.md) · [Contents](../../README.md) · [46. Getting started with Python →](../python/getting-started.md)
+[← 45. Evaluating REX](rex.md) · [Contents](../../README.md) · [47. Getting started with Python →](../python/getting-started.md)
 <!-- /nav -->

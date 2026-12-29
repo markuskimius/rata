@@ -1,7 +1,7 @@
-# 71. service.toml
+# 72. service.toml
 
 <!-- nav -->
-[← 70. Commands](commands.md) · [Contents](../README.md) · [72. monitor.toml →](monitor-toml.md)
+[← 71. Commands](commands.md) · [Contents](../README.md) · [73. monitor.toml →](monitor-toml.md)
 <!-- /nav -->
 
 `$RATA/work/cfg/service.toml` lists the services of an install: the ones
@@ -199,5 +199,5 @@ line, and column. These are errors:
   TLS.
 
 <!-- nav -->
-[← 70. Commands](commands.md) · [Contents](../README.md) · [72. monitor.toml →](monitor-toml.md)
+[← 71. Commands](commands.md) · [Contents](../README.md) · [73. monitor.toml →](monitor-toml.md)
 <!-- /nav -->

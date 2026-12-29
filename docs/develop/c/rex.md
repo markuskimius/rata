@@ -1,7 +1,7 @@
-# 39. Evaluating REX
+# 40. Evaluating REX
 
 <!-- nav -->
-[← 38. The monitor and jobs](monitor-and-jobs.md) · [Contents](../../README.md) · [40. RMP in C →](rmp.md)
+[← 39. The monitor and jobs](monitor-and-jobs.md) · [Contents](../../README.md) · [41. RMP in C →](rmp.md)
 <!-- /nav -->
 
 [REX](../../rex/README.md) is the expression language of rata's config
@@ -154,5 +154,5 @@ expr:1:4: expected an expression, found the end (rex.syntax.token)
 | `rata_string_free(s)` | Release a result |
 
 <!-- nav -->
-[← 38. The monitor and jobs](monitor-and-jobs.md) · [Contents](../../README.md) · [40. RMP in C →](rmp.md)
+[← 39. The monitor and jobs](monitor-and-jobs.md) · [Contents](../../README.md) · [41. RMP in C →](rmp.md)
 <!-- /nav -->

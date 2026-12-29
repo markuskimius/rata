@@ -1,7 +1,7 @@
-# 36. Getting started with C
+# 37. Getting started with C
 
 <!-- nav -->
-[← 35. RMP in Rust](../rust/rmp.md) · [Contents](../../README.md) · [37. The install and its services →](install-and-services.md)
+[← 36. RMP in Rust](../rust/rmp.md) · [Contents](../../README.md) · [38. The install and its services →](install-and-services.md)
 <!-- /nav -->
 
 `librata` is rata's library for C, part of rata-dev, rata's libraries
@@ -344,5 +344,5 @@ version.
   library, through `rata.hpp`.
 
 <!-- nav -->
-[← 35. RMP in Rust](../rust/rmp.md) · [Contents](../../README.md) · [37. The install and its services →](install-and-services.md)
+[← 36. RMP in Rust](../rust/rmp.md) · [Contents](../../README.md) · [38. The install and its services →](install-and-services.md)
 <!-- /nav -->

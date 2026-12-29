@@ -95,6 +95,13 @@ path = "dev/examples/rust/prices_client.rs"
 test = false
 required-features = ["rmp"]
 
+# The program of docs/develop/rust/cluster.md; tests/cluster.rs runs it.
+[[example]]
+name = "node"
+path = "dev/examples/rust/node.rs"
+test = false
+required-features = ["cluster"]
+
 [dependencies]
 jiff = "1"
 serde = { version = "1", features = ["derive"] }

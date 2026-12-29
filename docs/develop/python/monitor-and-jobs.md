@@ -1,7 +1,7 @@
-# 48. The monitor and jobs
+# 49. The monitor and jobs
 
 <!-- nav -->
-[← 47. The install and its services](install-and-services.md) · [Contents](../../README.md) · [49. Evaluating REX →](rex.md)
+[← 48. The install and its services](install-and-services.md) · [Contents](../../README.md) · [50. Evaluating REX →](rex.md)
 <!-- /nav -->
 
 A Python program can read an install's health as [`rata
@@ -188,5 +188,5 @@ BACKUP: not running
 | `rata.Level`, `rata.LEVELS` | The level names, as a type and in order |
 
 <!-- nav -->
-[← 47. The install and its services](install-and-services.md) · [Contents](../../README.md) · [49. Evaluating REX →](rex.md)
+[← 48. The install and its services](install-and-services.md) · [Contents](../../README.md) · [50. Evaluating REX →](rex.md)
 <!-- /nav -->

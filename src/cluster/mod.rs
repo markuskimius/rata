@@ -16,6 +16,8 @@ pub mod follow;
 pub mod machine;
 pub mod map;
 #[cfg(feature = "cluster")]
+pub mod node;
+#[cfg(feature = "cluster")]
 pub mod runtime;
 pub mod state;
 #[cfg(feature = "cluster")]

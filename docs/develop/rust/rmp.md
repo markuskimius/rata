@@ -1,7 +1,7 @@
-# 35. RMP in Rust
+# 36. RMP in Rust
 
 <!-- nav -->
-[← 34. Embedding REX](embedding-rex.md) · [Contents](../../README.md) · [36. Getting started with C →](../c/getting-started.md)
+[← 35. Embedding REX](embedding-rex.md) · [Contents](../../README.md) · [37. Getting started with C →](../c/getting-started.md)
 <!-- /nav -->
 
 RMP is one feature of the `rata` crate. With the `rmp` feature, its
@@ -729,5 +729,5 @@ changed them, so a new secret needs no restart.
 | `auth::new_secret()`, `auth::read_secret(&path)`, `auth::read_secrets(&path)`, `auth::parse_secrets(name, &text)` | Secrets |
 
 <!-- nav -->
-[← 34. Embedding REX](embedding-rex.md) · [Contents](../../README.md) · [36. Getting started with C →](../c/getting-started.md)
+[← 35. Embedding REX](embedding-rex.md) · [Contents](../../README.md) · [37. Getting started with C →](../c/getting-started.md)
 <!-- /nav -->

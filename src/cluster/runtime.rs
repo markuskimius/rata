@@ -804,6 +804,9 @@ impl Rt {
         let now = now_of(self.start);
         let actions = self.machine.handle(&now, ev);
         self.carry_out(actions);
+        // The document may have changed without a new state (what this
+        // node knows of its peers).
+        self.publish();
     }
 
     fn token(&mut self, d: Deferred) -> Token {

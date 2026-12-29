@@ -1,7 +1,7 @@
-# 55. RMP in JavaScript
+# 56. RMP in JavaScript
 
 <!-- nav -->
-[← 54. Evaluating REX](rex.md) · [Contents](../../README.md) · [56. Getting started with Java →](../java/getting-started.md)
+[← 55. Evaluating REX](rex.md) · [Contents](../../README.md) · [57. Getting started with Java →](../java/getting-started.md)
 <!-- /nav -->
 
 RMP is one of the features of `rata-dev`, rata's library for JavaScript:
@@ -603,5 +603,5 @@ show its status.
 | `defaultServerName()` | What `info` reports as `server` by default |
 
 <!-- nav -->
-[← 54. Evaluating REX](rex.md) · [Contents](../../README.md) · [56. Getting started with Java →](../java/getting-started.md)
+[← 55. Evaluating REX](rex.md) · [Contents](../../README.md) · [57. Getting started with Java →](../java/getting-started.md)
 <!-- /nav -->

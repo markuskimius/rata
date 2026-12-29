@@ -1,7 +1,7 @@
-# 37. The install and its services
+# 38. The install and its services
 
 <!-- nav -->
-[← 36. Getting started with C](getting-started.md) · [Contents](../../README.md) · [38. The monitor and jobs →](monitor-and-jobs.md)
+[← 37. Getting started with C](getting-started.md) · [Contents](../../README.md) · [39. The monitor and jobs →](monitor-and-jobs.md)
 <!-- /nav -->
 
 A C program can work with a rata install as rata's own commands do: read
@@ -255,5 +255,5 @@ nope: unknown service "nope" (configured: RATA_MONITOR, WEB_API, WORKER, CACHE) 
 | `rata_string_free(s)` | Release a string the library returned |
 
 <!-- nav -->
-[← 36. Getting started with C](getting-started.md) · [Contents](../../README.md) · [38. The monitor and jobs →](monitor-and-jobs.md)
+[← 37. Getting started with C](getting-started.md) · [Contents](../../README.md) · [39. The monitor and jobs →](monitor-and-jobs.md)
 <!-- /nav -->

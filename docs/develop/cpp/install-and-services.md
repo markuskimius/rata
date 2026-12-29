@@ -1,7 +1,7 @@
-# 42. The install and its services
+# 43. The install and its services
 
 <!-- nav -->
-[← 41. Getting started with C++](getting-started.md) · [Contents](../../README.md) · [43. The monitor and jobs →](monitor-and-jobs.md)
+[← 42. Getting started with C++](getting-started.md) · [Contents](../../README.md) · [44. The monitor and jobs →](monitor-and-jobs.md)
 <!-- /nav -->
 
 A C++ program can work with a rata install as rata's own commands do:
@@ -185,5 +185,5 @@ unknown service "nope" (configured: RATA_MONITOR, WEB_API, WORKER, CACHE) (unkno
 | `rata::Error` (`code()`, `message()`, `source()`, `line()`, `column()`) | Every failure |
 
 <!-- nav -->
-[← 41. Getting started with C++](getting-started.md) · [Contents](../../README.md) · [43. The monitor and jobs →](monitor-and-jobs.md)
+[← 42. Getting started with C++](getting-started.md) · [Contents](../../README.md) · [44. The monitor and jobs →](monitor-and-jobs.md)
 <!-- /nav -->

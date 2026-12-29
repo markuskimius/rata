@@ -1,7 +1,7 @@
-# 43. The monitor and jobs
+# 44. The monitor and jobs
 
 <!-- nav -->
-[← 42. The install and its services](install-and-services.md) · [Contents](../../README.md) · [44. Evaluating REX →](rex.md)
+[← 43. The install and its services](install-and-services.md) · [Contents](../../README.md) · [45. Evaluating REX →](rex.md)
 <!-- /nav -->
 
 A C++ program can read an install's health as [`rata
@@ -146,5 +146,5 @@ BACKUP: not running
 | `rata::datetime::now()`, `format(secs, nanos)`, `parse(text)` | The rata datetime format |
 
 <!-- nav -->
-[← 42. The install and its services](install-and-services.md) · [Contents](../../README.md) · [44. Evaluating REX →](rex.md)
+[← 43. The install and its services](install-and-services.md) · [Contents](../../README.md) · [45. Evaluating REX →](rex.md)
 <!-- /nav -->

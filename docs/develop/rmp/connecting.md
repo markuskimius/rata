@@ -1,7 +1,7 @@
-# 62. Connecting
+# 63. Connecting
 
 <!-- nav -->
-[← 61. The PRICES example](prices.md) · [Contents](../../README.md) · [63. Sending requests →](sending-requests.md)
+[← 62. The PRICES example](prices.md) · [Contents](../../README.md) · [64. Sending requests →](sending-requests.md)
 <!-- /nav -->
 
 A client connects to a service in one of two ways:
@@ -38,5 +38,5 @@ thread its own. The Java client can be shared between threads.
 <!-- /in-code -->
 
 <!-- nav -->
-[← 61. The PRICES example](prices.md) · [Contents](../../README.md) · [63. Sending requests →](sending-requests.md)
+[← 62. The PRICES example](prices.md) · [Contents](../../README.md) · [64. Sending requests →](sending-requests.md)
 <!-- /nav -->

@@ -774,7 +774,27 @@ impl Machine {
             } => self.readiness(now, txn, ok, warnings, message, &mut out),
             Event::Tick => self.tick(now, &mut out),
         }
+        // What this node knows of its peers, in its document, without a
+        // new `seq` (no change of its own) or notices.
+        self.ns.peers = self.peer_snapshot();
         out
+    }
+
+    fn peer_snapshot(&self) -> BTreeMap<String, PeerSeen> {
+        self.peers
+            .iter()
+            .map(|(n, v)| {
+                (
+                    n.clone(),
+                    PeerSeen {
+                        state: v.state.as_ref().map(|s| s.state),
+                        epoch: v.state.as_ref().map_or(0, |s| s.epoch),
+                        last_answer: v.last_answer.clone(),
+                        reachable: v.reachable,
+                    },
+                )
+            })
+            .collect()
     }
 
     // ------------------------------------------------------------ helpers
@@ -853,21 +873,7 @@ impl Machine {
     /// `takeover`): bump `seq` and announce it.
     fn changed(&mut self, out: &mut Vec<Action>) {
         self.ns.seq += 1;
-        self.ns.peers = self
-            .peers
-            .iter()
-            .map(|(n, v)| {
-                (
-                    n.clone(),
-                    PeerSeen {
-                        state: v.state.as_ref().map(|s| s.state),
-                        epoch: v.state.as_ref().map_or(0, |s| s.epoch),
-                        last_answer: v.last_answer.clone(),
-                        reachable: v.reachable,
-                    },
-                )
-            })
-            .collect();
+        self.ns.peers = self.peer_snapshot();
         out.push(Action::Changed);
         if !self.setup.standalone() {
             let doc = Box::new(self.ns.clone());

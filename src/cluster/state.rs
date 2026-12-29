@@ -163,6 +163,27 @@ pub enum Phase {
     Failed,
 }
 
+impl Phase {
+    /// `prestarting`, `starting`, `settled`, `stopping`, `stopped`, or
+    /// `failed`.
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Phase::Prestarting => "prestarting",
+            Phase::Starting => "starting",
+            Phase::Settled => "settled",
+            Phase::Stopping => "stopping",
+            Phase::Stopped => "stopped",
+            Phase::Failed => "failed",
+        }
+    }
+}
+
+impl fmt::Display for Phase {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(self.as_str())
+    }
+}
+
 impl State {
     /// The name, such as `STARTING_PRIMARY`.
     pub fn as_str(self) -> &'static str {

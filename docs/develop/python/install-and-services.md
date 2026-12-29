@@ -1,7 +1,7 @@
-# 47. The install and its services
+# 48. The install and its services
 
 <!-- nav -->
-[← 46. Getting started with Python](getting-started.md) · [Contents](../../README.md) · [48. The monitor and jobs →](monitor-and-jobs.md)
+[← 47. Getting started with Python](getting-started.md) · [Contents](../../README.md) · [49. The monitor and jobs →](monitor-and-jobs.md)
 <!-- /nav -->
 
 A Python program can work with a rata install as rata's own commands do:
@@ -227,5 +227,5 @@ nope: unknown service "nope" (configured: RATA_MONITOR, WEB_API, WORKER, CACHE) 
 | `rata.Error` (`code`, `message` and `detail`, `source`, `line`, `column`; `str(e)` the whole line) | Every failure |
 
 <!-- nav -->
-[← 46. Getting started with Python](getting-started.md) · [Contents](../../README.md) · [48. The monitor and jobs →](monitor-and-jobs.md)
+[← 47. Getting started with Python](getting-started.md) · [Contents](../../README.md) · [49. The monitor and jobs →](monitor-and-jobs.md)
 <!-- /nav -->

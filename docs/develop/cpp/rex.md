@@ -1,7 +1,7 @@
-# 44. Evaluating REX
+# 45. Evaluating REX
 
 <!-- nav -->
-[← 43. The monitor and jobs](monitor-and-jobs.md) · [Contents](../../README.md) · [45. RMP in C++ →](rmp.md)
+[← 44. The monitor and jobs](monitor-and-jobs.md) · [Contents](../../README.md) · [46. RMP in C++ →](rmp.md)
 <!-- /nav -->
 
 [REX](../../rex/README.md) is the expression language of rata's config
@@ -115,5 +115,5 @@ $ ./rex '[base, upper(region)]'
 | `rata::Error` (`code()`, `message()`, `source()`, `line()`, `column()`) | A REX error |
 
 <!-- nav -->
-[← 43. The monitor and jobs](monitor-and-jobs.md) · [Contents](../../README.md) · [45. RMP in C++ →](rmp.md)
+[← 44. The monitor and jobs](monitor-and-jobs.md) · [Contents](../../README.md) · [46. RMP in C++ →](rmp.md)
 <!-- /nav -->

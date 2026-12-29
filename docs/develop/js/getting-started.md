@@ -1,7 +1,7 @@
-# 51. Getting started with JavaScript
+# 52. Getting started with JavaScript
 
 <!-- nav -->
-[← 50. RMP in Python](../python/rmp.md) · [Contents](../../README.md) · [52. The install and its services →](install-and-services.md)
+[← 51. RMP in Python](../python/rmp.md) · [Contents](../../README.md) · [53. The install and its services →](install-and-services.md)
 <!-- /nav -->
 
 rata-dev for JavaScript is rata's library for Node, part of rata-dev,
@@ -391,5 +391,5 @@ The library's own tests do this for the examples, in
   every language.
 
 <!-- nav -->
-[← 50. RMP in Python](../python/rmp.md) · [Contents](../../README.md) · [52. The install and its services →](install-and-services.md)
+[← 51. RMP in Python](../python/rmp.md) · [Contents](../../README.md) · [53. The install and its services →](install-and-services.md)
 <!-- /nav -->

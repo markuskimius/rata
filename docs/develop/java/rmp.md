@@ -1,7 +1,7 @@
-# 60. RMP in Java
+# 61. RMP in Java
 
 <!-- nav -->
-[← 59. Evaluating REX](rex.md) · [Contents](../../README.md) · [61. The PRICES example →](../rmp/prices.md)
+[← 60. Evaluating REX](rex.md) · [Contents](../../README.md) · [62. The PRICES example →](../rmp/prices.md)
 <!-- /nav -->
 
 RMP is one feature of rata's Java library, rata-dev, for Java 17 and
@@ -621,5 +621,5 @@ show its status.
 | `Rata.VERSION` (also `Rmp.VERSION`) | This library's version |
 
 <!-- nav -->
-[← 59. Evaluating REX](rex.md) · [Contents](../../README.md) · [61. The PRICES example →](../rmp/prices.md)
+[← 60. Evaluating REX](rex.md) · [Contents](../../README.md) · [62. The PRICES example →](../rmp/prices.md)
 <!-- /nav -->

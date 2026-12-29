@@ -4,7 +4,7 @@
 //!
 //! They talk to this node's monitor on the cluster port.
 
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
 use serde_json::{Value, json};
 
@@ -14,25 +14,18 @@ use crate::config::Config;
 use crate::env::Rata;
 use crate::error::Error;
 use crate::lock::Lock;
-use crate::rmp::client::{Client, ClientOptions};
 use crate::rmp::msg::Status;
 use crate::service;
 
-/// Who runs the command, for the reasons the monitor records.
-pub(super) fn user() -> String {
-    std::env::var("USER")
-        .or_else(|_| std::env::var("USERNAME"))
-        .unwrap_or_default()
+pub(super) use crate::cluster::node::user;
+use crate::cluster::node::{Answer, long_wait, rows};
+
+trait Explain {
+    fn code(&self) -> Option<&str>;
+    fn message(&self) -> String;
 }
 
-/// An answer from the monitor.
-pub(super) struct Answer {
-    pub status: Status,
-    pub content: Value,
-    pub issues: Vec<crate::rmp::msg::Issue>,
-}
-
-impl Answer {
+impl Explain for Answer {
     fn code(&self) -> Option<&str> {
         self.issues.first().map(|i| i.code.as_str())
     }
@@ -46,20 +39,6 @@ impl Answer {
     }
 }
 
-/// How long the node may take to start or stop, with margin.
-fn long_wait(cc: &ClusterConfig) -> Duration {
-    let base = cc.transition_timeout * 4 + Duration::from_secs(30);
-    match cc.prestart_timeout {
-        Some(p) => base + p,
-        None => Duration::from_secs(24 * 3600),
-    }
-}
-
-/// Options for this node's cluster port, on loopback.
-fn options(rata: &Rata, cc: &ClusterConfig, wait: Duration) -> Result<ClientOptions, Error> {
-    crate::cluster::local_client_options(rata, cc, wait).map_err(Error::Rmp)
-}
-
 /// Ask this node's monitor, waiting up to `connect_for` for it to come
 /// up (it may have just been started).
 pub(super) fn ask(
@@ -70,32 +49,7 @@ pub(super) fn ask(
     ignore: &[&str],
     connect_for: Duration,
 ) -> Result<Answer, Error> {
-    let opts = options(rata, cc, long_wait(cc))?;
-    let deadline = Instant::now() + connect_for;
-    let mut client = loop {
-        match Client::connect(opts.clone()) {
-            Ok(c) => break c,
-            Err(e) if Instant::now() < deadline => {
-                let _ = e;
-                std::thread::sleep(Duration::from_millis(200));
-            }
-            Err(e) => {
-                return Err(Error::Rmp(format!(
-                    "can't reach this node's monitor on the cluster port {} ({e}); is RATA_MONITOR running?",
-                    opts.port
-                )));
-            }
-        }
-    };
-    let r = client
-        .request_ignoring(topic, ignore, Some(content))
-        .map_err(|e| Error::Rmp(format!("{topic}: {e}")))?;
-    client.close();
-    Ok(Answer {
-        status: r.status,
-        content: r.content().unwrap_or(Value::Null),
-        issues: r.error,
-    })
+    crate::cluster::node::ask(rata, cc, topic, content, ignore, connect_for, long_wait(cc))
 }
 
 fn print(quiet: bool, line: &str) {
@@ -129,9 +83,11 @@ fn ensure_monitor(rata: &Rata, config: &Config, quiet: bool) -> Result<bool, Err
         .iter()
         .find(|s| crate::monitor::is_monitor(rata, s))
     else {
-        return Err(Error::Rmp(
-            "no service runs rata-monitor; a cluster node needs RATA_MONITOR".into(),
-        ));
+        return Err(Error::Cluster {
+            code: "monitor_down",
+            message: "no service runs rata-monitor; a cluster node needs RATA_MONITOR".into(),
+            warning: false,
+        });
     };
     let _lock = Lock::acquire(rata, Lock::wait_limit())?;
     let reports = service::start(rata, &[m])?;
@@ -289,38 +245,6 @@ pub(super) fn promote(
         report_error(&a);
         Ok(EXIT_FAILED)
     }
-}
-
-/// The rows of `rata node`: this node, then the others.
-fn rows(rata: &Rata, cc: &ClusterConfig, doc: &Value) -> Vec<Value> {
-    let map = crate::cluster::map::ClusterMap::load(&rata.cfg_dir());
-    let me = doc["node"].as_str().unwrap_or("").to_string();
-    let mut out = Vec::new();
-    for n in &cc.nodes {
-        let port = map
-            .as_ref()
-            .and_then(|m| m.nodes.get(&n.name))
-            .map_or_else(|| cc.cluster_port_of(n), |e| e.port);
-        let row = if n.name == me {
-            json!({
-                "node": n.name, "host": n.host, "port": port,
-                "state": doc["state"], "since": doc["since"], "epoch": doc["epoch"],
-                "default_role": n.default_role, "this_node": true,
-                "reachable": true, "last_answer": doc["since"],
-            })
-        } else {
-            let p = &doc["peers"][&n.name];
-            json!({
-                "node": n.name, "host": n.host, "port": port,
-                "state": if p["state"].is_null() { json!("UNKNOWN") } else { p["state"].clone() },
-                "since": null, "epoch": p["epoch"],
-                "default_role": n.default_role, "this_node": false,
-                "reachable": p["reachable"], "last_answer": p["last_answer"],
-            })
-        };
-        out.push(row);
-    }
-    out
 }
 
 /// `rata node`.

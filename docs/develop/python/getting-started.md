@@ -1,7 +1,7 @@
-# 46. Getting started with Python
+# 47. Getting started with Python
 
 <!-- nav -->
-[← 45. RMP in C++](../cpp/rmp.md) · [Contents](../../README.md) · [47. The install and its services →](install-and-services.md)
+[← 46. RMP in C++](../cpp/rmp.md) · [Contents](../../README.md) · [48. The install and its services →](install-and-services.md)
 <!-- /nav -->
 
 rata-dev for Python is rata's library for Python, part of rata-dev,
@@ -301,5 +301,5 @@ The library's own tests do this for the examples, in
   for every language.
 
 <!-- nav -->
-[← 45. RMP in C++](../cpp/rmp.md) · [Contents](../../README.md) · [47. The install and its services →](install-and-services.md)
+[← 46. RMP in C++](../cpp/rmp.md) · [Contents](../../README.md) · [48. The install and its services →](install-and-services.md)
 <!-- /nav -->

@@ -1,7 +1,7 @@
-# 52. The install and its services
+# 53. The install and its services
 
 <!-- nav -->
-[← 51. Getting started with JavaScript](getting-started.md) · [Contents](../../README.md) · [53. The monitor and jobs →](monitor-and-jobs.md)
+[← 52. Getting started with JavaScript](getting-started.md) · [Contents](../../README.md) · [54. The monitor and jobs →](monitor-and-jobs.md)
 <!-- /nav -->
 
 A Node program can work with a rata install as rata's own commands do:
@@ -241,5 +241,5 @@ nope: unknown service "nope" (configured: RATA_MONITOR, WEB_API, WORKER, CACHE) 
 | `RataError` (`code`, `message`, `detail`, `source`, `line`, `column`) | Every failure |
 
 <!-- nav -->
-[← 51. Getting started with JavaScript](getting-started.md) · [Contents](../../README.md) · [53. The monitor and jobs →](monitor-and-jobs.md)
+[← 52. Getting started with JavaScript](getting-started.md) · [Contents](../../README.md) · [54. The monitor and jobs →](monitor-and-jobs.md)
 <!-- /nav -->

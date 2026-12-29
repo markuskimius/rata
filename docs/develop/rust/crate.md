@@ -1,7 +1,7 @@
 # 33. The rata crate
 
 <!-- nav -->
-[← 32. Getting started with Rust](getting-started.md) · [Contents](../../README.md) · [34. Embedding REX →](embedding-rex.md)
+[← 32. Getting started with Rust](getting-started.md) · [Contents](../../README.md) · [34. The node in a cluster →](cluster.md)
 <!-- /nav -->
 
 ## Adding it
@@ -81,6 +81,11 @@ which feature each item needs.
   TOML templates (see [Embedding REX](embedding-rex.md)), and what `rata
   install` does.
 - **`rmp`** (feature `rmp`): RMP servers and clients; see below.
+- **`cluster`** (feature `cluster`): `cluster.toml`, the node's states,
+  and `cluster::node`, a program's view of its node: its state, waiting
+  for a change, acknowledging it, reporting a failure, the node's
+  commands, and where a service runs ([The node in a
+  cluster](cluster.md)).
 
 ## Errors
 
@@ -141,5 +146,5 @@ what `rata stop` sends. [The Rust chapter](rmp.md)
 shows all of it, with examples that CI runs.
 
 <!-- nav -->
-[← 32. Getting started with Rust](getting-started.md) · [Contents](../../README.md) · [34. Embedding REX →](embedding-rex.md)
+[← 32. Getting started with Rust](getting-started.md) · [Contents](../../README.md) · [34. The node in a cluster →](cluster.md)
 <!-- /nav -->

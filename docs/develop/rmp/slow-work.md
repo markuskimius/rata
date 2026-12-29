@@ -1,7 +1,7 @@
-# 66. Slow work
+# 67. Slow work
 
 <!-- nav -->
-[← 65. Warnings and errors](warnings-and-errors.md) · [Contents](../../README.md) · [67. Reporting status →](status.md)
+[← 66. Warnings and errors](warnings-and-errors.md) · [Contents](../../README.md) · [68. Reporting status →](status.md)
 <!-- /nav -->
 
 A handler that waits for anything (a database, a file, another service,
@@ -33,5 +33,5 @@ a time (the `info` topic reports it).
 <!-- /in-code -->
 
 <!-- nav -->
-[← 65. Warnings and errors](warnings-and-errors.md) · [Contents](../../README.md) · [67. Reporting status →](status.md)
+[← 66. Warnings and errors](warnings-and-errors.md) · [Contents](../../README.md) · [68. Reporting status →](status.md)
 <!-- /nav -->

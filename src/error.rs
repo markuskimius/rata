@@ -133,6 +133,22 @@ pub enum Error {
     #[error("cannot serve RMP: {0}")]
     Rmp(String),
 
+    /// In a cluster: this node's monitor refused a request (`code` is its
+    /// code, such as `peer_unreachable` or `role_taken`; `warning` when it
+    /// only warned, and nothing changed), or it couldn't be reached
+    /// (`monitor_down`); or the install isn't in a cluster
+    /// (`not_in_cluster`).
+    #[error("{message}")]
+    Cluster {
+        /// A stable code.
+        code: &'static str,
+        /// For people.
+        message: String,
+        /// The monitor only warned: nothing changed, and the request with
+        /// `force` would go ahead.
+        warning: bool,
+    },
+
     /// A job named on the command line is not in `cron.toml`.
     #[error("unknown job \"{name}\" (configured: {})", if configured.is_empty() { "none".to_string() } else { configured.join(", ") })]
     UnknownJob {
@@ -198,6 +214,7 @@ impl Error {
             Error::AmbiguousService { .. } => "ambiguous_service",
             Error::RemoteService(_) => "remote_service",
             Error::Rmp(_) => "rmp_failed",
+            Error::Cluster { code, .. } => code,
             Error::UnknownJob { .. } => "unknown_job",
             Error::AmbiguousJob { .. } => "ambiguous_job",
             Error::LockBusy(_) => "lock_busy",

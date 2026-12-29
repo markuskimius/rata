@@ -1,7 +1,7 @@
-# 57. The install and its services
+# 58. The install and its services
 
 <!-- nav -->
-[← 56. Getting started with Java](getting-started.md) · [Contents](../../README.md) · [58. The monitor and jobs →](monitor-and-jobs.md)
+[← 57. Getting started with Java](getting-started.md) · [Contents](../../README.md) · [59. The monitor and jobs →](monitor-and-jobs.md)
 <!-- /nav -->
 
 A Java program can work with a rata install as rata's own commands do:
@@ -269,5 +269,5 @@ nope: unknown service "nope" (configured: RATA_MONITOR, WEB_API, WORKER, CACHE) 
 | `RataException` (`code`, `getMessage`, `detail`, `source`, `line`, `column`) | Every failure |
 
 <!-- nav -->
-[← 56. Getting started with Java](getting-started.md) · [Contents](../../README.md) · [58. The monitor and jobs →](monitor-and-jobs.md)
+[← 57. Getting started with Java](getting-started.md) · [Contents](../../README.md) · [59. The monitor and jobs →](monitor-and-jobs.md)
 <!-- /nav -->

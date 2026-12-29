@@ -66,6 +66,13 @@ follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   and `close_on_role_change`; `setup::follow_node`, `rmp::node`
   (`NodeInfo`, `NodeView`, `Want`), `Client::node`/`place`, and
   `SharedClient::node`/`follows`.
+- Rust: `rata::cluster::node`, a program's view of its node in a
+  cluster: `state`, `document` (`rata node --json`), `wait` (the next
+  change, and whether to acknowledge it), `ack`, `report_failure`,
+  `start`, `stop`, `failover`, `promote`, and `service_on`. Its errors
+  are the new `Error::Cluster` (`code()` such as `peer_unreachable`,
+  `monitor_down`, or `not_in_cluster`). The book's new chapter "The node
+  in a cluster" shows them, with the cargo example `node`.
 - `rata status` tells a crash from a stop: a service rata started that
   ended without a clean stop is `crashed`, from its run record
   (`work/run/service/<NAME>.json`). A service whose `run_in` leaves out

@@ -136,6 +136,7 @@ const BOOK: &[(Kind, &str, Option<&str>, &[Group])] = &[
                 &[
                     "develop/rust/getting-started.md",
                     "develop/rust/crate.md",
+                    "develop/rust/cluster.md",
                     "develop/rust/embedding-rex.md",
                     "develop/rust/rmp.md",
                 ],

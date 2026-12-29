@@ -1,7 +1,7 @@
-# 40. RMP in C
+# 41. RMP in C
 
 <!-- nav -->
-[← 39. Evaluating REX](rex.md) · [Contents](../../README.md) · [41. Getting started with C++ →](../cpp/getting-started.md)
+[← 40. Evaluating REX](rex.md) · [Contents](../../README.md) · [42. Getting started with C++ →](../cpp/getting-started.md)
 <!-- /nav -->
 
 RMP, the rata messaging protocol, is one of librata's features: a
@@ -794,5 +794,5 @@ PRICES  running  20125
 | `rata_abi_version()`, `RATA_ABI_VERSION` | Check the library matches the header |
 
 <!-- nav -->
-[← 39. Evaluating REX](rex.md) · [Contents](../../README.md) · [41. Getting started with C++ →](../cpp/getting-started.md)
+[← 40. Evaluating REX](rex.md) · [Contents](../../README.md) · [42. Getting started with C++ →](../cpp/getting-started.md)
 <!-- /nav -->

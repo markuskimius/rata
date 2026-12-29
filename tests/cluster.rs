@@ -520,3 +520,168 @@ fn clients_follow_the_primary() {
     prices.close();
     quotes.close();
 }
+
+#[test]
+fn the_library_api() {
+    use rata::cluster::node;
+
+    let nodes = cluster(&[("NY1", "primary"), ("NY2", "secondary")]);
+    let (a, b) = (&nodes[0], &nodes[1]);
+    let rata_a = rata::env::Rata::from_path(a.root()).unwrap();
+    let rata_b = rata::env::Rata::from_path(b.root()).unwrap();
+
+    // Without a running monitor, the commands say so.
+    let e = node::state(&rata_b).unwrap_err();
+    assert_eq!(e.code(), "monitor_down", "{e}");
+
+    // Start both nodes through the library.
+    let doc = node::start(&rata_b, None, false).unwrap();
+    assert_eq!(doc["state"], "SECONDARY", "{doc}");
+    let doc = node::start(&rata_a, None, false).unwrap();
+    assert_eq!(doc["state"], "PRIMARY", "{doc}");
+
+    let st = node::state(&rata_b).unwrap();
+    assert_eq!(st.state.to_string(), "SECONDARY");
+    let all = node::document(&rata_b).unwrap();
+    assert_eq!(all["nodes"].as_array().unwrap().len(), 2);
+    let (host, port) = node::service_on(&rata_b, "ny1", "prices").unwrap();
+    assert_eq!(host, "localhost");
+    let map: Value = serde_json::from_str(
+        &std::fs::read_to_string(a.root().join("work/cfg/cluster.json")).unwrap(),
+    )
+    .unwrap();
+    assert_eq!(u64::from(port), map["nodes"]["NY1"]["services"]["PRICES"]);
+    assert_eq!(node::service_on(&rata_b, "NY9", "PRICES"), None);
+
+    // Promote is only for a tertiary.
+    let e = node::promote(&rata_b, false).unwrap_err();
+    assert_eq!(e.code(), "not_tertiary", "{e}");
+
+    // A watcher on NY2 sees the failover a failure report on NY1 causes.
+    let seq = st.seq;
+    let watcher = std::thread::spawn(move || {
+        let deadline = Instant::now() + Duration::from_secs(40);
+        let mut after = seq;
+        loop {
+            let st = node::wait(&rata_b, after, Some("PRICES"), Duration::from_secs(5))
+                .unwrap()
+                .state;
+            if st.state.to_string() == "PRIMARY" || Instant::now() >= deadline {
+                return st;
+            }
+            after = st.seq;
+        }
+    });
+    std::thread::sleep(Duration::from_millis(300));
+    let done = node::report_failure(&rata_a, "PRICES", "the feed is gone").unwrap();
+    assert_eq!(done["action"], "failover", "{done}");
+    let st = watcher.join().unwrap();
+    assert_eq!(st.state.to_string(), "PRIMARY", "{st:?}");
+    a.wait_state("FAILED");
+    assert!(
+        node::state(&rata_a)
+            .unwrap()
+            .reason
+            .contains("the feed is gone")
+    );
+}
+
+/// The built `node` example (dev/examples/rust/node.rs), next to testsvc.
+fn node_example() -> PathBuf {
+    let file = format!("node{}", std::env::consts::EXE_SUFFIX);
+    let dir = testsvc().parent().unwrap().to_path_buf();
+    // Built once per run, so the test never runs an old one.
+    static BUILT: OnceLock<()> = OnceLock::new();
+    BUILT.get_or_init(|| {
+        let ok = StdCommand::new(env!("CARGO"))
+            .args(["build", "--example", "node"])
+            .status()
+            .unwrap()
+            .success();
+        assert!(ok, "could not build the node example");
+    });
+    dir.join(&file)
+}
+
+fn run_example(root: &Path, args: &[&str]) -> (i32, String, String) {
+    let out = StdCommand::new(node_example())
+        .env("RATA", root)
+        .args(args)
+        .output()
+        .unwrap();
+    (
+        out.status.code().unwrap_or(-1),
+        String::from_utf8_lossy(&out.stdout).into_owned(),
+        String::from_utf8_lossy(&out.stderr).into_owned(),
+    )
+}
+
+#[test]
+fn the_node_example() {
+    // Without a cluster.
+    let alone = tempfile::tempdir().unwrap();
+    std::fs::create_dir_all(alone.path().join("work/cfg")).unwrap();
+    let (code, out, err) = run_example(alone.path(), &[]);
+    assert_eq!(code, 0, "{err}");
+    assert!(out.contains(" is PRIMARY (epoch 0, settled)"), "{out}");
+    let (_, out, _) = run_example(alone.path(), &["where", "PRICES"]);
+    assert_eq!(out, "not in a cluster\n");
+    let (code, _, err) = run_example(alone.path(), &["failover"]);
+    assert_eq!(code, 1);
+    assert!(err.contains("(not_in_cluster)"), "{err}");
+
+    let nodes = cluster(&[("NY1", "primary"), ("NY2", "secondary")]);
+    let (a, b) = (&nodes[0], &nodes[1]);
+    assert_eq!(b.run(&["start"]).0, 0);
+    assert_eq!(a.run(&["start"]).0, 0);
+    a.wait_state("PRIMARY");
+
+    // Once NY2's monitor has heard from NY1 (it polls every second).
+    let deadline = Instant::now() + Duration::from_secs(20);
+    let out = loop {
+        let (code, out, err) = run_example(b.root(), &[]);
+        assert_eq!(code, 0, "{err}");
+        if out.contains("NY1 PRIMARY") || Instant::now() >= deadline {
+            break out;
+        }
+        std::thread::sleep(Duration::from_millis(300));
+    };
+    assert!(out.starts_with("NY2 is SECONDARY (epoch "), "{out}");
+    assert!(out.contains(", settled)\n"), "{out}");
+    assert!(out.contains("  NY1 PRIMARY DEFAULT_PRIMARY\n"), "{out}");
+    assert!(out.contains("  NY2 SECONDARY DEFAULT_SECONDARY\n"), "{out}");
+    let (_, out, _) = run_example(b.root(), &["where", "PRICES"]);
+    assert!(
+        out.contains("NY1: localhost:") && out.contains("NY2: localhost:"),
+        "{out}"
+    );
+
+    // A watcher sees the failover.
+    let watcher = StdCommand::new(node_example())
+        .env("RATA", b.root())
+        .args(["watch", "PRICES", "3"])
+        .stdout(std::process::Stdio::piped())
+        .spawn()
+        .unwrap();
+    std::thread::sleep(Duration::from_millis(500));
+    let (code, out, err) = run_example(b.root(), &["failover"]);
+    assert_eq!(code, 0, "{out}{err}");
+    assert_eq!(out, "the primary is NY2\n");
+    let out = watcher.wait_with_output().unwrap();
+    let text = String::from_utf8_lossy(&out.stdout);
+    assert!(
+        text.starts_with("NY2 is SECONDARY (role secondary): "),
+        "{text}"
+    );
+    assert!(text.contains("NY2 is PRIMARY (role primary): "), "{text}");
+
+    // NY1 is FAILED already; NY2 is the primary with no secondary.
+    let (code, out, err) = run_example(a.root(), &["fail", "PRICES", "disk gone"]);
+    assert_eq!(code, 0, "{err}");
+    assert_eq!(out, "reported: none\n");
+    b.wait_state("PRIMARY");
+    let (code, out, err) = run_example(b.root(), &["fail", "PRICES", "disk gone"]);
+    assert_eq!(code, 0, "{err}");
+    assert_eq!(out, "reported: alert\n");
+    assert_eq!(b.state(), "PRIMARY");
+}

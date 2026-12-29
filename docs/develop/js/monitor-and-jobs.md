@@ -1,7 +1,7 @@
-# 53. The monitor and jobs
+# 54. The monitor and jobs
 
 <!-- nav -->
-[← 52. The install and its services](install-and-services.md) · [Contents](../../README.md) · [54. Evaluating REX →](rex.md)
+[← 53. The install and its services](install-and-services.md) · [Contents](../../README.md) · [55. Evaluating REX →](rex.md)
 <!-- /nav -->
 
 A Node program can read an install's health as [`rata
@@ -206,5 +206,5 @@ BACKUP: not running
 | `LEVELS` | The level names, best first |
 
 <!-- nav -->
-[← 52. The install and its services](install-and-services.md) · [Contents](../../README.md) · [54. Evaluating REX →](rex.md)
+[← 53. The install and its services](install-and-services.md) · [Contents](../../README.md) · [55. Evaluating REX →](rex.md)
 <!-- /nav -->

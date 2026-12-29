@@ -1,7 +1,7 @@
-# 58. The monitor and jobs
+# 59. The monitor and jobs
 
 <!-- nav -->
-[← 57. The install and its services](install-and-services.md) · [Contents](../../README.md) · [59. Evaluating REX →](rex.md)
+[← 58. The install and its services](install-and-services.md) · [Contents](../../README.md) · [60. Evaluating REX →](rex.md)
 <!-- /nav -->
 
 A Java program can read an install's health as [`rata
@@ -214,5 +214,5 @@ BACKUP: not running
 | `Install.LEVELS` | The level names, best first |
 
 <!-- nav -->
-[← 57. The install and its services](install-and-services.md) · [Contents](../../README.md) · [59. Evaluating REX →](rex.md)
+[← 58. The install and its services](install-and-services.md) · [Contents](../../README.md) · [60. Evaluating REX →](rex.md)
 <!-- /nav -->

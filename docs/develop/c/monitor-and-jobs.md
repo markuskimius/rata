@@ -1,7 +1,7 @@
-# 38. The monitor and jobs
+# 39. The monitor and jobs
 
 <!-- nav -->
-[← 37. The install and its services](install-and-services.md) · [Contents](../../README.md) · [39. Evaluating REX →](rex.md)
+[← 38. The install and its services](install-and-services.md) · [Contents](../../README.md) · [40. Evaluating REX →](rex.md)
 <!-- /nav -->
 
 A C program can read an install's health as [`rata
@@ -217,5 +217,5 @@ BACKUP: not running
 | `rata_string_free(s)` | Release a document |
 
 <!-- nav -->
-[← 37. The install and its services](install-and-services.md) · [Contents](../../README.md) · [39. Evaluating REX →](rex.md)
+[← 38. The install and its services](install-and-services.md) · [Contents](../../README.md) · [40. Evaluating REX →](rex.md)
 <!-- /nav -->
