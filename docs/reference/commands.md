@@ -186,7 +186,8 @@ default role, and when it last answered this node's monitor.
 | `--json` | Print `{"node": STATE, "nodes": [...]}`: this node's state document and a row per node |
 | `-w`, `--watch` | Redraw every second until interrupted |
 
-A standalone install is always the primary.
+A standalone install is always the primary: PRIMARY, or STOPPED after a
+bare `rata stop`.
 
 Exit code: 0, or 3 if this node's monitor can't be reached.
 

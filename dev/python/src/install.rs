@@ -7,13 +7,12 @@
 //! (`rata_rs::cluster::node`).
 
 use pyo3::prelude::*;
+use rata_rs::Rata;
 use rata_rs::cluster::{Role, node};
 use rata_rs::config::{Action, Config};
 use rata_rs::cron::CronConfig;
 use rata_rs::cron::control;
-use rata_rs::lock::Lock;
 use rata_rs::service::{self, ForceReason, StartOutcome, StopFailureKind, StopOutcome};
-use rata_rs::{Rata, Service};
 use std::path::{Path, PathBuf};
 use std::sync::RwLock;
 use std::time::Duration;
@@ -594,25 +593,16 @@ fn act(
     if action != Action::Start {
         ctrl_break_helper();
     }
-    if !sel.services.is_empty() {
-        let _lock = Lock::acquire(&l.rata, Lock::wait_limit())?;
-        let services: Vec<&Service> = sel.services.clone();
-        match action {
-            Action::Start => {
-                let r = service::start(&l.rata, &services)?;
-                entries.extend(r.iter().map(start_entry));
-            }
-            Action::Stop => {
-                let r = service::stop(&l.rata, &services, timeout, |_| {});
-                entries.extend(r.iter().map(stop_entry));
-            }
-            Action::Restart => {
-                let r = service::restart(&l.rata, &services, timeout, |_| {})?;
-                entries.extend(r.stopped.iter().map(stop_entry));
-                entries.extend(r.started.iter().map(start_entry));
-            }
-        }
-    }
+    let r = service::act(
+        &l.rata,
+        action,
+        &sel.services,
+        names.is_empty(),
+        timeout,
+        |_| {},
+    )?;
+    entries.extend(r.stopped.iter().map(stop_entry));
+    entries.extend(r.started.iter().map(start_entry));
     let verb = match action {
         Action::Start => "start",
         Action::Stop => "stop",

@@ -122,6 +122,13 @@ follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   `rata.rmp`, `ClientOptions.want`, `reconnectTimeout`, and
   `localOnly()`, `NodeInfo`, `Client.node()` and `follows()`, and
   `Server.primaryOnly`.
+- Rust: `service::act`, what `rata start`, `stop`, and `restart` do
+  with a selection: under the lock, and without names in an install
+  without a cluster, moving the standalone node's state. The CLI and
+  every rata library's start, stop, and restart use it, so a program's
+  start or stop without names moves the node as the commands do (and a
+  start after `rata stop` no longer leaves `run_in` services held).
+  `rata restart` without names moves it too, through STOPPED to PRIMARY.
 - `rata status` tells a crash from a stop: a service rata started that
   ended without a clean stop is `crashed`, from its run record
   (`work/run/service/<NAME>.json`). A service whose `run_in` leaves out

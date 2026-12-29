@@ -116,7 +116,11 @@ to 3 seconds for a service that doesn't answer.
 ## Starting and stopping
 
 `start`, `stop`, and `restart` do what [`rata start`, `rata stop`, and
-`rata restart`](../../services/starting-and-stopping.md) do:
+`rata restart`](../../services/starting-and-stopping.md) do. Without
+names, in an install without a cluster, they also move the node's
+[state](cluster.md) as the commands do: a stop leaves it STOPPED, a
+start PRIMARY. In a cluster they start and stop services only;
+`node_start` and `node_stop` start and stop the node:
 
 <!-- example: dev/examples/cpp/services.cpp#act -->
 ```cpp

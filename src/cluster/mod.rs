@@ -60,6 +60,14 @@ pub fn current_role(rata: &Rata) -> Option<Role> {
     }
 }
 
+/// Who runs a command, for the reasons a node's state records
+/// (`started (rata start by USER)`): `$USER`, or `$USERNAME` on Windows.
+pub fn user() -> String {
+    std::env::var("USER")
+        .or_else(|_| std::env::var("USERNAME"))
+        .unwrap_or_default()
+}
+
 /// This machine's host name, lowercase (`localhost` if it has none).
 #[cfg(feature = "service")]
 pub fn host_name() -> String {

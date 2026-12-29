@@ -841,6 +841,43 @@ fn the_node_without_a_cluster() {
             (Some("PRIMARY"), Some("started"))
         );
 
+        // rata_stop and rata_start without names move the standalone node
+        // as rata stop and rata start do, even with no services.
+        let state = |i| -> serde_json::Value {
+            let mut err = blank();
+            serde_json::from_str(&take(rata_node_state(i, &mut err)).unwrap()).unwrap()
+        };
+        let r = rata_stop(i, null(), 0, 0, -1, &mut err);
+        assert_eq!(rata_report_ok(r), 1, "{}", message(&err));
+        rata_report_free(r);
+        let st = state(i);
+        assert_eq!(
+            (st["state"].as_str(), st["previous"].as_str()),
+            (Some("STOPPED"), Some("STOPPING_PRIMARY"))
+        );
+        assert!(
+            st["reason"]
+                .as_str()
+                .unwrap()
+                .starts_with("stopped (rata stop by"),
+            "{st}"
+        );
+        let r = rata_start(i, null(), 0, 0, &mut err);
+        assert_eq!(rata_report_ok(r), 1, "{}", message(&err));
+        rata_report_free(r);
+        let st = state(i);
+        assert_eq!(
+            (st["state"].as_str(), st["previous"].as_str()),
+            (Some("PRIMARY"), Some("STARTING_PRIMARY"))
+        );
+        assert!(
+            st["reason"]
+                .as_str()
+                .unwrap()
+                .starts_with("started (rata start by"),
+            "{st}"
+        );
+
         // Where a service runs: nowhere, without a cluster.
         let node = cs("NY1");
         let mut host: *mut c_char = null_mut();

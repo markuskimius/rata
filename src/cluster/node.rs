@@ -87,12 +87,7 @@ fn not_in_cluster() -> Error {
     )
 }
 
-/// Who runs the command, for the reasons the monitor records.
-pub fn user() -> String {
-    std::env::var("USER")
-        .or_else(|_| std::env::var("USERNAME"))
-        .unwrap_or_default()
-}
+pub use super::user;
 
 /// The cluster's configuration, if the install is in one.
 fn cluster(rata: &Rata) -> Result<Option<ClusterConfig>> {

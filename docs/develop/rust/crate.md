@@ -58,7 +58,11 @@ which feature each item needs.
   print them; `current_logs` lists the log files running services may
   still write. With `rmp` too, `status_json` is the document `rata
   status --json` prints, asking each running service with a port for its
-  RMP `status` (`rmp::status::ask_all`). **`process`** scans processes
+  RMP `status` (`rmp::status::ask_all`). `act` is what `rata start`,
+  `stop`, and `restart` do with a selection: under the lock, and without
+  names in an install without a cluster, moving the standalone node's
+  state (to PRIMARY, or STOPPED), which `start` holds services by.
+  **`process`** scans processes
   and signals them, and **`lock`** is the lock that keeps two commands
   from changing services at once.
 - **`monitor`** (feature `monitor`): `latest` reads the newest sample,

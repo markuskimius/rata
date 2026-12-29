@@ -35,7 +35,10 @@ in two looks the same as a node that is down, and two primaries are
 worse than none.
 
 An install without `cluster.toml` is standalone: always the primary,
-with nothing to negotiate.
+with nothing to negotiate. `rata start`, `rata stop`, and `rata restart`
+without names still move it between PRIMARY and STOPPED, as `rata node`
+shows, and so do the rata libraries' start, stop, and restart without
+names.
 
 <!-- part-contents -->
 - [20. Roles and states](roles-and-states.md)

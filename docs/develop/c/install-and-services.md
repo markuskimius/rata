@@ -150,8 +150,13 @@ when the processes are enough. Release the text with `rata_string_free`.
 ## Starting and stopping
 
 `rata_start`, `rata_stop`, and `rata_restart` do what [`rata start`,
-`rata stop`, and `rata restart`](../../services/starting-and-stopping.md)
-do, and report what happened to each service:
+`rata stop`, and `rata
+restart`](../../services/starting-and-stopping.md) do, and report what
+happened to each service. Without names, in an install without a
+cluster, they also move the node's [state](cluster.md) as the commands
+do: a stop leaves it STOPPED, a start PRIMARY. In a cluster they start
+and stop services only; `rata_node_start` and `rata_node_stop` start and
+stop the node:
 
 <!-- example: dev/examples/c/services.c#act -->
 ```c

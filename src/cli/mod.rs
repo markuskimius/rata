@@ -193,7 +193,8 @@ Exit status: 0 done, 3 refused or failed.";
 const NODE_AFTER_HELP: &str = "\
 Shows each node of the cluster: its host and cluster port, its state, its
 default role, and when it last answered this node's monitor. A standalone
-install (no cluster.toml with [[node]] entries) is always the primary.";
+install (no cluster.toml with [[node]] entries) is always the primary:
+PRIMARY, or STOPPED after a bare rata stop.";
 
 const STOP_AFTER_HELP: &str = "\
 Stops every process whose command line exactly matches the service's
@@ -802,34 +803,21 @@ fn dispatch(cli: Cli) -> Result<u8, Error> {
             }
             let sel = config.select_for(Action::Start, &names, all)?;
             let p = Printer::for_selection(&rata, &sel, quiet);
+            let report = service::act(
+                &rata,
+                Action::Start,
+                &sel.services,
+                names.is_empty(),
+                None,
+                |_| {},
+            )?;
             if sel.services.is_empty() && sel.skipped.is_empty() {
                 p.note("no services configured");
                 return Ok(EXIT_OK);
             }
-            let _lock = Lock::acquire(&rata, Lock::wait_limit())?;
-            let standalone_node = names.is_empty() && cluster.is_none();
-            if standalone_node {
-                crate::cluster::save_standalone(
-                    &rata,
-                    crate::cluster::State::StartingPrimary,
-                    &format!("started (rata start by {})", node::user()),
-                );
-            }
-            let reports = service::start(&rata, &sel.services)?;
-            if standalone_node {
-                crate::cluster::save_standalone(
-                    &rata,
-                    crate::cluster::State::Primary,
-                    &format!("started (rata start by {})", node::user()),
-                );
-            }
-            reports.iter().for_each(|r| p.start(r));
+            report.started.iter().for_each(|r| p.start(r));
             p.skipped(Action::Start, &sel.skipped);
-            Ok(if reports.iter().all(|r| r.ok()) {
-                EXIT_OK
-            } else {
-                EXIT_FAILED
-            })
+            Ok(if report.ok() { EXIT_OK } else { EXIT_FAILED })
         }
         Command::Stop {
             names,
@@ -853,40 +841,22 @@ fn dispatch(cli: Cli) -> Result<u8, Error> {
                 );
                 return Ok(EXIT_FAILED);
             }
-            let standalone_node = names.is_empty() && cluster.is_none();
-            if standalone_node {
-                crate::cluster::save_standalone(
-                    &rata,
-                    crate::cluster::State::StoppingPrimary,
-                    &format!("stopping (rata stop by {})", node::user()),
-                );
-            }
             let sel = config.select_for(Action::Stop, &names, all)?;
             let p = Printer::for_selection(&rata, &sel, quiet);
+            let report = service::act(
+                &rata,
+                Action::Stop,
+                &sel.services,
+                names.is_empty(),
+                timeout.map(Duration::from_secs),
+                |r| p.stop(r),
+            )?;
             if sel.services.is_empty() && sel.skipped.is_empty() {
                 p.note("no services configured");
                 return Ok(EXIT_OK);
             }
-            let _lock = Lock::acquire(&rata, Lock::wait_limit())?;
-            let reports = service::stop(
-                &rata,
-                &sel.services,
-                timeout.map(Duration::from_secs),
-                |r| p.stop(r),
-            );
-            if standalone_node && reports.iter().all(|r| r.ok()) {
-                crate::cluster::save_standalone(
-                    &rata,
-                    crate::cluster::State::Stopped,
-                    &format!("stopped (rata stop by {})", node::user()),
-                );
-            }
             p.skipped(Action::Stop, &sel.skipped);
-            Ok(if reports.iter().all(|r| r.ok()) {
-                EXIT_OK
-            } else {
-                EXIT_FAILED
-            })
+            Ok(if report.ok() { EXIT_OK } else { EXIT_FAILED })
         }
         Command::Restart {
             names,
@@ -908,17 +878,18 @@ fn dispatch(cli: Cli) -> Result<u8, Error> {
             }
             let sel = config.select_for(Action::Restart, &names, all)?;
             let p = Printer::for_selection(&rata, &sel, quiet);
+            let report = service::act(
+                &rata,
+                Action::Restart,
+                &sel.services,
+                names.is_empty(),
+                timeout.map(Duration::from_secs),
+                |r| p.stop(r),
+            )?;
             if sel.services.is_empty() && sel.skipped.is_empty() {
                 p.note("no services configured");
                 return Ok(EXIT_OK);
             }
-            let _lock = Lock::acquire(&rata, Lock::wait_limit())?;
-            let report = service::restart(
-                &rata,
-                &sel.services,
-                timeout.map(Duration::from_secs),
-                |r| p.stop(r),
-            )?;
             report.started.iter().for_each(|r| p.start(r));
             p.skipped(Action::Restart, &sel.skipped);
             Ok(if report.ok() { EXIT_OK } else { EXIT_FAILED })

@@ -237,6 +237,76 @@ fn crashed_and_held_services() {
         .stdout(predicate::str::contains("held"));
 }
 
+/// The library's start, stop, and restart without names move the
+/// standalone node as `rata start`, `stop`, and `restart` do, so a
+/// program's start after `rata stop` doesn't leave run_in services held.
+#[test]
+fn the_library_moves_the_standalone_node() {
+    use rata::config::{Action, Config};
+    let env = Env::new("standalone");
+    env.write_config(&format!(
+        "[[service]]\nname = \"VIP\"\nstart = {}\nrun_in = [\"primary\"]\n",
+        env.svc("vip", &[])
+    ));
+    let rata = rata::Rata::from_path(env.root()).unwrap();
+    let config = Config::load(&rata).unwrap();
+    let state = || rata::cluster::standalone_doc(&rata);
+    let act = |action, names: &[String]| {
+        let sel = config.select_for(action, names, false).unwrap();
+        rata::service::act(&rata, action, &sel.services, names.is_empty(), None, |_| {}).unwrap()
+    };
+
+    env.rata(&["stop"]).assert().code(0);
+    assert_eq!(state().state, rata::cluster::State::Stopped);
+
+    let r = act(Action::Start, &[]);
+    assert!(r.ok(), "{r:?}");
+    assert!(
+        matches!(
+            r.started[0].outcome,
+            rata::service::StartOutcome::Started { .. }
+        ),
+        "{r:?}"
+    );
+    let st = state();
+    assert_eq!(
+        (st.state, st.previous),
+        (
+            rata::cluster::State::Primary,
+            Some(rata::cluster::State::StartingPrimary)
+        )
+    );
+    assert!(
+        st.reason.starts_with("started (rata start by"),
+        "{}",
+        st.reason
+    );
+
+    // Named, the node stays as it is.
+    let seq = st.seq;
+    assert!(act(Action::Stop, &["VIP".into()]).ok());
+    assert_eq!(
+        (state().state, state().seq),
+        (rata::cluster::State::Primary, seq)
+    );
+    assert!(act(Action::Start, &["VIP".into()]).ok());
+
+    // A restart moves it through both.
+    assert!(act(Action::Restart, &[]).ok());
+    let st = state();
+    assert_eq!(st.state, rata::cluster::State::Primary);
+    assert_eq!(st.seq, seq + 4, "{st:?}");
+    assert!(
+        st.reason.starts_with("started (rata restart by"),
+        "{}",
+        st.reason
+    );
+
+    act(Action::Stop, &[]);
+    assert_eq!(state().state, rata::cluster::State::Stopped);
+    assert!(state().reason.starts_with("stopped (rata stop by"));
+}
+
 #[test]
 fn start_skips_running_services() {
     let env = Env::new("skip");

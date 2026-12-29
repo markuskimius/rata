@@ -138,8 +138,13 @@ Asking takes up to 3 seconds for a service that doesn't answer, so use
 ## Starting and stopping
 
 `inst.start`, `inst.stop`, and `inst.restart` do what [`rata start`,
-`rata stop`, and `rata restart`](../../services/starting-and-stopping.md)
-do, and report what happened to each service:
+`rata stop`, and `rata
+restart`](../../services/starting-and-stopping.md) do, and report what
+happened to each service. Without names, in an install without a
+cluster, they also move the node's [state](cluster.md) as the commands
+do: a stop leaves it STOPPED, a start PRIMARY. In a cluster they start
+and stop services only; `start_node` and `stop_node` start and stop the
+node:
 
 <!-- example: dev/examples/python/services.py#act -->
 ```python

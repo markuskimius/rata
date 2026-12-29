@@ -309,6 +309,21 @@ class NodeTests(unittest.TestCase):
             ticker.join()
             self.assertEqual(len(ticks), 5)
             self.assertLess(max(ticks), done)
+
+            # The library's own stop() and start() without names move the
+            # standalone node as rata stop and rata start do.
+            self.assertTrue(inst.stop().ok)
+            st = inst.node_state()
+            self.assertEqual((st["state"], st["previous"]), ("STOPPED", "STOPPING_PRIMARY"))
+            self.assertTrue(st["reason"].startswith("stopped (rata stop by"), st["reason"])
+            self.assertTrue(inst.start().ok)
+            st = inst.node_state()
+            self.assertEqual((st["state"], st["previous"]), ("PRIMARY", "STARTING_PRIMARY"))
+            self.assertTrue(st["reason"].startswith("started (rata start by"), st["reason"])
+            # Naming services leaves the node alone.
+            seq = st["seq"]
+            self.assertTrue(inst.stop("WEB").ok)
+            self.assertEqual((inst.node_state()["state"], inst.node_state()["seq"]), ("PRIMARY", seq))
         finally:
             sc.close()
 

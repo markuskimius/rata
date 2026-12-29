@@ -2,10 +2,9 @@
 //! status, and starting, stopping, and restarting them, as `rata status`,
 //! `rata start`, `rata stop`, and `rata restart` do.
 
+use rata_rs::Rata;
 use rata_rs::config::{Action, Config};
-use rata_rs::lock::Lock;
 use rata_rs::service::{self, ForceReason, StartOutcome, State, StopFailureKind, StopOutcome};
-use rata_rs::{Rata, Service};
 use std::ffi::{CStr, CString, c_char, c_int};
 use std::path::Path;
 use std::time::Duration;
@@ -759,25 +758,16 @@ unsafe fn act(
             if action != Action::Start {
                 ctrl_break_helper();
             }
-            if !sel.services.is_empty() {
-                let _lock = Lock::acquire(&i.rata, Lock::wait_limit())?;
-                let services: Vec<&Service> = sel.services.clone();
-                match action {
-                    Action::Start => {
-                        let r = service::start(&i.rata, &services)?;
-                        entries.extend(r.iter().map(start_entry));
-                    }
-                    Action::Stop => {
-                        let r = service::stop(&i.rata, &services, timeout, |_| {});
-                        entries.extend(r.iter().map(stop_entry));
-                    }
-                    Action::Restart => {
-                        let r = service::restart(&i.rata, &services, timeout, |_| {})?;
-                        entries.extend(r.stopped.iter().map(stop_entry));
-                        entries.extend(r.started.iter().map(start_entry));
-                    }
-                }
-            }
+            let r = service::act(
+                &i.rata,
+                action,
+                &sel.services,
+                names.is_empty(),
+                timeout,
+                |_| {},
+            )?;
+            entries.extend(r.stopped.iter().map(stop_entry));
+            entries.extend(r.started.iter().map(start_entry));
             entries.extend(skipped_entries(action, &sel));
             Ok(Box::into_raw(Box::new(rata_report { entries })))
         })

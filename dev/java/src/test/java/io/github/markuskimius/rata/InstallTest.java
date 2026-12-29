@@ -387,6 +387,17 @@ public final class InstallTest {
                     eq("not_in_cluster", code(() -> inst.reportFailure("PRICES", "a test")));
                     eq("not_in_cluster", code(() -> inst.nodeAck("PRICES", 1)));
                     eq("not_in_cluster", code(() -> inst.nodeAck("PRICES", 1, Map.of("replication_lag", "4 s behind"))));
+
+                    // stop() and start() without names move the standalone node as
+                    // rata stop and rata start do, even with no services.
+                    check(inst.stop().ok(), "stopped");
+                    Map<String, Object> now = inst.nodeState();
+                    eq(List.of("STOPPED", "STOPPING_PRIMARY"), List.of(now.get("state"), now.get("previous")));
+                    check(String.valueOf(now.get("reason")).startsWith("stopped (rata stop by"), "reason: " + now);
+                    check(inst.start().ok(), "started");
+                    now = inst.nodeState();
+                    eq(List.of("PRIMARY", "STARTING_PRIMARY"), List.of(now.get("state"), now.get("previous")));
+                    check(String.valueOf(now.get("reason")).startsWith("started (rata start by"), "reason: " + now);
                 }
             }
         });

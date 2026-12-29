@@ -526,6 +526,87 @@ pub fn restart(
     Ok(RestartReport { stopped, started })
 }
 
+// ---------------------------------------------------------------- act
+
+/// Start, stop, or restart a selection under the install's lock, as
+/// `rata start`, `rata stop`, and `rata restart` do (except their node
+/// commands in a cluster, which go to the monitor), and as every rata
+/// library's start, stop, and restart do.
+///
+/// `whole_node` says no names were given, so the selection is the
+/// node's own. In an install that isn't a node of a cluster, the
+/// standalone node's state then follows (`work/cluster/state.json`):
+/// STARTING_PRIMARY then PRIMARY for a start, STOPPING_PRIMARY then
+/// STOPPED (once every service stopped) for a stop, and both for a
+/// restart. That state is what [`start`] holds services by, and what
+/// `rata node` and `rata::cluster::node::state` report.
+///
+/// The lock is taken only when there is something to do. `on_stop` sees
+/// each stop as it ends. A start leaves `stopped` empty, a stop
+/// `started`.
+///
+/// ```no_run
+/// use rata::config::Action;
+/// use rata::{Config, Rata};
+///
+/// let rata = Rata::from_env()?;
+/// let config = Config::load(&rata)?;
+/// // A bare `rata stop`: every service but the explicit_stop ones, and
+/// // outside a cluster, the node is STOPPED once they all stopped.
+/// let sel = config.select_for(Action::Stop, &[], false)?;
+/// let report = rata::service::act(&rata, Action::Stop, &sel.services, true, None, |r| {
+///     println!("{}: {:?}", r.name, r.outcome)
+/// })?;
+/// assert!(report.ok());
+/// # Ok::<(), rata::Error>(())
+/// ```
+pub fn act(
+    rata: &Rata,
+    action: crate::config::Action,
+    services: &[&Service],
+    whole_node: bool,
+    timeout: Option<Duration>,
+    mut on_stop: impl FnMut(&StopReport),
+) -> Result<RestartReport> {
+    use crate::cluster::State as S;
+    use crate::config::Action;
+    let standalone = whole_node && !crate::cluster::in_cluster(rata);
+    let mut report = RestartReport {
+        stopped: Vec::new(),
+        started: Vec::new(),
+    };
+    if services.is_empty() && !standalone {
+        return Ok(report);
+    }
+    let _lock = crate::lock::Lock::acquire(rata, crate::lock::Lock::wait_limit())?;
+    let cmd = match action {
+        Action::Start => "rata start",
+        Action::Stop => "rata stop",
+        Action::Restart => "rata restart",
+    };
+    let mark = |state: S, done: &str| {
+        if standalone {
+            let reason = format!("{done} ({cmd} by {})", crate::cluster::user());
+            crate::cluster::save_standalone(rata, state, &reason);
+        }
+    };
+    let mut to_start: Vec<&Service> = services.to_vec();
+    if action != Action::Start {
+        mark(S::StoppingPrimary, "stopping");
+        report.stopped = stop(rata, services, timeout, &mut on_stop);
+        if report.stopped.iter().all(StopReport::ok) {
+            mark(S::Stopped, "stopped");
+        }
+        to_start.retain(|s| report.stopped.iter().any(|r| r.name == s.name && r.ok()));
+    }
+    if action != Action::Stop {
+        mark(S::StartingPrimary, "starting");
+        report.started = start(rata, &to_start)?;
+        mark(S::Primary, "started");
+    }
+    Ok(report)
+}
+
 // ---------------------------------------------------------------- status
 
 /// Whether a service is running.

@@ -218,6 +218,20 @@ describe('the node', { skip }, () => {
       await assert.rejects(inst.reportFailure('WEB', 'the feed is gone'), notInCluster);
       await assert.rejects(inst.startNode({ role: 'boss' }), { code: 'invalid_argument' });
       await assert.rejects(inst.nodeWait({ after: -1 }), { code: 'invalid_argument' });
+
+      // stop() and start() without names move the standalone node as
+      // rata stop and rata start do; with names, they leave it alone.
+      sc.started = ['WEB'];
+      assert.ok((await inst.stop()).ok);
+      let now = await inst.nodeState();
+      assert.deepEqual([now.state, now.previous], ['STOPPED', 'STOPPING_PRIMARY']);
+      assert.match(now.reason, /^stopped \(rata stop by /);
+      assert.ok((await inst.start()).ok);
+      now = await inst.nodeState();
+      assert.deepEqual([now.state, now.previous], ['PRIMARY', 'STARTING_PRIMARY']);
+      assert.match(now.reason, /^started \(rata start by /);
+      assert.ok((await inst.stop('WEB')).ok);
+      assert.deepEqual([(await inst.nodeState()).state, (await inst.nodeState()).seq], ['PRIMARY', now.seq]);
     } finally {
       sc.close();
     }
