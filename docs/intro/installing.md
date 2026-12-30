@@ -68,7 +68,7 @@ C compiler, and on some platforms CMake.
 
 ```console
 $ rata --version
-rata 0.12.0
+rata 0.13.0
 ```
 
 `rata help` lists the commands, and `rata help COMMAND` describes one

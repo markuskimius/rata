@@ -11,7 +11,7 @@ build its TLS library. A library user picks only the features it needs:
 
 ```toml
 [dependencies]
-rata = { version = "0.12", default-features = false, features = ["service"] }
+rata = { version = "0.13", default-features = false, features = ["service"] }
 ```
 
 The API may change between minor versions before 1.0, so pin the minor

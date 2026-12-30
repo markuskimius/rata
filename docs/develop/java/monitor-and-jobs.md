@@ -15,8 +15,8 @@ opens the install in `$RATA` as [the previous
 chapter](install-and-services.md#opening-an-install) does:
 
 ```sh
-java --enable-native-access=ALL-UNNAMED -cp rata-dev-0.12.0.jar Jobs.java
-java --enable-native-access=ALL-UNNAMED -cp rata-dev-0.12.0.jar Jobs.java run BACKUP
+java --enable-native-access=ALL-UNNAMED -cp rata-dev-0.13.0.jar Jobs.java
+java --enable-native-access=ALL-UNNAMED -cp rata-dev-0.13.0.jar Jobs.java run BACKUP
 ```
 
 <!-- example: dev/examples/java/Jobs.java#imports -->
@@ -182,21 +182,21 @@ With RATA_MONITOR running and two jobs, BACKUP and REPORT (which exits
 with 2):
 
 ```text
-$ java --enable-native-access=ALL-UNNAMED -cp rata-dev-0.12.0.jar Jobs.java
+$ java --enable-native-access=ALL-UNNAMED -cp rata-dev-0.13.0.jar Jobs.java
 system: ok  2 checks ok
 sampled: 2026-11-26 14:30:00.031275000 -0500  (4s ago)
 jobs: ok  2 jobs, none running
-$ java --enable-native-access=ALL-UNNAMED -cp rata-dev-0.12.0.jar Jobs.java run backup
+$ java --enable-native-access=ALL-UNNAMED -cp rata-dev-0.13.0.jar Jobs.java run backup
 backup exited 0
-$ java --enable-native-access=ALL-UNNAMED -cp rata-dev-0.12.0.jar Jobs.java run REPORT
+$ java --enable-native-access=ALL-UNNAMED -cp rata-dev-0.13.0.jar Jobs.java run REPORT
 REPORT exited 2
 $ echo $?
 2
-$ java --enable-native-access=ALL-UNNAMED -cp rata-dev-0.12.0.jar Jobs.java
+$ java --enable-native-access=ALL-UNNAMED -cp rata-dev-0.13.0.jar Jobs.java
 system: error  job REPORT failed (exit 2)
 sampled: 2026-11-26 14:30:10.030112000 -0500  (2s ago)
 jobs: error  job REPORT failed (exit 2)
-$ java --enable-native-access=ALL-UNNAMED -cp rata-dev-0.12.0.jar Jobs.java stop BACKUP
+$ java --enable-native-access=ALL-UNNAMED -cp rata-dev-0.13.0.jar Jobs.java stop BACKUP
 BACKUP: not running
 ```
 

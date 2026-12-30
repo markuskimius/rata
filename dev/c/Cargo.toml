@@ -3,7 +3,7 @@
 # rata crate, so C and C++ get the same implementation as Rust.
 [package]
 name = "rata-dev-c"
-version = "0.12.0"
+version = "0.13.0"
 edition = "2024"
 rust-version = "1.89"
 license = "MIT OR Apache-2.0"

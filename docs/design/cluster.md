@@ -4,9 +4,9 @@
 [← Appendix E. Design: RMP, the rata messaging protocol](rmp.md) · [Contents](../README.md) · [Appendix G. Contributing →](../contributing.md)
 <!-- /nav -->
 
-Status: being built on the `cluster` branch (planned for rata 0.13.0).
-This file records the design and the reasons for it. The rata book's
-user documentation for clusters is written alongside the code.
+Status: built in rata 0.13.0 (2026-12-29). This file records the design
+and the reasons for it; the rata book's Clusters chapters are the user
+documentation.
 
 A **node** is one rata install (one `$RATA`). A **cluster** is a group of
 nodes that serve the same thing. Each node has a **role**: at most one

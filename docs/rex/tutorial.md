@@ -186,7 +186,7 @@ and the end of `work/cfg/service.toml` is:
 name  = "SHOP_WEB"
 start = "${RATA}/shop/bin/web"
 #@ end shop/include/service.toml                     [core/cfg/service.toml:65]
-#@ generated from core/cfg/service.toml by rata install 0.12.0 at 2026-12-26 09:58:15.848100000 -0500
+#@ generated from core/cfg/service.toml by rata install 0.13.0 at 2026-12-26 09:58:15.848100000 -0500
 ```
 
 The last line marks the file as made by `rata install`.

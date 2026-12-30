@@ -15,9 +15,9 @@
 /* The version of librata this header comes from; rata_version() is
  * the library's. */
 #define RATA_VERSION_MAJOR 0
-#define RATA_VERSION_MINOR 12
+#define RATA_VERSION_MINOR 13
 #define RATA_VERSION_PATCH 0
-#define RATA_VERSION_STRING "0.12.0"
+#define RATA_VERSION_STRING "0.13.0"
 
 // The version of this interface. A program can compare it with
 // `rata_abi_version()` to check that the library it loaded matches the

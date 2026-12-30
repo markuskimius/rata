@@ -64,7 +64,7 @@ In `pom.xml`:
 <dependency>
   <groupId>io.github.markuskimius</groupId>
   <artifactId>rata-dev</artifactId>
-  <version>0.12.0</version>
+  <version>0.13.0</version>
 </dependency>
 ```
 
@@ -74,7 +74,7 @@ In `build.gradle.kts` (Kotlin DSL):
 
 ```kotlin
 dependencies {
-    implementation("io.github.markuskimius:rata-dev:0.12.0")
+    implementation("io.github.markuskimius:rata-dev:0.13.0")
 }
 ```
 
@@ -82,7 +82,7 @@ In `build.gradle` (Groovy DSL):
 
 ```groovy
 dependencies {
-    implementation "io.github.markuskimius:rata-dev:0.12.0"
+    implementation "io.github.markuskimius:rata-dev:0.13.0"
 }
 ```
 
@@ -91,19 +91,19 @@ have.
 
 ### Without a build tool
 
-The library is one jar. Download `rata-dev-0.12.0.jar` from
+The library is one jar. Download `rata-dev-0.13.0.jar` from
 [Maven Central](https://repo1.maven.org/maven2/io/github/markuskimius/rata-dev/)
 (the folder of the version you want) and put it on the class path:
 
 ```sh
-javac -cp rata-dev-0.12.0.jar -d classes MonitorStatus.java
-java --enable-native-access=ALL-UNNAMED -cp rata-dev-0.12.0.jar:classes MonitorStatus     # on Windows, ; for :
+javac -cp rata-dev-0.13.0.jar -d classes MonitorStatus.java
+java --enable-native-access=ALL-UNNAMED -cp rata-dev-0.13.0.jar:classes MonitorStatus     # on Windows, ; for :
 ```
 
 A program in one source file can also run without compiling it first:
 
 ```sh
-java --enable-native-access=ALL-UNNAMED -cp rata-dev-0.12.0.jar MonitorStatus.java
+java --enable-native-access=ALL-UNNAMED -cp rata-dev-0.13.0.jar MonitorStatus.java
 ```
 
 The library is young: before 1.0, any release may change its API. Pin
@@ -153,7 +153,7 @@ allow it when you start Java (the option exists from Java 17, so the
 same command works on every version rata-dev supports):
 
 ```sh
-java --enable-native-access=ALL-UNNAMED -cp rata-dev-0.12.0.jar:classes MyProgram
+java --enable-native-access=ALL-UNNAMED -cp rata-dev-0.13.0.jar:classes MyProgram
 ```
 
 - On the class path, as above, the option names `ALL-UNNAMED`.
@@ -184,7 +184,7 @@ environment variable `RATA_DEV_NATIVE`: the library loads that file
 instead of the jar's (the property wins).
 
 ```sh
-java --enable-native-access=ALL-UNNAMED -Drata.dev.native=$HOME/rata/dev/java/native/target/release/librata_dev_java.so -cp rata-dev-0.12.0.jar:classes MonitorStatus
+java --enable-native-access=ALL-UNNAMED -Drata.dev.native=$HOME/rata/dev/java/native/target/release/librata_dev_java.so -cp rata-dev-0.13.0.jar:classes MonitorStatus
 ```
 
 The file must be built from the same version as the jar: the library
@@ -251,9 +251,9 @@ public static void main(String[] args) {
 Run it with `RATA` set and the monitor running:
 
 ```text
-$ java --enable-native-access=ALL-UNNAMED -cp rata-dev-0.12.0.jar MonitorStatus.java
+$ java --enable-native-access=ALL-UNNAMED -cp rata-dev-0.13.0.jar MonitorStatus.java
 RATA_MONITOR: ok  4 checks ok
-$ java --enable-native-access=ALL-UNNAMED -cp rata-dev-0.12.0.jar MonitorStatus.java RATA_CRON
+$ java --enable-native-access=ALL-UNNAMED -cp rata-dev-0.13.0.jar MonitorStatus.java RATA_CRON
 RATA_CRON: ok  1 job, none running
 ```
 

@@ -15,8 +15,8 @@ The program is
 Run it with `RATA` set to the install:
 
 ```sh
-java --enable-native-access=ALL-UNNAMED -cp rata-dev-0.12.0.jar Services.java
-java --enable-native-access=ALL-UNNAMED -cp rata-dev-0.12.0.jar Services.java start WORKER
+java --enable-native-access=ALL-UNNAMED -cp rata-dev-0.13.0.jar Services.java
+java --enable-native-access=ALL-UNNAMED -cp rata-dev-0.13.0.jar Services.java start WORKER
 ```
 
 <!-- example: dev/examples/java/Services.java#imports -->
@@ -250,7 +250,7 @@ With RATA_MONITOR running, two services of your own, one that starts
 only by name, and a remote service:
 
 ```text
-$ java --enable-native-access=ALL-UNNAMED -cp rata-dev-0.12.0.jar Services.java
+$ java --enable-native-access=ALL-UNNAMED -cp rata-dev-0.13.0.jar Services.java
 install /opt/rata
   RATA_MONITOR   rata Monitor
   WEB_API        Web API Server
@@ -261,12 +261,12 @@ RATA_MONITOR   running  pid 4127, up 86400s
 WEB_API        running  pid 4131, up 86399s
 WORKER         stopped
 CACHE          stopped
-$ java --enable-native-access=ALL-UNNAMED -cp rata-dev-0.12.0.jar Services.java start worker
+$ java --enable-native-access=ALL-UNNAMED -cp rata-dev-0.13.0.jar Services.java start worker
 start WORKER: started, pid 5210
-$ java --enable-native-access=ALL-UNNAMED -cp rata-dev-0.12.0.jar Services.java restart WEB_API
+$ java --enable-native-access=ALL-UNNAMED -cp rata-dev-0.13.0.jar Services.java restart WEB_API
 stop WEB_API: stopped, pid 4131
 start WEB_API: started, pid 5216
-$ java --enable-native-access=ALL-UNNAMED -cp rata-dev-0.12.0.jar Services.java stop nope
+$ java --enable-native-access=ALL-UNNAMED -cp rata-dev-0.13.0.jar Services.java stop nope
 nope: unknown service "nope" (configured: RATA_MONITOR, WEB_API, WORKER, CACHE) (unknown_service)
 ```
 

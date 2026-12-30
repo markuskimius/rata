@@ -318,9 +318,8 @@ to `BOOK` in `tests/docs.rs`, with glossary and index entries.
 - Every RMP server, after its close frame, reads and discards input until
   the client closes (at most 2 s): closing a socket with unread input
   resets the connection, and on Windows the client then loses the close.
-- `src/cluster/` (on the `cluster` branch until 0.13.0; design:
-  `docs/design/cluster.md`): `config.rs` (`cluster.toml`; `this_node`
-  names the install's `[[node]]`), `state.rs` (`Role`, the 13 `State`s,
+- `src/cluster/` (since 0.13.0; design: `docs/design/cluster.md`):
+  `config.rs` (`cluster.toml`; `this_node` names the install's `[[node]]`), `state.rs` (`Role`, the 13 `State`s,
   `NodeState`, the state document), `machine.rs` (feature `cluster`: the
   node's state machine as pure code, events in and actions out) and its
   simulation tests in `sim.rs` (random partitions, crashes, lost

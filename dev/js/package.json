@@ -1,6 +1,6 @@
 {
   "name": "rata-dev",
-  "version": "0.12.0",
+  "version": "0.13.0",
   "description": "rata's library for Node: a rata install and its services, the monitor and jobs, the node in a cluster, REX, and RMP (client and server); an RMP client for browsers",
   "keywords": ["rata", "rmp", "rex", "services", "monitoring", "messaging", "websocket", "request-reply", "rpc", "client", "server", "browser", "napi"],
   "type": "module",

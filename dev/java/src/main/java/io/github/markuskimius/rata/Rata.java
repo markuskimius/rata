@@ -6,7 +6,7 @@ import io.github.markuskimius.rata.internal.NativeLoader;
 /** About this library: rata-dev for Java. */
 public final class Rata {
     // scripts/set-version.sh sets this line; a test checks it matches pom.xml.
-    private static final String VERSION_TEXT = "0.12.0";
+    private static final String VERSION_TEXT = "0.13.0";
 
     /** This library's version, such as {@code 1.2.3}. It is not a
      * compile-time constant, so a program reports the version it runs

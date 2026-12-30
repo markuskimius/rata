@@ -11,7 +11,7 @@ install` uses, in `rata::rex`.
 
 ```toml
 [dependencies]
-rata = { version = "0.12", default-features = false, features = ["rex"] }
+rata = { version = "0.13", default-features = false, features = ["rex"] }
 ```
 
 ## An example
