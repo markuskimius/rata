@@ -472,6 +472,19 @@ fn history(n: &Node) -> Vec<(String, String)> {
         .collect()
 }
 
+/// The history once it has at least `want` rows: the node's state is
+/// published a moment before its row is written.
+fn history_of(n: &Node, want: usize) -> Vec<(String, String)> {
+    let deadline = Instant::now() + Duration::from_secs(10);
+    loop {
+        let rows = history(n);
+        if rows.len() >= want || Instant::now() > deadline {
+            return rows;
+        }
+        std::thread::sleep(Duration::from_millis(100));
+    }
+}
+
 /// The `on_state` hook's calls (ALWAYS's `testsvc --node-sink`), once
 /// there are at least `want`: "STATE PREVIOUS" each.
 fn hooks(n: &Node, want: usize) -> Vec<String> {
@@ -531,7 +544,7 @@ fn the_monitor_keeps_the_record_of_the_node_state() {
     let (code, out, err) = b.run(&["failover"]);
     assert_eq!(code, 0, "{out}{err}\n{}", b.monitor_log());
     b.wait_state("PRIMARY");
-    let new: Vec<(String, String)> = history(b).split_off(rows);
+    let new: Vec<(String, String)> = history_of(b, rows + 2).split_off(rows);
     assert_eq!(
         new,
         [
@@ -556,13 +569,15 @@ fn the_monitor_keeps_the_record_of_the_node_state() {
     let doc = b.node_json()["node"].clone();
     assert_eq!(doc["state"], "FAILED", "{doc}");
     assert_eq!(doc["previous"], "PRIMARY", "{doc}");
+    // Saved after it is published: wait for the history row, written last.
+    let rows = history_of(b, rows + 3);
     let saved: Value = serde_json::from_str(
         &std::fs::read_to_string(b.root().join("work/cluster/state.json")).unwrap(),
     )
     .unwrap();
     assert_eq!(saved["state"], "FAILED", "{saved}");
     assert_eq!(
-        history(b).last().unwrap(),
+        rows.last().unwrap(),
         &("FAILED".to_string(), "PRIMARY".to_string())
     );
     assert_eq!(hooks(b, calls + 3).last().unwrap(), "FAILED PRIMARY");
