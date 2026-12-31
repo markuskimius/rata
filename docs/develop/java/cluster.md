@@ -18,8 +18,8 @@ The program is
 it with `RATA` set to a node's install:
 
 ```sh
-java --enable-native-access=ALL-UNNAMED -cp rata-dev-0.13.0.jar Node.java
-java --enable-native-access=ALL-UNNAMED -cp rata-dev-0.13.0.jar Node.java watch PRICES
+java --enable-native-access=ALL-UNNAMED -cp rata-dev-0.13.1.jar Node.java
+java --enable-native-access=ALL-UNNAMED -cp rata-dev-0.13.1.jar Node.java watch PRICES
 ```
 
 <!-- example: dev/examples/java/Node.java#imports -->
@@ -234,19 +234,19 @@ On NY2, the secondary of a two-node cluster, with PRICES on port 7770 of
 each node, while `rata failover` runs on NY2 from another terminal:
 
 ```text
-$ java --enable-native-access=ALL-UNNAMED -cp rata-dev-0.13.0.jar Node.java
+$ java --enable-native-access=ALL-UNNAMED -cp rata-dev-0.13.1.jar Node.java
 NY2 is SECONDARY (epoch 3, settled)
   NY1 PRIMARY DEFAULT_PRIMARY
   NY2 SECONDARY DEFAULT_SECONDARY
-$ java --enable-native-access=ALL-UNNAMED -cp rata-dev-0.13.0.jar Node.java where PRICES
+$ java --enable-native-access=ALL-UNNAMED -cp rata-dev-0.13.1.jar Node.java where PRICES
 NY1: ny1.example.com:7770
 NY2: ny2.example.com:7770
-$ java --enable-native-access=ALL-UNNAMED -cp rata-dev-0.13.0.jar Node.java watch PRICES
+$ java --enable-native-access=ALL-UNNAMED -cp rata-dev-0.13.1.jar Node.java watch PRICES
 NY2 is SECONDARY (role secondary): started (rata start by mark)
 NY2 is STARTING_PRIMARY (role primary): took over from NY1 (NY1-3-1)
 NY2 is PRIMARY (role primary): took over from NY1 (NY1-3-1)
 ^C
-$ java --enable-native-access=ALL-UNNAMED -cp rata-dev-0.13.0.jar Node.java fail PRICES "the feed is gone"
+$ java --enable-native-access=ALL-UNNAMED -cp rata-dev-0.13.1.jar Node.java fail PRICES "the feed is gone"
 reported: alert
 ```
 

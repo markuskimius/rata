@@ -243,7 +243,7 @@ version, `RATA_ABI_VERSION` the header's. `monitor_status
 
 ```text
 $ ./monitor_status --version
-built with 0.13.0, running 0.13.0
+built with 0.13.1, running 0.13.1
 ```
 
 ## Where next

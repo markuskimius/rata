@@ -13,11 +13,11 @@ sets up a project and a first program.
 <dependency>
   <groupId>io.github.markuskimius</groupId>
   <artifactId>rata-dev</artifactId>
-  <version>0.13.0</version>
+  <version>0.13.1</version>
 </dependency>
 ```
 
-Gradle: `implementation("io.github.markuskimius:rata-dev:0.13.0")`.
+Gradle: `implementation("io.github.markuskimius:rata-dev:0.13.1")`.
 
 ## Quick start
 
