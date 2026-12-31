@@ -49,6 +49,9 @@ PRICES        held     -     Prices
 REPLICA       running  4133  Replica
 ```
 
+The monitor agrees: `rata mon` lists it as `held`, and its
+`service.running` check is `ok` (`PRICES held`) rather than an error.
+
 `rata start PRICES` on that node leaves it held too, and says so: a
 primary-only service running on another node could write where it
 mustn't.

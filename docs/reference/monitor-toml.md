@@ -185,7 +185,7 @@ These run without any configuration:
 
 | Check | Items | Level |
 |---|---|---|
-| `service.running` | every service, except ones that set `explicit_start` and the monitor itself | `error` when stopped, including stopped on purpose |
+| `service.running` | every service, except ones that set `explicit_start` and the monitor itself | `error` when stopped, including stopped on purpose. In a cluster, a service whose `run_in` leaves out the node's role is `held`: `ok`, with the message `NAME held` |
 | `service.status` | every running service with a `port` that started at least 10 seconds ago, except RATA_CRON | the `level` it reports, with its `summary` as the message. `error` if it can't be reached or its answer has no `level`. Not checked if it doesn't offer `status` |
 | `job.failed`, `job.runtime`, `job.skipped` | every job that has run | as in [Metrics](#metrics) |
 | `cluster.peer`, `cluster.primary`, `node.state` | in a cluster: the other nodes, the cluster, and this node | as in [Metrics](#metrics) |

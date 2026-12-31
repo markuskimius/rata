@@ -235,7 +235,7 @@ fn items(
             .filter(|s| !s.explicit_start && !monitor::is_monitor(rata, s))
             .filter_map(|s| {
                 let r = sample.services.iter().find(|r| r.service == s.name)?;
-                Some(running_row(sample.time, &s.name, r.state == State::Running))
+                Some(running_row(sample.time, &s.name, r.state))
             })
             .collect();
     }
@@ -247,11 +247,7 @@ fn items(
                 .iter()
                 .any(|c| c.metric == Metric::ServiceRunning.name() && c.item == svc.name);
             if !covered && let Some(r) = r {
-                rows.push(running_row(
-                    sample.time,
-                    &svc.name,
-                    r.state == State::Running,
-                ));
+                rows.push(running_row(sample.time, &svc.name, r.state));
             }
         }
     }
@@ -272,7 +268,8 @@ fn items(
         .collect()
 }
 
-pub(crate) fn running_row(time: RataTime, name: &str, running: bool) -> CheckRow {
+pub(crate) fn running_row(time: RataTime, name: &str, state: State) -> CheckRow {
+    let running = state.ok();
     CheckRow {
         time,
         check: Metric::ServiceRunning.name().into(),
@@ -281,7 +278,11 @@ pub(crate) fn running_row(time: RataTime, name: &str, running: bool) -> CheckRow
         level: if running { Level::Ok } else { Level::Error },
         value: Some(if running { 1.0 } else { 0.0 }),
         threshold: Some(1.0),
-        message: format!("{name} {}", if running { "running" } else { "not running" }),
+        message: match state {
+            State::Running => format!("{name} running"),
+            State::Held => format!("{name} held"),
+            _ => format!("{name} not running"),
+        },
     }
 }
 

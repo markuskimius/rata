@@ -6,6 +6,14 @@ follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Fixed
+
+- In a cluster, the monitor reported a service whose `run_in` leaves out
+  the node's role (such as a primary-only service on the secondary) as
+  not running, an error. It now records it as `held`, as `rata status`
+  does, and its built-in `service.running` check is `ok` (`NAME held`).
+  The `state` column of `service_YYYYMMDD.csv` can now be `held`.
+
 ## [0.13.0] - 2026-12-29
 
 ### Added

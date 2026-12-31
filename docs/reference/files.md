@@ -223,7 +223,7 @@ One row per configured local service per sample, running or not.
 |---|---|
 | `time` | The sample's time |
 | `service` | The service's name |
-| `state` | `running` or `stopped` |
+| `state` | `running` or `stopped`; in a cluster, `held` for a stopped service whose `run_in` leaves out the node's role |
 | `pid` | The PID of the first matching process |
 | `procs` | Processes in the service's tree: the matching processes and their children |
 | `cpu_pct` | CPU, % of one core, summed over the tree |
@@ -231,7 +231,7 @@ One row per configured local service per sample, running or not.
 | `disk_read`, `disk_written` | Bytes read and written during the interval, summed |
 | `uptime_s` | Seconds since the oldest matching process started |
 
-A stopped service's row has only `time`, `service`, and `state`.
+A stopped or held service's row has only `time`, `service`, and `state`.
 
 ### `check_YYYYMMDD.csv`
 

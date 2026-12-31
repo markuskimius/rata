@@ -260,12 +260,22 @@ impl Collector {
         first: bool,
     ) -> Vec<ServiceRow> {
         let table = process::table_from_system(&self.sys, true);
+        // In a cluster, a service whose `run_in` leaves out the node's role
+        // is held, as `rata status` says: not running, and not an error.
+        let role = services
+            .iter()
+            .any(|s| s.run_in.is_some())
+            .then(|| crate::cluster::current_role(rata));
         services
             .iter()
             .map(|svc| {
                 let matched = table.find(&svc.match_command(rata));
                 if matched.is_empty() {
-                    return ServiceRow::stopped(time, &svc.name);
+                    let mut row = ServiceRow::stopped(time, &svc.name);
+                    if role.is_some_and(|r| !svc.runs_in(r)) {
+                        row.state = State::Held;
+                    }
+                    return row;
                 }
                 // On Windows, every service has a conhost.exe child: the
                 // hidden console rata gives it. It is not part of the
@@ -319,6 +329,37 @@ impl Collector {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_service_the_role_holds_is_held() {
+        let tmp = tempfile::tempdir().unwrap();
+        let rata = Rata::from_path(tmp.path()).unwrap();
+        let cfg = MonitorConfig::defaults(&rata.monitor_config_path());
+        // Standalone, the node is the primary.
+        let services = crate::config::Config::parse(
+            "[[service]]\nname = \"BACKUP\"\nstart = \"/no/such/backup\"\nrun_in = [\"secondary\"]\n\
+             [[service]]\nname = \"WEB\"\nstart = \"/no/such/web\"\nrun_in = [\"primary\"]\n\
+             [[service]]\nname = \"DB\"\nstart = \"/no/such/db\"\n",
+            std::path::Path::new("service.toml"),
+        )
+        .unwrap()
+        .services;
+        let mut c = Collector::new();
+        let s = c.sample(&rata, &cfg, &services);
+        let got: Vec<_> = s
+            .services
+            .iter()
+            .map(|r| (r.service.as_str(), r.state))
+            .collect();
+        assert_eq!(
+            got,
+            [
+                ("BACKUP", State::Held),
+                ("WEB", State::Stopped),
+                ("DB", State::Stopped),
+            ]
+        );
+    }
 
     #[test]
     fn first_sample_leaves_interval_amounts_empty() {

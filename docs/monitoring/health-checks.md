@@ -158,7 +158,9 @@ service in `service.toml` is checked for running: a stopped service is an
 `error`. Two kinds of service are left out: services that set
 `explicit_start`, which are often stopped on purpose, and the monitor
 itself, whose absence shows up as out-of-date data instead (see
-[Stale data](#stale-data)).
+[Stale data](#stale-data)). In a [cluster](../clusters/README.md), a
+service whose `run_in` leaves out the node's role is `held`, not stopped:
+it is `ok` ([Services and jobs in a cluster](../clusters/services-and-jobs.md#which-services-run)).
 
 A service you stopped on purpose is reported too: there is no way to mark
 a stop as intended. To judge some services differently, write your own

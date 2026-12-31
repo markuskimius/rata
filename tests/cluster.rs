@@ -294,6 +294,31 @@ fn start_failover_and_promote() {
     let v: Value = serde_json::from_str(&out).unwrap();
     assert_eq!(v["node"]["state"], "TERTIARY");
     assert_eq!(v["cluster"]["primary"]["node"], "NY1");
+    // The monitor holds WEB too, once it has a sample: not an error.
+    let deadline = Instant::now() + Duration::from_secs(20);
+    let (out, v) = loop {
+        let (_, out, _) = c.run(&["mon", "--json"]);
+        let v: Value = serde_json::from_str(&out).unwrap();
+        if !v["time"].is_null() || Instant::now() > deadline {
+            break (out, v);
+        }
+        std::thread::sleep(Duration::from_millis(250));
+    };
+    let web = v["services"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|s| s["name"] == "WEB")
+        .unwrap();
+    assert_eq!(web["state"], "held", "{out}");
+    let check = v["status"]["checks"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|c| c["metric"] == "service.running" && c["item"] == "WEB")
+        .unwrap_or_else(|| panic!("no service.running check of WEB in {out}"));
+    assert_eq!(check["level"], "ok", "{out}");
+    assert_eq!(check["message"], "WEB held", "{out}");
 
     // The cluster port serves exactly the topics Part V documents.
     let map: Value = serde_json::from_str(

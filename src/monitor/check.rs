@@ -795,6 +795,9 @@ enum Value {
     /// A service's state, for `service.running` and `service.restarts`.
     Run {
         running: bool,
+        /// Not running because the node's role keeps it stopped: as good
+        /// as running for `service.running`.
+        held: bool,
         pid: Option<u32>,
         uptime: Option<u64>,
     },
@@ -885,6 +888,7 @@ impl Evaluator {
             let items = items_of(&self.checks, ci, &input);
             let check = &self.checks[ci];
             for (item, value) in items {
+                let mut held = false;
                 let st = self.items.entry((ci, item.clone())).or_default();
                 let (level, v) = match value {
                     Value::None => continue,
@@ -914,13 +918,15 @@ impl Evaluator {
                     }
                     Value::Run {
                         running,
+                        held: h,
                         pid,
                         uptime,
                     } => {
                         let v = if check.metric == Metric::ServiceRestarts {
                             count_restarts(st, running, pid, uptime, now, check.window)
                         } else {
-                            f64::from(u8::from(running))
+                            held = h;
+                            f64::from(u8::from(running || h))
                         };
                         match next_level(check, st, v, now, in_grace) {
                             Some(l) => (l, Some(v)),
@@ -929,7 +935,14 @@ impl Evaluator {
                     }
                 };
                 let from = st.level.replace(level);
-                let status = make_status(ci, check, &item, level, v);
+                let mut status = make_status(ci, check, &item, level, v);
+                if held {
+                    status.short = match &check.name {
+                        Some(n) => format!("{n}: {item} held"),
+                        None => format!("{item} held"),
+                    };
+                    status.message = status.short.clone();
+                }
                 if from != Some(level) {
                     out.changes.push(Change {
                         from,
@@ -1268,6 +1281,7 @@ fn service_value(m: Metric, row: Option<&super::sample::ServiceRow>) -> Value {
     match m {
         Metric::ServiceRunning | Metric::ServiceRestarts => Value::Run {
             running,
+            held: row.is_some_and(|r| r.state == State::Held),
             pid: row.and_then(|r| r.pid),
             uptime: row.and_then(|r| r.uptime_s),
         },
@@ -1674,6 +1688,70 @@ mod tests {
             ]
         );
         assert!(ev.checks().last().unwrap().builtin);
+    }
+
+    #[test]
+    fn a_held_service_is_not_an_error() {
+        let services = [svc("WEB", false), svc("BATCH", false)];
+        let c = checks(
+            "[[check]]\nmetric = \"service.running\"\nmatch = \"BATCH\"\nname = \"batch\"\nwarn = false\n\
+             [[check]]\nmetric = \"service.restarts\"\nwarn = 0\n",
+        );
+        let mut ev = Evaluator::new(&c, t(0).timestamp, Duration::ZERO, Duration::from_secs(30));
+        let mut s = svc_sample(t(30), &[("WEB", None), ("BATCH", None)]);
+        for r in &mut s.services {
+            r.state = State::Held;
+        }
+        let e = ev.evaluate(&s, &services, None, &[], &[]);
+        let got: Vec<_> = e
+            .statuses
+            .iter()
+            .map(|s| {
+                (
+                    s.label.as_str(),
+                    s.item.as_str(),
+                    s.level,
+                    s.message.as_str(),
+                )
+            })
+            .collect();
+        assert_eq!(
+            got,
+            [
+                ("batch", "BATCH", Level::Ok, "batch: BATCH held"),
+                (
+                    "service.restarts",
+                    "WEB",
+                    Level::Ok,
+                    "WEB restarted 0 times in 1h"
+                ),
+                (
+                    "service.restarts",
+                    "BATCH",
+                    Level::Ok,
+                    "BATCH restarted 0 times in 1h"
+                ),
+                ("service.running", "WEB", Level::Ok, "WEB held"),
+            ]
+        );
+
+        // When the role changes and it starts, it is running; stopped
+        // without being held, it is down.
+        let s = svc_sample(t(60), &[("WEB", Some(7)), ("BATCH", None)]);
+        let e = ev.evaluate(&s, &services, None, &[], &[]);
+        let got: Vec<_> = e
+            .statuses
+            .iter()
+            .filter(|s| s.metric == Metric::ServiceRunning)
+            .map(|s| (s.item.as_str(), s.level, s.message.as_str()))
+            .collect();
+        assert_eq!(
+            got,
+            [
+                ("BATCH", Level::Warn, "batch: BATCH not running"),
+                ("WEB", Level::Ok, "WEB running"),
+            ]
+        );
     }
 
     #[test]
