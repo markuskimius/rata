@@ -1217,7 +1217,29 @@ impl Rt {
 
     fn cluster_status(&self) -> Value {
         let mut out = serde_json::Map::new();
+        let me = self.machine.state();
         for role in [Role::Primary, Role::Secondary] {
+            // This node first: it holds a slot as surely as any peer.
+            if me.role == Some(role) {
+                let status = self
+                    .shared
+                    .status
+                    .lock()
+                    .map(|d| d.clone())
+                    .unwrap_or_else(|p| p.into_inner().clone());
+                let status = serde_json::from_slice(&status).unwrap_or(Value::Null);
+                out.insert(
+                    role.as_str().to_string(),
+                    json!({
+                        "node": me.node,
+                        "reachable": true,
+                        "as_of": crate::datetime::RataTime::now().to_string(),
+                        "state": me.to_json(),
+                        "status": status,
+                    }),
+                );
+                continue;
+            }
             let holder = self
                 .machine
                 .peer_states()

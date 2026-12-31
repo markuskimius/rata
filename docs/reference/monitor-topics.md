@@ -89,7 +89,7 @@ while it asks its `ack` services whether they are ready to take over.
 
 No content. The reply has `primary` and `secondary`, each `null` (no
 node known in that role) or what this node's monitor last heard from
-the node in it:
+the node in it (when that is this node, its own state and `status` now):
 
 ```json
 {"primary": {"node": "NY1", "reachable": true,

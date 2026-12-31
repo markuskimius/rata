@@ -13,6 +13,9 @@ follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   not running, an error. It now records it as `held`, as `rata status`
   does, and its built-in `service.running` check is `ok` (`NAME held`).
   The `state` column of `service_YYYYMMDD.csv` can now be `held`.
+- `rata mon` on the primary said `PRIMARY  none: no node holds it`: the
+  monitor's `cluster_status` topic left out the node it runs on. It now
+  includes it when it holds the primary or secondary slot.
 
 ## [0.13.0] - 2026-12-29
 

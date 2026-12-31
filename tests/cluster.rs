@@ -290,6 +290,25 @@ fn start_failover_and_promote() {
     );
     let (_, out, _) = c.run(&["mon", "--local"]);
     assert!(!out.contains("SECONDARY"), "{out}");
+    // A node that holds a slot counts itself: the primary sees a primary.
+    for (n, me, other) in [(a, "PRIMARY", "SECONDARY"), (b, "SECONDARY", "PRIMARY")] {
+        let (_, out, _) = n.run(&["mon"]);
+        assert!(!out.contains("no node holds it"), "{out}");
+        assert_eq!(out.matches(&format!("localhost  {me}")).count(), 1, "{out}");
+        assert_eq!(
+            out.matches(&format!("localhost  {other}")).count(),
+            1,
+            "{out}"
+        );
+        let (_, out, _) = n.run(&["mon", "--json"]);
+        let v: Value = serde_json::from_str(&out).unwrap();
+        assert_eq!(v["cluster"]["primary"]["node"], "NY1", "{out}");
+        assert_eq!(v["cluster"]["secondary"]["node"], "NY2", "{out}");
+        assert_eq!(
+            v["cluster"]["primary"]["state"]["state"], "PRIMARY",
+            "{out}"
+        );
+    }
     let (_, out, _) = c.run(&["mon", "--json"]);
     let v: Value = serde_json::from_str(&out).unwrap();
     assert_eq!(v["node"]["state"], "TERTIARY");
