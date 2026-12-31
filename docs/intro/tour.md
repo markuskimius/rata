@@ -239,7 +239,7 @@ mbp.local  PRIMARY     since 09:30:02  this node · no cluster
 System: ERROR  (1 error, 0 warnings)
   ERROR  CACHE not running   since 14:30:00
 
-Sampled 2026-11-26 14:30:30.075409000 -0500    11s ago, every 30s
+Sampled 2026-11-26 14:30:30   11s ago, every 30s
 
 HOST     build1   Ubuntu 24.04   up 9d 12:03
 CPU      17.1%   load 4.23 3.67 3.47   10 cores

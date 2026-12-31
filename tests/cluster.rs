@@ -270,36 +270,54 @@ fn start_failover_and_promote() {
     assert_eq!(rows.len(), 3);
     assert_eq!(v["node"]["epoch"], 1);
 
-    // rata mon on the tertiary shows it, then the primary and the
-    // secondary.
+    // rata mon on the tertiary: the overview of every node, in
+    // cluster.toml's order, then a ruled section for it, the primary, and
+    // the secondary.
     std::thread::sleep(Duration::from_millis(1500));
     let (_, out, _) = c.run(&["mon"]);
     let at = |s: &str| out.find(s).unwrap_or_else(|| panic!("no {s:?} in:\n{out}"));
-    assert!(out.starts_with("Cluster TEST   epoch 1"), "{out}");
     assert!(
-        at("NJ1  localhost  TERTIARY") < at("NY1  localhost  PRIMARY"),
+        out.starts_with("Cluster TEST   epoch 1\n\nNODE  STATE      SINCE"),
+        "{out}"
+    );
+    for row in [
+        r"\nNY1 +PRIMARY +\S+ +\S+ +DEFAULT_PRIMARY +localhost\n",
+        r"\nNY2 +SECONDARY +\S+ +\S+ +DEFAULT_SECONDARY +localhost\n",
+        r"\nNJ1 +TERTIARY +\S+ +(OK|WARN|ERROR) +DEFAULT_TERTIARY +localhost +this node\n",
+    ] {
+        assert!(
+            regex::Regex::new(row).unwrap().is_match(&out),
+            "{row}\n{out}"
+        );
+    }
+    assert!(
+        at("\nNY1 ") < at("\nNY2 ") && at("\nNY2 ") < at("\nNJ1 "),
         "{out}"
     );
     assert!(
-        at("NY1  localhost  PRIMARY") < at("NY2  localhost  SECONDARY"),
+        at("━━ NJ1  TERTIARY ") < at("━━ NY1  PRIMARY ")
+            && at("━━ NY1  PRIMARY ") < at("━━ NY2  SECONDARY "),
         "{out}"
     );
+    let rules: Vec<&str> = out.lines().filter(|l| l.starts_with("━━ ")).collect();
+    assert_eq!(rules.len(), 3, "{out}");
+    assert!(rules[0].ends_with(" this node ━━"), "{out}");
+    assert!(rules[1].ends_with(" rata mon --node NY1 ━━"), "{out}");
     assert!(
-        out.contains("DEFAULT_TERTIARY") && out.contains("this node"),
-        "{out}"
+        rules
+            .iter()
+            .all(|r| r.chars().count() == rules[0].chars().count()),
+        "the rules differ in width:\n{out}"
     );
     let (_, out, _) = c.run(&["mon", "--local"]);
     assert!(!out.contains("SECONDARY"), "{out}");
+    assert!(!out.contains("━━") && !out.contains("NODE  STATE"), "{out}");
     // A node that holds a slot counts itself: the primary sees a primary.
-    for (n, me, other) in [(a, "PRIMARY", "SECONDARY"), (b, "SECONDARY", "PRIMARY")] {
+    for n in [a, b] {
         let (_, out, _) = n.run(&["mon"]);
-        assert!(!out.contains("no node holds it"), "{out}");
-        assert_eq!(out.matches(&format!("localhost  {me}")).count(), 1, "{out}");
-        assert_eq!(
-            out.matches(&format!("localhost  {other}")).count(),
-            1,
-            "{out}"
-        );
+        assert!(!out.contains("No node is PRIMARY"), "{out}");
+        assert_eq!(out.matches("━━ NY1  PRIMARY ").count(), 1, "{out}");
+        assert_eq!(out.matches("━━ NY2  SECONDARY ").count(), 1, "{out}");
         let (_, out, _) = n.run(&["mon", "--json"]);
         let v: Value = serde_json::from_str(&out).unwrap();
         assert_eq!(v["cluster"]["primary"]["node"], "NY1", "{out}");

@@ -15,7 +15,7 @@ System: ERROR  (1 error, 1 warning)
   ERROR  CACHE not running                         since 14:12:30
   WARN   /data disk 83.1% full (over 80%)          since 09:02:00
 
-Sampled 2026-11-26 14:30:00.000000000 -0500   12s ago, every 30s
+Sampled 2026-11-26 14:30:00   12s ago, every 30s
 
 HOST     mbp.local   macOS 15.6 Sequoia   up 6d 03:12
 CPU      12.4%   load 1.82 1.64 1.55   10 cores
@@ -112,7 +112,7 @@ mbp.local  PRIMARY     since 09:30:02  this node · no cluster
 
 System: WARN   (0 errors, 1 warning; showing 2 of 4 services)
 
-Sampled 2026-11-26 14:30:00.000000000 -0500   12s ago, every 30s
+Sampled 2026-11-26 14:30:00   12s ago, every 30s
 
 SERVICE  STATE     PID  PROCS   CPU      RSS  UPTIME
 WEB_API  running  4121      3  3.1%   82 MiB  2h 01m
@@ -192,37 +192,54 @@ both.
 
 ## Other nodes
 
-In a [cluster](../design/cluster.md), `rata mon` shows this node first,
-under a line with the cluster's name and epoch, then the PRIMARY and the
+In a [cluster](../clusters/README.md), `rata mon` starts with the
+cluster's name and epoch and an overview of every node, then shows each
+node in a section under a rule: this node first, then the PRIMARY and the
 SECONDARY, unless this node is one of them:
 
 ```console
 $ rata mon
 Cluster PRICES   epoch 7
 
-NJ1  nj1.example.com  TERTIARY    since 09:31:10  DEFAULT_TERTIARY  this node
+NODE  STATE      SINCE     SYSTEM  DEFAULT            HOST             NOTE
+NY1   FAILED     -         -       DEFAULT_PRIMARY    ny1.example.com
+NY2   PRIMARY    09:30:02  WARN    DEFAULT_SECONDARY  ny2.example.com
+NJ1   SECONDARY  09:31:10  OK      DEFAULT_TERTIARY   nj1.example.com  this node
+
+━━ NJ1  SECONDARY ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━ this node ━━
 System: OK     (14 checks)
+
+Sampled 2026-12-28 14:30:05   10s ago, every 30s
 ...
 
-NY2  ny2.example.com  PRIMARY     since 09:30:02  DEFAULT_SECONDARY
-System: WARN   (price feed 4s behind)
+━━ NY2  PRIMARY ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━ rata mon --node NY2 ━━
+System: WARN   (0 errors, 1 warning)
   WARN   /data disk 83.1% full (over 80%)   since 09:02:00
-Sampled 2026-12-28 14:30:00.000000000 -0500   15s ago, every 30s
+
+Sampled 2026-12-28 14:30:00   15s ago, every 30s
 
 SERVICE       STATE     PID  PROCS    CPU      RSS     UPTIME
 RATA_MONITOR  running  2210      1   0.3%   14 MiB  12d 01:38
 PRICES        running  8812      4  95.2%   12 GiB     4h 24m
-(rata mon --node NY2 for everything)
 ```
 
-Each node's header shows its name, host, state, since when, and default
-role (`DEFAULT_SECONDARY`), so a node that isn't in its default role
-stands out. The other nodes are shortened to their system status and
-services; `--full` shows them in full, `--node NAME` shows one node in
-full (any node, read from its cluster port), and `--local` leaves them
-out. Their data is what this node's monitor last heard from them: a node
-it can't reach shows its last data, marked "as of", under `System: ERROR
-no answer from NY1 since ...`. The exit code is this node's own level.
+The overview lists the nodes in `cluster.toml`'s order: each one's state,
+since when, its system level, its default role, so a node out of its
+default role stands out, and its host. SINCE and SYSTEM are known for
+this node and, from what their monitors last reported, for the primary
+and the secondary; a node this node can't reach is marked
+`unreachable`. When no node is PRIMARY, a line under the overview says
+so.
+
+The other nodes' sections are shortened to their system status and
+services, laid out as this node's; the rule names the command that
+shows one in full. `--full` shows them in full, `--node NAME` shows one
+node in full (any node, read from its cluster port), and `--local` shows
+only this node, under a header line instead of the overview and rules.
+A node this node can't reach shows its last data, marked "as of", under
+`System: ERROR  no answer from NY1 since ...`, and its rule says since
+when. With `--watch`, each rule is in its node's level's colour: green,
+yellow, or red. The exit code is this node's own level.
 
 <!-- nav -->
 [← Monitoring and alerts](README.md) · [Contents](../README.md) · [11. Configuring the monitor →](configuring.md)

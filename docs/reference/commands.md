@@ -246,13 +246,15 @@ Show the system status and the newest sample that the monitor
 | `--full` | In a cluster: the other nodes in full, not just their status and services |
 
 Every install's `rata mon` starts with a header: this node's name, its
-state and since when, and in a cluster its host, default role
-(`DEFAULT_PRIMARY`), and the cluster's name and epoch on a line above.
-In a cluster it then shows the PRIMARY and the SECONDARY (unless this
-node is one of them), shortened to their system status and services,
-from what this node's monitor last heard from them: a node it can't
-reach shows its last data, marked "as of". The exit code is this node's
-own level. `--json` adds `node`, this node's state document, and in a
+state and since when. In a cluster it starts instead with the cluster's
+name and epoch and an overview of every node (state, since when, system
+level, default role, host), then shows this node, the PRIMARY, and the
+SECONDARY, each in a section under a rule (`━━ NY2  PRIMARY ━━━━`); the
+other nodes are shortened to their system status and services, from
+what this node's monitor last heard from them: a node it can't reach
+shows its last data, marked "as of". With `--local`, this node's header
+line (with its host and default role, `DEFAULT_PRIMARY`) replaces the
+overview and the rules. The exit code is this node's own level. `--json` adds `node`, this node's state document, and in a
 cluster `cluster`, the primary's and secondary's.
 
 The first line is the system status: the worst level of every check,

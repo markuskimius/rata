@@ -436,7 +436,14 @@ impl Node {
                 fact(
                     Level::Warn,
                     match &p.last_answer {
-                        Some(t) => format!("node {name} unreachable (last answer {t})"),
+                        Some(t) => format!(
+                            "node {name} unreachable (last answer {})",
+                            // To the second: the message goes into alerts.
+                            t.parse::<crate::datetime::RataTime>().map_or_else(
+                                |_| t.clone(),
+                                |r| r.datetime().strftime("%Y-%m-%d %H:%M:%S").to_string()
+                            )
+                        ),
                         None => format!("node {name} unreachable"),
                     },
                 )

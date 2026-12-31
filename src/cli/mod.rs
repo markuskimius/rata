@@ -235,9 +235,16 @@ disks, and network, and each service's state, CPU, memory (RSS), and uptime.
 Rates are per second, averaged over the sample interval. Naming services
 shows only those, without host stats.
 
+In a cluster, it starts with an overview of every node (state, since when,
+system level, default role, host), then shows this node, the primary, and
+the secondary, each under a rule; the other two are shortened to their
+system status and services (--full shows them whole, --node one node,
+--local only this node).
+
 The system status is the worst level (OK, WARN, or ERROR) of the checks in
 $RATA/work/cfg/monitor.toml, plus a built-in check that every service is
-running (services that set explicit_start are left out unless named),
+running (services that set explicit_start are left out unless named; in a
+cluster, one whose run_in leaves out the node's role is held, which is ok),
 built-in checks of each job's last run (see 'rata help job'), and a
 built-in check of each service with a port, which the monitor asks for its
 RMP status (service.status: the level the service reports; RATA_CRON is

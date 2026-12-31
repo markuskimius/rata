@@ -1160,7 +1160,7 @@ fn mon_shows_latest_sample() {
     let web_row = format!(r"\nWEB +running +\d+ +{web_procs} ");
     // IDLE (explicit_start) is not running, but no check covers it.
     env.rata(&["mon"]).assert().code(0).stdout(
-        predicate::str::is_match(r"^\S+  PRIMARY +since \S+  this node · no cluster\n\nSystem: OK     \(1 check\)\n\nSampled \d{4}-\d\d-\d\d \d\d:\d\d:\d\d\.\d{9} [+-]\d{4}")
+        predicate::str::is_match(r"^\S+  PRIMARY +since \S+  this node · no cluster\n\nSystem: OK     \(1 check\)\n\nSampled \d{4}-\d\d-\d\d \d\d:\d\d:\d\d   \S+ ago, every ")
             .unwrap()
             .and(predicate::str::contains("\nHOST "))
             .and(predicate::str::contains("\nMEMORY "))

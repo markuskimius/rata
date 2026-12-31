@@ -6,6 +6,22 @@ follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Changed
+
+- `rata mon` in a cluster is easier to read: it starts with an overview
+  of every node (state, since when, system level, default role, host),
+  then shows this node, the primary, and the secondary each under a rule
+  (`━━ NY2  PRIMARY ━━━━ rata mon --node NY2 ━━`), in its level's colour
+  with `--watch`. The other nodes' sections are laid out as this node's.
+  "No node is PRIMARY." replaces `PRIMARY  none: no node holds it`.
+  **Breaks** anything that reads `rata mon`'s text in a cluster (`--json`
+  is unchanged; use it).
+- `rata mon`'s `Sampled` line gives the time to the second, without the
+  time zone (`Sampled 2026-12-28 14:30:00`), standalone too; `--json`
+  keeps the full time. **Breaks** anything that parses that line.
+- The `cluster.peer` warning gives the last answer to the second:
+  `node NY1 unreachable (last answer 2026-12-28 14:20:03)`.
+
 ### Fixed
 
 - In a cluster, the monitor reported a service whose `run_in` leaves out

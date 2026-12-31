@@ -59,7 +59,7 @@ mbp.local  PRIMARY     since 09:30:02  this node · no cluster
 
 System: WARN   (0 errors, 1 warning; showing 2 of 4 services)
 
-Sampled 2026-11-26 14:30:00.000000000 -0500   12s ago, every 30s
+Sampled 2026-11-26 14:30:00   12s ago, every 30s
 
 SERVICE  STATE     PID  PROCS   CPU      RSS  UPTIME
 WEB_API  running  4121      3  3.1%   82 MiB  2h 01m

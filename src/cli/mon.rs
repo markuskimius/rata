@@ -126,7 +126,7 @@ pub(super) fn run(opts: &Options) -> Result<u8, Error> {
             // Exit status only.
         } else if opts.json {
             let mut doc = to_json(&view);
-            let cv = cluster_view(&rata, opts);
+            let cv = cluster_view(&rata, opts, view.level());
             if let (Some(d), Some(extra)) = (doc.as_object_mut(), cv.json.as_object()) {
                 for (k, v) in extra {
                     d.insert(k.clone(), v.clone());
@@ -138,8 +138,8 @@ pub(super) fn run(opts: &Options) -> Result<u8, Error> {
                 serde_json::to_string_pretty(&doc).expect("JSON is serializable")
             );
         } else {
-            let cv = cluster_view(&rata, opts);
-            let screen = format!("{}{}{}", cv.top, render(&view), cv.others);
+            let cv = cluster_view(&rata, opts, view.level());
+            let screen = cv.screen(&render(&view), false);
             let _ = io::stdout().lock().write_all(screen.as_bytes());
         }
         return Ok(view.exit_code());
@@ -152,8 +152,8 @@ pub(super) fn run(opts: &Options) -> Result<u8, Error> {
             let services = config.select(&opts.names)?;
             let mcfg = MonitorConfig::load(&rata)?;
             let view = build(&rata, &config, &services, &mcfg, opts.names.is_empty());
-            let cv = cluster_view(&rata, opts);
-            Ok(format!("{}{}{}", cv.top, render(&view), cv.others))
+            let cv = cluster_view(&rata, opts, view.level());
+            Ok(cv.screen(&render(&view), true))
         }) {
             Ok(s) => s,
             Err(e) => format!("error: {e}\n"),
@@ -171,6 +171,12 @@ pub(super) fn run(opts: &Options) -> Result<u8, Error> {
         drop(out);
         std::thread::sleep(WATCH_EVERY);
     }
+}
+
+/// A sample's time to the second, in its own time zone:
+/// `2026-11-27 09:14:30` (`--json` has it in full).
+fn stamp(t: RataTime) -> String {
+    t.datetime().strftime("%Y-%m-%d %H:%M:%S").to_string()
 }
 
 /// `09:14:30` today, else `2026-11-27 09:14:30`.
@@ -242,7 +248,11 @@ fn render(v: &View) -> String {
     let interval = v.interval.as_secs();
     let age = v.age.map(|a| duration(a.as_secs())).unwrap_or_default();
     let _ = writeln!(s);
-    let _ = writeln!(s, "Sampled {}   {age} ago, every {interval}s", sample.time);
+    let _ = writeln!(
+        s,
+        "Sampled {}   {age} ago, every {interval}s",
+        stamp(sample.time)
+    );
 
     if v.host
         && let Some(sys) = &sample.system
@@ -562,24 +572,96 @@ fn header(
     s
 }
 
-/// What `rata mon` shows above and after this node's own sample: the
-/// cluster line and this node's header, and the other nodes' sections.
+/// What `rata mon` shows around this node's own sample. Above it, `top`:
+/// the cluster line and the overview of every node, or (standalone, or
+/// with `--local`) this node's header line. In a cluster, `me` is this
+/// node's rule and `others` the other nodes' sections.
 struct ClusterView {
     top: String,
-    others: String,
+    me: Option<Rule>,
+    others: Vec<(Rule, String)>,
     json: serde_json::Value,
 }
 
-fn cluster_view(rata: &Rata, opts: &Options) -> ClusterView {
-    let doc = local_doc(rata);
+/// A node section's ruled header: `━━ NY1  PRIMARY ━━━━━ this node ━━`.
+struct Rule {
+    left: String,
+    right: String,
+    level: Level,
+}
+
+/// The narrowest rule drawn.
+const RULE_MIN: usize = 60;
+
+impl Rule {
+    /// The rule, `width` characters wide; in the node's level's colour
+    /// with `color` (`--watch`).
+    fn draw(&self, width: usize, color: bool) -> String {
+        let left = format!("━━ {} ", self.left);
+        let right = if self.right.is_empty() {
+            String::new()
+        } else {
+            format!(" {} ━━", self.right)
+        };
+        let fill = width
+            .saturating_sub(left.chars().count() + right.chars().count())
+            .max(2);
+        let line = format!("{left}{}{right}", "━".repeat(fill));
+        if color {
+            let code = match self.level {
+                Level::Ok => "32",
+                Level::Warn => "33",
+                Level::Error => "31",
+            };
+            format!("\x1b[1;{code}m{line}\x1b[0m\n")
+        } else {
+            format!("{line}\n")
+        }
+    }
+}
+
+impl ClusterView {
+    /// The whole screen around this node's `body`. Rules are as wide as
+    /// the widest line, and at least [`RULE_MIN`].
+    fn screen(&self, body: &str, color: bool) -> String {
+        let Some(me) = &self.me else {
+            return format!("{}{body}", self.top);
+        };
+        let width = self
+            .top
+            .lines()
+            .chain(body.lines())
+            .chain(self.others.iter().flat_map(|(_, b)| b.lines()))
+            .map(|l| l.chars().count())
+            .max()
+            .unwrap_or(0)
+            .max(RULE_MIN);
+        let mut s = self.top.clone();
+        s.push_str(&me.draw(width, color));
+        s.push_str(body);
+        for (rule, b) in &self.others {
+            s.push('\n');
+            s.push_str(&rule.draw(width, color));
+            s.push_str(b);
+        }
+        s
+    }
+}
+
+/// `level` is this node's own, for the overview and its rule.
+fn cluster_view(rata: &Rata, opts: &Options, level: Level) -> ClusterView {
+    let mut doc = local_doc(rata);
     let in_cluster = crate::cluster::in_cluster(rata);
-    let mut top = String::new();
-    let mut others = String::new();
-    let mut json = serde_json::json!({ "node": doc });
+    let mut cv = ClusterView {
+        top: String::new(),
+        me: None,
+        others: Vec::new(),
+        json: serde_json::Value::Null,
+    };
     if !in_cluster {
         if !doc.is_null() {
             let since = doc["since"].as_str().map(since_text).unwrap_or_default();
-            top.push_str(&header(
+            cv.top.push_str(&header(
                 doc["node"].as_str().unwrap_or(""),
                 "",
                 doc["state"].as_str().unwrap_or("PRIMARY"),
@@ -591,88 +673,172 @@ fn cluster_view(rata: &Rata, opts: &Options) -> ClusterView {
                 "",
                 "this node · no cluster",
             ));
-            top.push('\n');
+            cv.top.push('\n');
         }
-        return ClusterView { top, others, json };
+        cv.json = serde_json::json!({ "node": doc });
+        return cv;
     }
     let Ok(Some(cc)) = crate::cluster::ClusterConfig::load(rata) else {
-        return ClusterView { top, others, json };
+        cv.json = serde_json::json!({ "node": doc });
+        return cv;
     };
-    let me = doc["node"].as_str().unwrap_or("").to_string();
-    let _ = writeln!(top, "Cluster {}   epoch {}", cc.name, doc["epoch"]);
-    let _ = writeln!(top);
-    let this = cc.node(&me);
-    top.push_str(&header(
-        &me,
-        this.map_or("", |n| n.host.as_str()),
-        doc["state"].as_str().unwrap_or("UNKNOWN"),
-        &doc["since"]
-            .as_str()
-            .map(|t| format!("since {}", since_text(t)))
-            .unwrap_or_default(),
-        this.map_or("", |n| n.default_role.as_str()),
-        &start_note(&doc),
-    ));
     if opts.local {
-        return ClusterView { top, others, json };
+        let me = doc["node"].as_str().unwrap_or("").to_string();
+        let this = cc.node(&me);
+        let _ = writeln!(cv.top, "Cluster {}   epoch {}", cc.name, doc["epoch"]);
+        let _ = writeln!(cv.top);
+        cv.top.push_str(&header(
+            &me,
+            this.map_or("", |n| n.host.as_str()),
+            doc["state"].as_str().unwrap_or("UNKNOWN"),
+            &doc["since"]
+                .as_str()
+                .map(|t| format!("since {}", since_text(t)))
+                .unwrap_or_default(),
+            this.map_or("", |n| n.default_role.as_str()),
+            &start_note(&doc),
+        ));
+        cv.json = serde_json::json!({ "node": doc });
+        return cv;
     }
+    // What this node's monitor knows now: its state with what it last
+    // heard from every peer, and the primary's and secondary's status.
+    let ask = |topic: &str| {
+        super::node::ask(
+            rata,
+            &cc,
+            topic,
+            &serde_json::Value::Null,
+            &[],
+            Duration::from_millis(300),
+        )
+    };
+    if let Ok(a) = ask("node_state")
+        && !a.content.is_null()
+    {
+        doc = a.content;
+    }
+    cv.json = serde_json::json!({ "node": doc });
+    let me = doc["node"].as_str().unwrap_or("").to_string();
+    let mut notes: Vec<String> = Vec::new();
+    let roles = match ask("cluster_status") {
+        Ok(a) => {
+            cv.json["cluster"] = a.content.clone();
+            if a.content["primary"].is_null() {
+                notes.push("No node is PRIMARY.".into());
+            }
+            a.content
+        }
+        Err(e) => {
+            notes.push(format!("Other nodes: {e}"));
+            serde_json::Value::Null
+        }
+    };
     let wanted: Vec<(String, serde_json::Value)> = match &opts.node {
         Some(n) if n.eq_ignore_ascii_case(&me) => Vec::new(),
         Some(n) => match fetch_status(rata, &cc, n) {
             Ok(v) => vec![(n.clone(), v)],
             Err(e) => {
-                let _ = writeln!(others, "\n{n}: {e}");
+                notes.push(format!("{n}: {e}"));
                 Vec::new()
             }
         },
-        None => {
-            let reply = super::node::ask(
-                rata,
-                &cc,
-                "cluster_status",
-                &serde_json::Value::Null,
-                &[],
-                Duration::from_millis(300),
-            );
-            match reply {
-                Ok(a) => {
-                    json["cluster"] = a.content.clone();
-                    let mut v = Vec::new();
-                    for role in ["primary", "secondary"] {
-                        let e = &a.content[role];
-                        if e.is_null() {
-                            if role == "primary" {
-                                let _ = writeln!(others, "\nPRIMARY  none: no node holds it");
-                            }
-                            continue;
-                        }
-                        let n = e["node"].as_str().unwrap_or("").to_string();
-                        if n != me {
-                            v.push((n, e.clone()));
-                        }
-                    }
-                    v
-                }
-                Err(e) => {
-                    let _ = writeln!(others, "\nOther nodes: {e}");
-                    Vec::new()
-                }
-            }
-        }
+        None => ["primary", "secondary"]
+            .iter()
+            .map(|r| &roles[*r])
+            .filter(|e| !e.is_null() && e["node"].as_str() != Some(me.as_str()))
+            .map(|e| (e["node"].as_str().unwrap_or("").to_string(), e.clone()))
+            .collect(),
     };
-    let full = opts.full || opts.node.is_some();
-    for (name, e) in wanted {
-        let node = cc.node(&name);
-        others.push('\n');
-        others.push_str(&remote_section(
-            &name,
-            node.map_or("", |n| n.host.as_str()),
-            node.map_or("", |n| n.default_role.as_str()),
-            &e,
-            full,
-        ));
+
+    let _ = writeln!(cv.top, "Cluster {}   epoch {}", cc.name, doc["epoch"]);
+    let _ = writeln!(cv.top);
+    cv.top.push_str(&overview(rata, &cc, &doc, &roles, level));
+    for n in &notes {
+        let _ = writeln!(cv.top);
+        let _ = writeln!(cv.top, "{n}");
     }
-    ClusterView { top, others, json }
+    let _ = writeln!(cv.top);
+    cv.me = Some(Rule {
+        left: format!("{me}  {}", doc["state"].as_str().unwrap_or("UNKNOWN")),
+        right: start_note(&doc),
+        level,
+    });
+    let full = opts.full || opts.node.is_some();
+    cv.others = wanted
+        .iter()
+        .map(|(name, e)| remote_section(name, e, full))
+        .collect();
+    cv
+}
+
+/// One row per node, in `cluster.toml`'s order: its state, since when,
+/// its system level (this node's own, and the primary's and secondary's
+/// as their monitors last reported), its default role, host, and a note.
+fn overview(
+    rata: &Rata,
+    cc: &crate::cluster::ClusterConfig,
+    doc: &serde_json::Value,
+    roles: &serde_json::Value,
+    level: Level,
+) -> String {
+    let mut t = Table::new(&[
+        ("NODE", false),
+        ("STATE", false),
+        ("SINCE", false),
+        ("SYSTEM", false),
+        ("DEFAULT", false),
+        ("HOST", false),
+        ("NOTE", false),
+    ]);
+    let dash = || "-".to_string();
+    for r in crate::cluster::node::rows(rata, cc, doc) {
+        let name = r["node"].as_str().unwrap_or("");
+        let this = r["this_node"].as_bool() == Some(true);
+        // The primary's or secondary's entry, if this is one of them.
+        let held = ["primary", "secondary"]
+            .iter()
+            .map(|k| &roles[*k])
+            .find(|e| e["node"].as_str() == Some(name))
+            .filter(|e| e["reachable"].as_bool() == Some(true));
+        let since = if this {
+            doc["since"].as_str()
+        } else {
+            held.and_then(|e| e["state"]["since"].as_str())
+        };
+        let system = if this {
+            level.upper().to_string()
+        } else {
+            held.and_then(|e| e["status"]["level"].as_str())
+                .map_or_else(dash, str::to_ascii_uppercase)
+        };
+        let note = if this {
+            start_note(doc)
+        } else if r["reachable"].as_bool() == Some(true) {
+            String::new()
+        } else {
+            match r["last_answer"].as_str() {
+                Some(t) => format!("unreachable; last answer {}", since_text(t)),
+                None => "unreachable".into(),
+            }
+        };
+        t.row(vec![
+            name.to_string(),
+            r["state"].as_str().unwrap_or("UNKNOWN").to_string(),
+            since.map_or_else(dash, since_text),
+            system,
+            format!(
+                "DEFAULT_{}",
+                r["default_role"]
+                    .as_str()
+                    .unwrap_or("")
+                    .to_ascii_uppercase()
+            ),
+            r["host"].as_str().unwrap_or("").to_string(),
+            note,
+        ]);
+    }
+    t.render()
 }
 
 /// `started --tertiary` when a role option started this run.
@@ -718,51 +884,57 @@ fn fetch_status(
     }))
 }
 
-/// Another node's section, from its cached `status` document.
-fn remote_section(
-    name: &str,
-    host: &str,
-    default_role: &str,
-    e: &serde_json::Value,
-    full: bool,
-) -> String {
+/// Another node's section, from its cached `status` document: its rule
+/// and what goes under it, laid out as this node's own.
+fn remote_section(name: &str, e: &serde_json::Value, full: bool) -> (Rule, String) {
     let reachable = e["reachable"].as_bool().unwrap_or(false);
     let st = &e["state"];
     let status = &e["status"];
     let state = st["state"].as_str().unwrap_or("UNKNOWN");
     let as_of = e["as_of"].as_str().map(since_text).unwrap_or_default();
-    let when = if reachable {
-        st["since"]
-            .as_str()
-            .map(|t| format!("since {}", since_text(t)))
-            .unwrap_or_default()
-    } else if as_of.is_empty() {
-        "unreachable".to_string()
+    let right = if !reachable {
+        if as_of.is_empty() {
+            "unreachable".to_string()
+        } else {
+            format!("last known · unreachable since {as_of}")
+        }
+    } else if !full {
+        format!("rata mon --node {name}")
     } else {
-        format!("last known · unreachable since {as_of}")
+        String::new()
     };
-    let mut s = header(name, host, state, &when, default_role, "");
+    let level = if reachable {
+        status["level"]
+            .as_str()
+            .and_then(Level::parse)
+            .unwrap_or(Level::Error)
+    } else {
+        Level::Error
+    };
+    let rule = Rule {
+        left: format!("{name}  {state}"),
+        right,
+        level,
+    };
+    let mut s = String::new();
     if status.is_null() {
         let _ = writeln!(s, "System: ERROR  no answer from {name}; no data yet");
-        return s;
-    }
-    let level = status["level"]
-        .as_str()
-        .unwrap_or("error")
-        .to_ascii_uppercase();
-    if reachable {
-        let _ = writeln!(
-            s,
-            "System: {level:<5}  ({})",
-            status["summary"].as_str().unwrap_or("")
-        );
-    } else {
-        let _ = writeln!(s, "System: ERROR  no answer from {name} since {as_of}");
+        return (rule, s);
     }
     let checks = status["status"]["checks"]
         .as_array()
         .cloned()
         .unwrap_or_default();
+    if reachable {
+        let _ = writeln!(
+            s,
+            "System: {:<5}  {}",
+            level.upper(),
+            remote_detail(status, &checks)
+        );
+    } else {
+        let _ = writeln!(s, "System: ERROR  no answer from {name} since {as_of}");
+    }
     for c in checks
         .iter()
         .filter(|c| c["shown"].as_bool() != Some(false) && c["level"] != "ok")
@@ -788,9 +960,11 @@ fn remote_section(
         } else {
             "   (last data received)"
         };
+        let _ = writeln!(s);
         let _ = writeln!(
             s,
-            "Sampled {t}   {age} ago, every {}s{note}",
+            "Sampled {}   {age} ago, every {}s{note}",
+            t.parse::<RataTime>().map_or_else(|_| t.to_string(), stamp),
             status["interval_secs"]
         );
     }
@@ -856,10 +1030,26 @@ fn remote_section(
             }
         }
     }
-    if !full && reachable {
-        let _ = writeln!(s, "(rata mon --node {name} for everything)");
+    (rule, s)
+}
+
+/// The `System:` line's detail for another node, worded as this node's:
+/// why its data is out of date, or how many checks, errors, and warnings.
+fn remote_detail(status: &serde_json::Value, checks: &[serde_json::Value]) -> String {
+    if let Some(r) = status["status"]["reason"].as_str() {
+        return r.to_string();
     }
-    s
+    let count = |l: &str| checks.iter().filter(|c| c["level"] == l).count();
+    let plural = |n: usize, word: &str| format!("{n} {word}{}", if n == 1 { "" } else { "s" });
+    if status["level"] == "ok" {
+        format!("({})", plural(checks.len(), "check"))
+    } else {
+        format!(
+            "({}, {})",
+            plural(count("error"), "error"),
+            plural(count("warn"), "warning")
+        )
+    }
 }
 
 #[cfg(test)]
@@ -870,6 +1060,135 @@ mod tests {
     fn formats() {
         assert_eq!(rate(Some(30 * 2048), 30), "2.0 KiB");
         assert_eq!(rate(None, 30), "-");
+    }
+
+    #[test]
+    fn rules() {
+        let r = Rule {
+            left: "NY1  PRIMARY".into(),
+            right: "this node".into(),
+            level: Level::Warn,
+        };
+        let line = r.draw(40, false);
+        assert_eq!(line, "━━ NY1  PRIMARY ━━━━━━━━━━━ this node ━━\n");
+        assert_eq!(line.trim_end().chars().count(), 40);
+        assert_eq!(
+            r.draw(40, true),
+            format!("\x1b[1;33m{}\x1b[0m\n", line.trim_end())
+        );
+        // Too narrow: never less than two of fill.
+        assert_eq!(r.draw(5, false), "━━ NY1  PRIMARY ━━ this node ━━\n");
+        let bare = Rule {
+            left: "NY2  SECONDARY".into(),
+            right: String::new(),
+            level: Level::Ok,
+        };
+        assert_eq!(bare.draw(20, false), "━━ NY2  SECONDARY ━━\n");
+    }
+
+    #[test]
+    fn the_screen_rules_are_as_wide_as_its_widest_line() {
+        let rule = |left: &str| Rule {
+            left: left.into(),
+            right: String::new(),
+            level: Level::Ok,
+        };
+        let wide = "x".repeat(70);
+        let cv = ClusterView {
+            top: "Cluster TEST   epoch 1\n\n".into(),
+            me: Some(rule("A  PRIMARY")),
+            others: vec![(rule("B  SECONDARY"), format!("{wide}\n"))],
+            json: serde_json::Value::Null,
+        };
+        let screen = cv.screen("System: OK     (1 check)\n", false);
+        let widths: Vec<usize> = screen
+            .lines()
+            .filter(|l| l.starts_with("━━"))
+            .map(|l| l.chars().count())
+            .collect();
+        assert_eq!(widths, [70, 70], "{screen}");
+        assert!(screen.contains("(1 check)\n\n━━ B  SECONDARY"), "{screen}");
+
+        let cv = ClusterView {
+            others: Vec::new(),
+            ..cv
+        };
+        let screen = cv.screen("short\n", false);
+        let rule = screen.lines().find(|l| l.starts_with("━━")).unwrap();
+        assert_eq!(rule.chars().count(), RULE_MIN);
+
+        // Standalone, or --local: no rules.
+        let cv = ClusterView { me: None, ..cv };
+        assert_eq!(
+            cv.screen("body\n", false),
+            "Cluster TEST   epoch 1\n\nbody\n"
+        );
+    }
+
+    #[test]
+    fn other_nodes_sections() {
+        let e = serde_json::json!({
+            "node": "NY2", "reachable": true, "as_of": "2026-12-28 14:30:01.000000000 -0500 ",
+            "state": {"state": "SECONDARY"},
+            "status": {
+                "level": "warn", "time": "2026-12-28 14:30:00.123456789 -0500 ",
+                "age_secs": 15, "interval_secs": 30,
+                "status": {"reason": null, "checks": [
+                    {"level": "ok", "message": "WEB running", "shown": true},
+                    {"level": "warn", "message": "/data disk 83% full (over 80%)",
+                     "since": "2026-12-28 09:02:00.000000000 -0500 ", "shown": true},
+                ]},
+                "services": [{"name": "WEB", "state": "held"}],
+            },
+        });
+        let (rule, body) = remote_section("NY2", &e, false);
+        assert_eq!(
+            (rule.left.as_str(), rule.right.as_str(), rule.level),
+            ("NY2  SECONDARY", "rata mon --node NY2", Level::Warn)
+        );
+        let lines: Vec<&str> = body.lines().collect();
+        assert_eq!(lines[0], "System: WARN   (0 errors, 1 warning)");
+        assert!(lines[1].starts_with("  WARN   /data disk 83% full (over 80%)   since "));
+        assert_eq!(lines[2], "");
+        assert_eq!(lines[3], "Sampled 2026-12-28 14:30:00   15s ago, every 30s");
+        assert_eq!(lines[4], "");
+        assert!(lines[5].starts_with("SERVICE"), "{body}");
+        assert!(lines[6].starts_with("WEB      held"), "{body}");
+        assert!(!body.contains("rata mon --node"), "{body}");
+
+        // An ok node counts its checks, as this node's line does.
+        let mut ok = e.clone();
+        ok["status"]["level"] = "ok".into();
+        ok["status"]["status"]["checks"][1]["level"] = "ok".into();
+        let (rule, body) = remote_section("NY2", &ok, true);
+        assert_eq!((rule.right.as_str(), rule.level), ("", Level::Ok));
+        assert!(
+            body.starts_with("System: OK     (2 checks)\n\nSampled "),
+            "{body}"
+        );
+
+        // Out of reach: its last data, marked.
+        let mut gone = e.clone();
+        gone["reachable"] = false.into();
+        let (rule, body) = remote_section("NY2", &gone, false);
+        assert!(rule.right.starts_with("last known · unreachable since "));
+        assert_eq!(rule.level, Level::Error);
+        assert!(
+            body.starts_with("System: ERROR  no answer from NY2 since "),
+            "{body}"
+        );
+        assert!(body.contains("(as of "), "{body}");
+        assert!(body.contains("   (last data received)\n"), "{body}");
+
+        // Never heard from.
+        let none =
+            serde_json::json!({"node": "NY2", "reachable": false, "state": null, "status": null});
+        let (rule, body) = remote_section("NY2", &none, false);
+        assert_eq!(
+            (rule.left.as_str(), rule.right.as_str()),
+            ("NY2  UNKNOWN", "unreachable")
+        );
+        assert_eq!(body, "System: ERROR  no answer from NY2; no data yet\n");
     }
 
     #[test]

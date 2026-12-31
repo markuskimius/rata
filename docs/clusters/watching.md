@@ -27,12 +27,13 @@ node](../reference/commands.md#rata-node)).
 
 ## rata mon
 
-In a cluster, [`rata mon`](../monitoring/rata-mon.md#other-nodes) shows
-this node first, then the primary and the secondary, shortened to their
-status and services; `--full` shows them whole, `--node NAME` shows one
-node, and `--local` only this one. Each section's header has the node's
-name, host, state, since when, and default role. A node this node can't
-reach shows the last data it sent, marked "as of".
+In a cluster, [`rata mon`](../monitoring/rata-mon.md#other-nodes) starts
+with an overview of every node: its state, since when, its system level,
+its default role, and its host. Then it shows this node, the primary, and
+the secondary, each under a rule with its name and state; the other two
+are shortened to their status and services. `--full` shows them whole,
+`--node NAME` shows one node, and `--local` only this one. A node this
+node can't reach shows the last data it sent, marked "as of".
 
 ## Health checks
 
