@@ -440,6 +440,12 @@ pub struct Saved {
     /// Counters for failover and grant ids.
     #[serde(default)]
     pub counter: u64,
+    /// When the node entered `state`, in the rata datetime format.
+    #[serde(default)]
+    pub since: Option<String>,
+    /// The state before it.
+    #[serde(default)]
+    pub previous: Option<State>,
 }
 
 /// How a machine begins.
@@ -592,6 +598,8 @@ pub struct Machine {
     counter: u64,
     last_failover: Option<u64>,
     next_poll: u64,
+    /// See [`Machine::begun_changed`].
+    begun_changed: bool,
 }
 
 fn err(code: &str, message: impl Into<String>) -> Answer {
@@ -606,8 +614,14 @@ fn holds(ns: &NodeState, role: Role) -> bool {
 
 impl Machine {
     /// A machine for `setup`, from what it saved last time.
+    ///
+    /// A node that begins in its saved state (a resumed one, or one that
+    /// was STOPPED or FAILED and still is) keeps its `since`, `previous`,
+    /// and reason. One that begins in another (FAILED after a crash,
+    /// STOPPED after an interrupted start) has changed state: see
+    /// [`Machine::begun_changed`].
     pub fn new(setup: Setup, saved: Saved, begin: Begin, now: &Now) -> Machine {
-        let (state, reason) = match &begin {
+        let (state, mut reason) = match &begin {
             Begin::Stopped => (State::Stopped, "not started".to_string()),
             Begin::Failed(r) => (State::Failed, r.clone()),
             Begin::Resume => (
@@ -618,6 +632,33 @@ impl Machine {
                     saved.reason.clone()
                 },
             ),
+        };
+        // A resumed transitional state can't finish what it was doing;
+        // settle it.
+        let state = match (&begin, state) {
+            (Begin::Resume, State::PrestartingPrimary | State::PrestartingSecondary) => {
+                State::Stopped
+            }
+            (_, s) => s,
+        };
+        let kept = saved.state == Some(state);
+        let (since, previous, seq) = if kept {
+            if !saved.reason.is_empty() {
+                reason = saved.reason.clone();
+            }
+            (
+                saved.since.clone().unwrap_or_else(|| now.wall.clone()),
+                saved.previous,
+                saved.seq.max(1),
+            )
+        } else {
+            if begin == Begin::Resume {
+                reason = "the start was interrupted: the monitor restarted".into();
+            }
+            // A change of state, numbered as one; a new install's first
+            // STOPPED is not.
+            let seq = saved.seq + u64::from(saved.state.is_some());
+            (now.wall.clone(), saved.state, seq.max(1))
         };
         let mut peers = BTreeMap::new();
         for p in &setup.peers {
@@ -642,14 +683,14 @@ impl Machine {
                     None
                 },
                 state,
-                previous: None,
+                previous,
                 phase: state.phase(),
                 role: None,
                 writable: state.writable(),
                 epoch: saved.epoch,
                 // At least 1: `node_wait` with `after` 0 is "the state now".
-                seq: saved.seq.max(1),
-                since: now.wall.clone(),
+                seq,
+                since,
                 reason,
                 services: Services::Stopped,
                 takeover: None,
@@ -679,6 +720,7 @@ impl Machine {
             counter: saved.counter,
             last_failover: None,
             next_poll: now.ms,
+            begun_changed: saved.state.is_some() && !kept,
         };
         m.ns.role = m.slot_for(state);
         m.ns.services = match state.phase() {
@@ -686,17 +728,15 @@ impl Machine {
             Phase::Settled | Phase::Stopping => Services::Running,
             _ => Services::Stopped,
         };
-        // A resumed transitional state can't finish what it was doing;
-        // settle it.
-        if begin == Begin::Resume {
-            m.ns.state = match state {
-                State::PrestartingPrimary | State::PrestartingSecondary => State::Stopped,
-                s => s,
-            };
-            m.ns.phase = m.ns.state.phase();
-            m.ns.role = m.slot_for(m.ns.state);
-        }
         m
+    }
+
+    /// Whether the machine began in another state than the saved one
+    /// (FAILED after a crash, STOPPED after an interrupted start): a
+    /// change the monitor records as any other (`state.json`, the
+    /// history, the `on_state` hooks).
+    pub fn begun_changed(&self) -> bool {
+        self.begun_changed
     }
 
     /// What the monitor must do to finish a resumed transition: the
@@ -731,6 +771,8 @@ impl Machine {
             start_role: self.ns.start_role,
             seq: self.ns.seq,
             counter: self.counter,
+            since: Some(self.ns.since.clone()),
+            previous: self.ns.previous,
         }
     }
 

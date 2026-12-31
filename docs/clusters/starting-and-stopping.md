@@ -92,10 +92,16 @@ starts:
 - **After a clean stop**, the node is STOPPED.
 - **When only the monitor restarted** (its services still running), it
   takes up its saved state again, after checking that no other node knows
-  a higher epoch.
+  a higher epoch. Nothing changes: the state keeps its "since", its
+  previous state, and its reason, and the history and the `on_state`
+  hooks hear of nothing new.
 - **After the node went down** (its services died with it), the node is
   FAILED ("the last run ended without a clean stop"), and needs a `rata
-  start`.
+  start`. That is a change of state like any other: the history records
+  it and every `on_state` hook runs, so a hook can release what the
+  node held. Until the node starts again, `rata start NAME` holds a
+  service whose `run_in` leaves out FAILED, as it does on any node
+  outside the service's roles.
 
 <!-- nav -->
 [← 21. Setting up a cluster](setting-up.md) · [Contents](../README.md) · [23. Failing over →](failover.md)

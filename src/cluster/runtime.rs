@@ -260,6 +260,9 @@ impl Node {
                 ),
             }
         ));
+        // The state the history and the hooks last heard of: only a change
+        // from it is a new state.
+        let last_state = saved.state.or(Some(State::Stopped));
         let machine = Machine::new(setup, saved, begin, &now);
         let shared = Arc::new(Shared {
             doc: Mutex::new(machine.state().clone()),
@@ -365,7 +368,7 @@ impl Node {
             status_every: cc.peer_interval.unwrap_or(interval),
             transition: cc.transition_timeout,
             shared: shared.clone(),
-            last_state: None,
+            last_state,
         };
         let thread = thread::Builder::new()
             .name("node".into())
@@ -794,7 +797,14 @@ struct Rt {
 impl Rt {
     fn run(mut self, rx: &Receiver<Ev>) {
         let resume = self.machine.resume_actions();
-        self.publish();
+        if self.machine.begun_changed() {
+            // FAILED after a crash, or STOPPED after an interrupted start:
+            // save it, so nothing reads the old state from state.json, and
+            // record it.
+            self.changed();
+        } else {
+            self.publish();
+        }
         self.carry_out(resume);
         loop {
             match rx.recv_timeout(TICK) {

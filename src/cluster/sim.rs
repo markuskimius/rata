@@ -1057,3 +1057,114 @@ fn after_a_heal_one_primary_is_left() {
         assert_eq!(primaries, 1, "seed {seed}: {:?}", sim.states());
     }
 }
+
+/// What the machine saved, then a new machine from it, as a monitor that
+/// restarts makes.
+#[test]
+fn a_restarted_monitor_keeps_the_record_of_its_state() {
+    let names: Vec<String> = ["NY1", "NY2"].iter().map(|s| s.to_string()).collect();
+    let at = |ms: u64| Now {
+        ms,
+        wall: format!("t{ms}"),
+    };
+    let saved = Saved {
+        state: Some(State::Secondary),
+        reason: "started (rata start by mark)".into(),
+        epoch: 3,
+        seq: 15,
+        since: Some("t100".into()),
+        previous: Some(State::StartingSecondary),
+        ..Saved::default()
+    };
+    let setup = || setup_for(&names, &[P, S], 1, None);
+
+    // Only the monitor restarted: the same state, since, previous, and
+    // reason, and no change.
+    let m = Machine::new(setup(), saved.clone(), Begin::Resume, &at(900));
+    let ns = m.state();
+    assert_eq!(
+        (
+            ns.state,
+            ns.since.as_str(),
+            ns.previous,
+            ns.reason.as_str(),
+            ns.seq
+        ),
+        (
+            State::Secondary,
+            "t100",
+            Some(State::StartingSecondary),
+            "started (rata start by mark)",
+            15
+        )
+    );
+    assert!(!m.begun_changed());
+    // And it saves them for the next restart.
+    let again = m.saved();
+    assert_eq!(
+        (again.since.as_deref(), again.previous),
+        (Some("t100"), Some(State::StartingSecondary))
+    );
+
+    // A state.json from before these were saved: since is now.
+    let old = Saved {
+        since: None,
+        previous: None,
+        ..saved.clone()
+    };
+    let m = Machine::new(setup(), old, Begin::Resume, &at(900));
+    assert_eq!(
+        (m.state().since.as_str(), m.state().previous),
+        ("t900", None)
+    );
+
+    // The node went down with its services: FAILED, a change from the
+    // saved state, numbered and dated as one.
+    let crash = Begin::Failed("the last run ended without a clean stop (it was SECONDARY)".into());
+    let m = Machine::new(setup(), saved.clone(), crash, &at(900));
+    let ns = m.state();
+    assert_eq!(
+        (ns.state, ns.since.as_str(), ns.previous, ns.seq),
+        (State::Failed, "t900", Some(State::Secondary), 16)
+    );
+    assert!(ns.reason.contains("without a clean stop"), "{}", ns.reason);
+    assert!(m.begun_changed());
+    assert_eq!(m.saved().state, Some(State::Failed));
+
+    // Still FAILED at the next restart: no change, the same record.
+    let failed = m.saved();
+    let m = Machine::new(
+        setup(),
+        failed,
+        Begin::Failed("the last run failed".into()),
+        &at(2000),
+    );
+    assert_eq!(
+        (m.state().since.as_str(), m.state().seq, m.begun_changed()),
+        ("t900", 16, false)
+    );
+    assert!(m.state().reason.contains("without a clean stop"));
+
+    // A start the restart interrupted: STOPPED, a change.
+    let starting = Saved {
+        state: Some(State::PrestartingSecondary),
+        ..saved.clone()
+    };
+    let m = Machine::new(setup(), starting, Begin::Resume, &at(900));
+    assert_eq!(
+        (m.state().state, m.state().previous, m.begun_changed()),
+        (State::Stopped, Some(State::PrestartingSecondary), true)
+    );
+    assert!(
+        m.state().reason.contains("interrupted"),
+        "{}",
+        m.state().reason
+    );
+
+    // A new install: STOPPED, not a change.
+    let m = Machine::new(setup(), Saved::default(), Begin::Stopped, &at(900));
+    assert_eq!(
+        (m.state().state, m.state().seq, m.begun_changed()),
+        (State::Stopped, 1, false)
+    );
+}

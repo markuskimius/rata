@@ -211,17 +211,24 @@ fn cluster(nodes: &[(&str, &str)]) -> Vec<Node> {
                     testsvc().display()
                 )
             };
+            // ALWAYS's on_state hook records each call in hooks.log.
+            let hook = format!(
+                "['{}', '--node-sink', '{}']",
+                testsvc().display(),
+                dir.path().join("hooks.log").display()
+            );
             std::fs::write(
                 cfg.join("service.toml"),
                 format!(
                     "[[service]]\nname = \"RATA_MONITOR\"\nstart = ['{}']\nexplicit_stop = true\nport = \"+67\"\n\n\
                      [[service]]\nname = \"WEB\"\nstart = {}\nrun_in = [\"primary\"]\n\n\
-                     [[service]]\nname = \"ALWAYS\"\nstart = {}\n\n\
+                     [[service]]\nname = \"ALWAYS\"\nstart = {}\non_state = {}\n\n\
                      [[service]]\nname = \"PRICES\"\nstart = {}\nrun_in = [\"primary\"]\nport = \"+66\"\ncert = false\n\n\
                      [[service]]\nname = \"QUOTES\"\nstart = {}\nexplicit_stop = true\nport = \"+65\"\ncert = false\n",
                     mon.display(),
                     svc("web"),
                     svc("always"),
+                    hook,
                     rmp("PRICES"),
                     rmp("QUOTES"),
                 ),
@@ -435,6 +442,136 @@ fn start_failover_and_promote() {
         .expect("a history file");
     let text = std::fs::read_to_string(hist).unwrap();
     assert!(text.contains(",FAILED,"), "{text}");
+}
+
+/// The node's history, `work/monitor/node_*.csv`: (state, previous) per
+/// row.
+fn history(n: &Node) -> Vec<(String, String)> {
+    let mut files: Vec<PathBuf> = std::fs::read_dir(n.root().join("work/monitor"))
+        .map(|d| d.map(|e| e.unwrap().path()).collect())
+        .unwrap_or_default();
+    files.retain(|p| {
+        p.file_name()
+            .unwrap()
+            .to_string_lossy()
+            .starts_with("node_")
+    });
+    files.sort();
+    files
+        .iter()
+        .flat_map(|p| {
+            let text = std::fs::read_to_string(p).unwrap_or_default();
+            text.lines()
+                .skip(1)
+                .map(|l| {
+                    let f: Vec<&str> = l.split(',').collect();
+                    (f[2].to_string(), f[3].to_string())
+                })
+                .collect::<Vec<_>>()
+        })
+        .collect()
+}
+
+/// The `on_state` hook's calls (ALWAYS's `testsvc --node-sink`), once
+/// there are at least `want`: "STATE PREVIOUS" each.
+fn hooks(n: &Node, want: usize) -> Vec<String> {
+    let deadline = Instant::now() + Duration::from_secs(10);
+    loop {
+        let lines: Vec<String> = std::fs::read_to_string(n.root().join("hooks.log"))
+            .unwrap_or_default()
+            .lines()
+            .map(|l| l.trim_end().to_string())
+            .collect();
+        if lines.len() >= want || Instant::now() > deadline {
+            return lines;
+        }
+        std::thread::sleep(Duration::from_millis(100));
+    }
+}
+
+/// Kill the node's monitor and services, as a crash does.
+fn crash(n: &Node) {
+    let table = rata::process::scan();
+    for p in table.processes() {
+        if p.cmdline.iter().any(|a| a.contains(&n.tag))
+            || p.cmdline
+                .first()
+                .is_some_and(|c| c.starts_with(&n.root().display().to_string()))
+        {
+            let _ = rata::process::kill(p, &table);
+        }
+    }
+}
+
+#[test]
+fn the_monitor_keeps_the_record_of_the_node_state() {
+    let nodes = cluster(&[("NY1", "primary"), ("NY2", "secondary")]);
+    let (a, b) = (&nodes[0], &nodes[1]);
+    assert_eq!(b.run(&["start"]).0, 0);
+    assert_eq!(a.run(&["start"]).0, 0);
+    a.wait_state("PRIMARY");
+    b.wait_state("SECONDARY");
+    let before = b.node_json()["node"].clone();
+    assert_eq!(before["previous"], "STARTING_SECONDARY", "{before}");
+    let rows = history(b).len();
+    let calls = hooks(b, 3).len();
+
+    // Only the monitor restarts: the node keeps its state, since when,
+    // and the state before.
+    std::thread::sleep(Duration::from_millis(1100));
+    let (code, _, err) = b.run(&["restart", "RATA_MONITOR"]);
+    assert_eq!(code, 0, "{err}");
+    let after = b.node_json()["node"].clone();
+    for key in ["state", "since", "previous", "reason", "seq"] {
+        assert_eq!(after[key], before[key], "{key}: {before}\n{after}");
+    }
+
+    // The failover that follows is two new states, not three: the
+    // takeover it begins with is no new state.
+    let (code, out, err) = b.run(&["failover"]);
+    assert_eq!(code, 0, "{out}{err}\n{}", b.monitor_log());
+    b.wait_state("PRIMARY");
+    let new: Vec<(String, String)> = history(b).split_off(rows);
+    assert_eq!(
+        new,
+        [
+            ("STARTING_PRIMARY".into(), "SECONDARY".into()),
+            ("PRIMARY".into(), "STARTING_PRIMARY".into()),
+        ],
+        "{}",
+        b.monitor_log()
+    );
+    let mut got = hooks(b, calls + 2);
+    assert_eq!(
+        got.split_off(calls),
+        ["STARTING_PRIMARY SECONDARY", "PRIMARY STARTING_PRIMARY"]
+    );
+
+    // The primary crashes. Its monitor, started again, finds it FAILED:
+    // a new state, saved, in the history, and told to the hooks.
+    assert_eq!(b.service_state("WEB"), "running");
+    crash(b);
+    let (code, _, err) = b.run(&["start", "RATA_MONITOR"]);
+    assert_eq!(code, 0, "{err}");
+    let doc = b.node_json()["node"].clone();
+    assert_eq!(doc["state"], "FAILED", "{doc}");
+    assert_eq!(doc["previous"], "PRIMARY", "{doc}");
+    let saved: Value = serde_json::from_str(
+        &std::fs::read_to_string(b.root().join("work/cluster/state.json")).unwrap(),
+    )
+    .unwrap();
+    assert_eq!(saved["state"], "FAILED", "{saved}");
+    assert_eq!(
+        history(b).last().unwrap(),
+        &("FAILED".to_string(), "PRIMARY".to_string())
+    );
+    assert_eq!(hooks(b, calls + 3).last().unwrap(), "FAILED PRIMARY");
+    // A FAILED node holds its primary-only services. (rata status says
+    // WEB crashed: it ended without a clean stop.)
+    let (code, out, err) = b.run(&["start", "WEB"]);
+    assert_eq!(code, 0, "{out}{err}");
+    assert!(out.contains("the node is FAILED"), "{out}");
+    assert_ne!(b.service_state("WEB"), "running", "{out}");
 }
 
 #[test]

@@ -24,6 +24,18 @@ follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
+- After a crash, a cluster node's monitor started it as FAILED but left
+  `work/cluster/state.json` saying its old state (PRIMARY, say), wrote
+  no history row, and ran no `on_state` hook. So `rata start NAME` on
+  the FAILED node started a primary-only service, which could run on two
+  nodes once another was made primary. The monitor now records the
+  change as any other: it saves FAILED, writes the row, and runs the
+  hooks, and `rata start NAME` holds the service.
+- Restarting only RATA_MONITOR reset the node's `since` to the restart
+  and its `previous` to none; they are now kept, with the reason. The
+  first change after such a restart that wasn't a new state (such as the
+  takeover a failover begins with) was recorded as one: a second history
+  row and a second call of every `on_state` hook for the same state.
 - In a cluster, the monitor reported a service whose `run_in` leaves out
   the node's role (such as a primary-only service on the secondary) as
   not running, an error. It now records it as `held`, as `rata status`

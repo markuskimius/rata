@@ -6,6 +6,7 @@
 //!
 //! Usage: testsvc [--tag <s>] [--ignore-term] [--exit-now <code>] [--exit-after <secs>]
 //!        testsvc --sink <file>
+//!        testsvc --node-sink <file>
 //!
 //! * `--tag <s>`        ignored; makes the command line unique per test
 //! * `--ignore-term`    ignore SIGTERM (Unix) / CTRL_BREAK (Windows)
@@ -13,6 +14,8 @@
 //! * `--exit-after <s>` exit with code 0 after `s` seconds
 //! * `--sink <file>`    a notifier: append the `RATA_ALERT_*` and
 //!   `RATA_STATUS` variables and stdin to `file`, then exit
+//! * `--node-sink <file>` an `on_state` hook: append a line
+//!   `RATA_NODE_STATE RATA_NODE_PREVIOUS` to `file`, then exit
 //! * `--rmp <service>`  serve RMP as `service` in `$RATA/work/cfg/service.toml`,
 //!   with topics `echo` (returns its content), `big` (warns unless `big`
 //!   is ignored), and `status` (level `ok`, or the level written in
@@ -30,6 +33,7 @@ fn main() {
             "--tag" => i += 1,
             "--rmp" => rmp(args.get(i + 1).expect("--rmp needs a service")),
             "--sink" => sink(args.get(i + 1).expect("--sink needs a file")),
+            "--node-sink" => node_sink(args.get(i + 1).expect("--node-sink needs a file")),
             "--ignore-term" => ignore_term(),
             "--exit-now" => {
                 let code = args.get(i + 1).and_then(|c| c.parse().ok()).unwrap_or(1);
@@ -73,6 +77,22 @@ fn sink(path: &str) -> ! {
         .open(path)
         .expect("cannot open the sink file");
     let _ = write!(f, "---\n{}\n{input}\n", vars.join("\n"));
+    std::process::exit(0);
+}
+
+fn node_sink(path: &str) -> ! {
+    let var = |k: &str| std::env::var(k).unwrap_or_default();
+    let mut f = std::fs::OpenOptions::new()
+        .create(true)
+        .append(true)
+        .open(path)
+        .expect("cannot open the sink file");
+    let _ = writeln!(
+        f,
+        "{} {}",
+        var("RATA_NODE_STATE"),
+        var("RATA_NODE_PREVIOUS")
+    );
     std::process::exit(0);
 }
 

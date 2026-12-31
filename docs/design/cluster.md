@@ -464,7 +464,7 @@ code is this node's own level. `rata node` lists every node.
 |---|---|
 | `work/cfg/cluster.toml` | The rendered cluster config |
 | `work/cfg/cluster.json` | Every node's resolved service ports |
-| `work/cluster/state.json` | The state, its reason, the highest epoch, how the last run ended, the handoff, a pending takeover or grant, this run's start role |
+| `work/cluster/state.json` | The state, its reason, since when, the state before it, the highest epoch, how the last run ended, the handoff, a pending takeover or grant, this run's start role |
 | `work/run/service/<NAME>.json` | Run records |
 | `work/monitor/node_YYYYMMDD.csv` | The history of state changes |
 
